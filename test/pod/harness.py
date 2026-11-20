@@ -640,6 +640,8 @@ class Machine:
                 if a0 in kids: kids.remove(a0)
         elif name == 'window_close':
             self.calls.append(('window_close', a0))
+        elif name == 'window_manager_switch_to':   # stock's restack (wm, the window left, the target, close): recorded (test/pod/playmore.py and pdtiles.py model the stack)
+            self.calls.append(('window_manager_switch_to', a1, a2, a3))
         elif name == 'widget_move':
             self.props[(a0, 'x')], self.props[(a0, 'y')] = a1, a2
             if self.mem_geometry: self.setword(a0, a1); self.setword(a0 + 4, a2)   # widget_t x, y @0, 4

@@ -45,10 +45,12 @@ list so an enclosing view cannot intercept the whole navigation band.
 Each track ends with a grey "..." (24 px `#8C8C8C`, a 44 px tap zone at x 266..310) that opens the Play Next / Play After / Add to Playlist menu ([rowmenu](rowmenu.md)); the title ends at **x 269**, 10 px before the glyph's ink, so it never runs under it. A press held 500 ms on a track opens the same menu. Select mode has neither. The window's last two children are the menu's `rm_scrim` and `rm_card`, above the glass navbar.
 
 When the line names a label, a tap anywhere on its band (content y 265..291, the full width)
-opens that label's albums (`albums_open_label`); Back returns to the album page. A drag scrolls,
+opens that label's albums (`albums_show_label(name, ab.win)`). With no Albums page open that is a
+new label page and Back returns to the album page. With our Albums page open it swaps in place to
+the label, comes to the top and this page closes; Back there returns to the Albums page's previous
+view ([albums](albums.md#by-sections)). A drag scrolls,
 and select mode, no label or the title and artist lines open nothing. The page holds the labels
-table (`lb_acquire` / `lb_release`) while it is open. `albums_open_label` refuses while our
-Albums page is already open, so from there the tap does nothing.
+table (`lb_acquire` / `lb_release`) while it is open.
 
 Year is the first track year in 1000..2999.
 Track numbers use a wider column from 100 onward. CUE titles use the file name.
