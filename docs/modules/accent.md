@@ -166,7 +166,7 @@ the Show page's Latest Episode pill, Now Playing's and Radio's transport buttons
 | Own progress fills (Home cache pill, Podcasts refresh dialog, Update download popup) | role `#EBEBEC` becomes the accent; the track stays neutral |
 | Pressed rows of bottom sheets and floating cards | role `#FFFFFD10` (white at 6 % alpha over glass) becomes the accent at 22 % alpha, so the glass shows through |
 | Index rail selected-letter disc | `pal_fill()`; the letter on it stays black (the rule of every accent fill) |
-| Album page record label (`ab_label`, [album page](album-page.md)) | text colour `pal_fill()` set when the page reads its tracks: the one accent-coloured text, a tap target |
+| Album page record label (`ab_label`, [album page](album-page.md)) | text colour `pal_fill()` set when the page reads its tracks: the one accent-coloured text, a tap target; on a light page (`pal_light`) a coloured fill is dimmed to `AB_LABEL_DIM` % per channel |
 | Per-row select mark (Songs, album page, Folders, Playlists, Podcasts) | tinted when baked: white becomes the accent, the black tick stays; follows at the next open |
 | EQ value parts (10-Band thumbs, band slider fill, graph curve and fill) | baked with the accent (`tb_acc()`); tracks, grid, cards, value pill stay; not followed under an open page |
 | Podcasts progress ring and Navidrome download ring | the arc is tinted in our own RGBA copy, not by name; the marks inside it stay |

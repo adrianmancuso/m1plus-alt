@@ -1325,12 +1325,16 @@ def shufbtn_tests(ctx):
 LBF ='/mnt/mmc/.m1plus/labels'
 
 
-def label_machine(label='Kye Records', first=True, accent=None, **kw):
-    """An album whose first track (first=False: only its second) has the record label `label` in the labels table (None: no table), opened; albums_show_label mocked."""
+def label_machine(label='Kye Records', first=True, accent=None, bg=None, scheme=None, wall=None, **kw):
+    """An album whose first track (first=False: only its second) has the record label `label` in the labels table (None: no table), opened; albums_show_label mocked. accent, bg and
+    scheme are the appearance files' texts, wall the clock (a riso scheme's day or night)."""
     m = album_machine(**kw)
     if label is not None:
         m.fs[LBF] = sibling('labels').table([('/mnt/mmc/m/0.flac', 10, 1 if first else 0), ('/mnt/mmc/m/1.flac', 11, 1)], [label])
     if accent: m.fs['/mnt/data/m1plus/appearance-accent'] = accent
+    if bg: m.fs['/mnt/data/m1plus/appearance-background'] = bg
+    if scheme: m.fs['/mnt/data/m1plus/appearance-scheme'] = scheme
+    if wall is not None: m.wall = wall
     m.handlers[PSYMS['albums_show_label']] = 'albums_show_label'
     r, _ = open_album(m)
     assert r == 0
@@ -1362,6 +1366,14 @@ def label_tests(ctx):
     m.call(PSYMS['ab_on_destroy'], count=4000000)
     m = label_machine(accent=b'4\n')
     expect(colours(m)[-1:] == [0xffe0c840] and t(m, 'ab_label') == 'Kye Records', f'Teal: the label is #40C8E0 ({[hex(c) for c in colours(m)]})')
+    # a light page (Light, a riso scheme by day): a coloured fill at AB_LABEL_DIM % (the accent alone is 1.0..2.9:1 on the paper); Neutral's fill is the palette's to flip
+    dim = lambda w: 0xff000000 | sum(((w >> s & 255) * O['AB_LABEL_DIM'] // 100) << s for s in (0, 8, 16))
+    for kw, want, what in ((dict(accent=b'4\n', bg=b'2\n'), dim(0xffe0c840), 'Light, Teal: dimmed'), (dict(bg=b'2\n'), 0xffeceeee, 'Light, Neutral: the fill, flipped by the palette'),
+                           (dict(scheme=b'5\n'), dim(0xff00e8ff), 'Purple & Yellow by day: dimmed'),
+                           (dict(scheme=b'5\n', wall=1800000000 + 12 * 3600), 0xff00e8ff, 'Purple & Yellow by night: the scheme\'s accent')):
+        lm = label_machine(**kw)
+        expect(colours(lm)[-1:] == [want], f'{what} ({[hex(c) for c in colours(lm)]}, want {want:#x})')
+        lm.call(PSYMS['ab_on_destroy'], count=4000000)
     # the tap: anywhere on the line's band, the label's albums open with its name
     calls = tap(m, 40, my + 7)
     expect(opens(m) == [('albums_show_label', 'Kye Records', m.window)], f'a tap on the line opens the label\'s albums, the album page\'s window to close ({opens(m)})')
@@ -1397,6 +1409,21 @@ def label_tests(ctx):
     m.call(PSYMS['album_open_src'], a0=m.src, a1=ALBUMS, a2=m.fake_row, count=900000000)
     expect(vis(m, 'ab_label')[0] == 0 and t(m, 'ab_meta').endswith(' tracks'), f'a source\'s page has no label ({vis(m, "ab_label")}, {t(m, "ab_meta")!r})')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # the open's cost with a table of 2,000 files and 300 labels that nothing else holds (lb_acquire reads and checks it) against no table (the instruction counts need PERF=1)
+    if PERF:
+        rows = [(f'/mnt/mmc/x/{i}.flac', 1000 + i, i % 300 + 1) for i in range(2000)] + [('/mnt/mmc/m/0.flac', 10, 1)]   # (label indexes from 1; 0 is none)
+        cost = {}
+        varied = [f'{"BCDFGHJKLMNPRSTVWZ"[k % 18]}{"aeiou"[k // 18 % 5]}{"nrstlm"[k // 90 % 6]}{k} Records' for k in range(300)]   # (names that differ early, as most do)
+        for what, data in (('none', None), ('table', sibling('labels').table(rows, [f'Label Records {k}' for k in range(300)])), ('varied', sibling('labels').table(rows, varied))):
+            m = album_machine()
+            if data: m.fs[LBF] = data
+            m.count()
+            r, _ = open_album(m)
+            cost[what] = m.icount
+            expect(r == 0 and t(m, 'ab_label') == {'none': '', 'table': 'Label Records 0', 'varied': varied[0]}[what], f'{what}: the page opens ({r}, {t(m, "ab_label")!r})')
+        print(f'album page open: {cost["none"]:,} payload instructions without a labels table; with 2,000 files / 300 labels +{cost["table"] - cost["none"]:,} (names sharing a prefix), '
+              f'+{cost["varied"] - cost["none"]:,} (names that differ early)')
+        expect(cost['varied'] - cost['none'] < 5000000 and cost['table'] - cost['none'] < 20000000, f'the table adds under 5M instructions to the open, 20M with shared prefixes ({cost})')
 
 
 SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, shufbtn_tests, label_tests]   # tools/check.py runs each as its own task
