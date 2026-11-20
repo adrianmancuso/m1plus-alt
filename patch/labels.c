@@ -165,6 +165,7 @@ static void lb_nput(const lb_names_t *nm, char *out, unsigned size) {
  * ALBUMARTIST and ALBUM ARTIST below them. */
 static unsigned lb_nkey(const unsigned char *k, unsigned n, int *sd) {
     *sd = 1;
+    if (!n || (k[0] | 0x20) != 'a') return 0; /* (every name key starts with A: most fields stop here) */
     if (lb_keyis(k, n, "ARTISTS")) return *sd = 0, 2;
     if (lb_keyis(k, n, "ALBUMARTISTS") || lb_keyis(k, n, "ALBUM ARTISTS")) return 2;
     if (lb_keyis(k, n, "ALBUMARTIST") || lb_keyis(k, n, "ALBUM ARTIST")) return 1;
@@ -212,7 +213,9 @@ static int lb_vorbis(const unsigned char *b, unsigned n, char *out, unsigned siz
         if (rank > best) {
             int got = lb_put(out, size, b + p + e + 1, l - e - 1);
             if (got) best = rank, len = got;
-        } else if (e < l && !cut && (rank = lb_nkey(b + p, e, &sd)) != 0) /* (a name the cut splits is not taken) */
+        } else if (e < l && !cut && (b[p] | 0x20) == 'a' &&
+                   (rank = lb_nkey(b + p, e, &sd)) !=
+                       0) /* (a name the cut splits is not taken; every name key starts with A) */
             lb_nval(nm, sd, rank, b + p + e + 1, l - e - 1);
         p += l;
     }
@@ -340,9 +343,11 @@ static int lb_id3(int fd, unsigned base, const unsigned char *h, unsigned char *
             unsigned nr = tpe2 ? 1 : 0;
             enc = b[0], p = 1;
             if (txxx) {
+                unsigned dl;
                 p += lb_id3str(enc, b + 1, n - 1, t, sizeof t);
-                nr = lb_nkey(t, (unsigned)strlen((char *)t), &sd);
-                if (!lb_keyis(t, (unsigned)strlen((char *)t), "LABEL")) rank = 0;
+                dl = (unsigned)strlen((char *)t);
+                nr = (t[0] | 0x20) == 'a' ? lb_nkey(t, dl, &sd) : 0;
+                if (!lb_keyis(t, dl, "LABEL")) rank = 0;
             }
             if (rank > best && p < n) {
                 int got;

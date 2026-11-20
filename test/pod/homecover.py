@@ -1395,4 +1395,82 @@ def reset_tests(ctx):
     expect(m.tr('Reset All Settings') != 'Reset All Settings' and m.tr(CONFIRM) != CONFIRM and m.tr('Settings reset. Restart to apply.') != 'Settings reset. Restart to apply.', 'the three texts are translated')
 
 
-SECTIONS = [tests, dots_tests, pill_tests, rebuild_tests, check_tests, resume_tests, clear_tests, cache_tests, covlist_tests, files_tests, unsupported_tests, reset_tests]
+def label_names_pass_tests(ctx):
+    """The record labels pass stores each song's name tags (patch/homecover.c hc_lbl_save, patch/covercache.c cc_build_lbl): the table is M1L3 with the set of every tagged
+    file, a second pass over the same files queues nothing, and an M1L2 table makes every file be read once."""
+    expect = ctx.expect
+    LB, DU = sibling('labels'), sibling('durations')
+    tagged = [LB.tagged(f, ('ARTISTS', ['A', 'B']), ('ALBUMARTISTS', ['A'])) for f in ('FLAC', 'MP3 v2.4', 'M4A')]
+    paths = [f'/mnt/mmc/m/{i}/1.{ext}' for i, ext in enumerate(('flac', 'mp3', 'm4a'))]
+
+    def machine(table=None, durations=True):
+        m = home_machine(3, stamp=stamp_text(3, tracks=False), start=False, labels=False)
+        m.durations = {}
+        m.class_lists.pop(O['CLASS_ALL_SONGS'], None)   # the albums' records double as the library's songs
+        for i, (p, data) in enumerate(zip(paths, tagged)):
+            m.showlist[i] = m.record(album=f'Album {i}', artist=f'Artist {i}', path=p, rid=i + 1)
+            m.present.add(p); m.fs[p] = data; m.files[p] = len(data); m.durations[p] = 100 + i
+        if durations: m.fs[DU.DUR] = DU.table((p, len(d), 100 + i) for i, (p, d) in enumerate(zip(paths, tagged)))
+        if table is not None: m.fs[LABELS] = table
+        m.call(PSYMS['homecover_start'], a0=m.window, count=2000000)
+        return m
+
+    def run(m):
+        """The song scans and the worker, to the end of the pass: the jobs queued."""
+        scan(m)
+        for _ in range(60):
+            new = fired(m, 'hc_on_dscan', 400000000)
+            if not [c for c in new if c[0] == 'timer_add' and c[1] == PSYMS['hc_on_dscan']]: break
+        jobs = build_state(m)['total']
+        if jobs:
+            m.call(PSYMS['cc_worker'], count=200000000)
+            fired(m, 'hc_on_dpoll', 400000000)
+        return jobs
+
+    m = machine()
+    jobs = run(m)
+    ents = LB.parse(m.fs[LABELS], sets=True)
+    want = {}
+    for p, data in zip(paths, tagged):
+        pm = Machine(); pm.fs[p] = data
+        n, lab, names = LB.probe(pm, p, names=LB.LB_NAMES)
+        want[LB.key(p)] = (len(data), '', names)
+    expect(jobs == 3 and ents == want, f'the pass queued the three songs and wrote an M1L3 table whose sets are the probe\'s ({jobs} jobs, {ents} against {want})')
+    expect(all(s[2].startswith('A' + LB.NAME + 'B' + LB.SIDE) for s in want.values()), 'and the ARTISTS side holds both names')
+    expect(m.fs[STAMP].decode() == stamp_text(3), 'the tracks line is written')
+
+    m2 = machine(table=m.fs[LABELS])
+    expect(run(m2) == 0 and 'pthread_create' not in m2.names(), 'a second pass with nothing changed queues no job')
+
+    m3 = machine(table=struct.pack('<5I', 0x324c314d, 0, 0, 0, O['FNV_SEED']))
+    jobs = run(m3)
+    expect(jobs == 3 and LB.parse(m3.fs[LABELS], sets=True) == want, f'an M1L2 table: every file is read once and the table is rewritten as M1L3 ({jobs} jobs)')
+    m4 = machine(table=m3.fs[LABELS])
+    expect(run(m4) == 0, 'and the pass after it queues none')
+
+
+# The instructions lb_probe took per file with the label alone (the 3-argument reader of commit 832ab5a, riso-schemes), over the two files below.
+LABEL_ONLY_COST = {'FLAC': 7383, 'MP3': 11904}
+# The budget over it: 1.15 x, except a FLAC, whose name fields (three values to take, trim, compare and join) are a larger share of a short file's work: measured 1.23 x.
+BUDGET = {'FLAC': 1.25, 'MP3': 1.15}
+
+
+def label_pass_perf_tests(ctx):
+    """PERF=1: the name sets cost at most 15 % over the label-only probe per file (25 % for a FLAC of 40 fields; an MP3 of 30 frames)."""
+    if not PERF: return
+    expect = ctx.expect
+    LB = sibling('labels')
+    files = {
+        'FLAC': LB.flac(*[f'FIELD{i}=value number {i}' for i in range(36)], 'ARTISTS=A', 'ARTISTS=B', 'ALBUMARTISTS=A', 'LABEL=Warp Records'),
+        'MP3': LB.id3(3, *[LB.frame(3, 'TXXX', b'\3' + f'F{i}'.encode() + b'\0value') for i in range(26)], LB.txxx(3, 'ARTISTS', 'A'), LB.txxx(3, 'ALBUMARTISTS', 'A'), LB.tpub(3, 'Warp'), LB.frame(3, 'TIT2', b'\0Song')),
+    }
+    for what, data in files.items():
+        p = f'/mnt/mmc/m/0/1.{what.lower()}'
+        m = Machine(); m.fs[p] = data; m.count()
+        LB.probe(m, p, names=LB.LB_NAMES)
+        cost = m.icount
+        print(f'PERF label pass {what}: {cost:,} instructions with names (label only: {LABEL_ONLY_COST[what]:,})')
+        expect(cost <= LABEL_ONLY_COST[what] * BUDGET[what], f'{what}: {cost:,} instructions with the names, at most {BUDGET[what]} x {LABEL_ONLY_COST[what]:,}')
+
+
+SECTIONS = [tests, dots_tests, pill_tests, rebuild_tests, check_tests, resume_tests, clear_tests, cache_tests, covlist_tests, files_tests, unsupported_tests, reset_tests, label_names_pass_tests, label_pass_perf_tests]
