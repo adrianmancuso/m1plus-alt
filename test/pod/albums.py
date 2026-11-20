@@ -2974,6 +2974,39 @@ def sections_grid_tests(ctx):
     expect(len(mem) == 2 and not subs, f'a member\'s tile has no line under its name ({subs})')
 
 
+def sect_subs(m, title_sty, sub_sty):
+    """{album title: the grey line under it} over the whole flow (None: no line drawn), the page painted down its length."""
+    out = {}
+    for off in range(0, max(content_h(m) - VIEW_H, 0) + 100, 100):
+        scroll_to(m, off); paint(m)
+        tt = [(t, r) for (t, r), sty in zip(m.texts, m.text_styles) if sty == title_sty]
+        ss = [(t, r) for (t, r), sty in zip(m.texts, m.text_styles) if sty == sub_sty]
+        for t, (x, y, w, h) in tt:
+            under = [(r[1] - y, s) for s, r in ss if r[0] == x and 0 < r[1] - y < 40]
+            if t not in out or out[t] is None: out[t] = min(under)[1] if under else None
+    return out
+
+
+def sections_artist_line_tests(ctx):
+    """By sections, an album in Collaborations, Appears on, Groups or Also known as has its album row's artist as its grey line (as the library's Albums page); the page artist's own
+    albums (Albums) keep their year; grid and list alike."""
+    expect = ctx.expect
+    A = sibling('artists')
+    for view, title_sty, sub_sty in ((b'1\n', 'label_grid_title', 'label_grid_sub'), (b'0\n', 'label_row_title', 'label_row_sub')):
+        what = 'grid' if view == b'1\n' else 'list'
+        m = sect_open(A.lambkin_machine(), 'Graham Lambkin', view=view)
+        subs = sect_subs(m, title_sty, sub_sty)
+        rows = m.class_lists[O['CLASS_ALBUMS']]
+        artist = {m.read_cstr(m.word(a + O['REC_ALBUM'])): m.read_cstr(m.word(a + O['REC_ARTIST'])) for a in rows}
+        others = [a for s, al in SECT_LAMBKIN if s != 'Albums' for a in al if a != 'All Songs']
+        fits = lambda got, want: got == want or (got or '').endswith('\u2026') and want.startswith(got[:-1])   # (a long one cut to the tile, as the library's page)
+        bad = [(a, subs.get(a), artist[a]) for a in others if not fits(subs.get(a), artist[a])]
+        expect(not bad and artist['Jazz Comp'] == 'Various Artists' and artist['Kye Record'] == 'Kye',
+               f'{what}: Collaborations, Appears on, Groups and Also known as: the album\'s artist under each ({bad})')
+        expect(subs.get('Solo One') == '1997', f'{what}: his own album keeps its year ({subs.get("Solo One")!r})')
+        expect(not subs.get('All Songs'), f'{what}: All Songs has no line ({subs.get("All Songs")!r})')
+
+
 def sections_list_tests(ctx):
     """The artist page's list by sections: the rows under their section headings, the pinned band showing the current section's heading, no rail."""
     expect = ctx.expect
@@ -3462,5 +3495,5 @@ def label_hop_tests(ctx):
 
 
 SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests,
-            sections_grid_tests, sections_list_tests, sections_plain_tests, sections_tap_tests, sections_widgets_tests,
+            sections_grid_tests, sections_list_tests, sections_artist_line_tests, sections_plain_tests, sections_tap_tests, sections_widgets_tests,
             sections_order_tests, sections_cover_tests, sections_nextalbum_tests, sections_members_only_tests, sections_members_off_tests, sections_cache_tests, label_hop_tests]   # tools/check.py runs each as its own task

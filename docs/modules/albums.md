@@ -61,6 +61,9 @@ headings in this order, each only when it has albums: **Members**, **Albums**, *
   it and the section at the window's top stays pinned. List: the headings sit between the rows. No
   rail (`az.norail`). With Section Headers off the sections' order stays, without headings. Headings
   are not tappable. The heading keys (`al_sec_keys`) are translated in 13 languages.
+- Second line (`al_tile`, grid and list): under **Albums** the album's year, as on a flat artist
+  page; under Collaborations, Appears on, Groups and Also known as the album row's artist
+  (`REC_ARTIST`), as on the library's Albums page, or the year when that field is empty.
 - **Members** (a group's page only): one tile or row per member the library names
   ([artists](artists.md#sections)), in `groups.txt` order, with the placeholder cover and no second
   line. A tap swaps the page to that member in place, from its top: with Split Artists on, or off

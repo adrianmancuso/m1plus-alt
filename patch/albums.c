@@ -334,6 +334,9 @@ static tile_t *al_tile(int a) {
         else if (al.sect &&
                  al.sec[row] == AS_SEC_MEMBERS) /* a group's member: the name, the placeholder, no line under it */
             grid_set(t, cc_str(rec, REC_TITLE), "", 0);
+        else if (al.sect && al.sec[row] != AS_SEC_ALBUMS &&
+                 *cc_str(rec, REC_ARTIST)) /* not his alone (Collaborations .. Also known as): the album's artist */
+            grid_set(t, cc_str(rec, REC_ALBUM), cc_str(rec, REC_ARTIST), al.keys ? al.keys[row] : cc_album_key(rec));
         else if (
             al.artist_row) { /* an artist's or composer's album: its year as the grey line, none when no song of it has one */
             char year[5];

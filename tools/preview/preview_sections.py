@@ -2,7 +2,7 @@
 """Approximate PIL mock-up of an artist's Albums page by sections (patch/albums.c al_sections, patch/azlist.c az_named_sections, patch/artsplit.c as_sections; docs/modules/albums.md):
 a heading per non-empty section (Members, Albums, Collaborations, Appears on, Groups, Also known as) SG_HDR_H high, the text SG_HDR_PX px at x SG_HDR_X in a 200 px box (AZ_TEXT_W),
 then the section's rows; in the grid each section starts a row of its own. The All Songs tile is last, under the last heading (none on a page with a single album). A member's tile
-is the placeholder with the name and no line under it. The heading at the top of the view stays pinned (SG_HDR_BG) and the next one pushes it up.
+is the placeholder with the name and no line under it. The grey line is the year under Albums and the album's artist under the other sections. The heading at the top of the view stays pinned (SG_HDR_BG) and the next one pushes it up.
 Drawn from the built tree (font, strings, icons) and the payload's constants (offsets.inc); the covers are stand-in gradients. Not pixel-exact AWTK.
 
   preview_sections.py WORKDIR OUTDIR [--lang CODE ...]
@@ -31,9 +31,11 @@ PITCH, CPITCH, ROW = COVER + TGAP + TH + SH + RGAP, COVER + O['GRID_GAP'], O['LI
 KEYS = ('Members', 'Albums', 'Collaborations', 'Appears on', 'Groups', 'Also known as')
 GREY = (0xAA,) * 3
 
-# (heading, [(title, year or '', cover index or None: the placeholder)]) in display order; All Songs is the last section's last item
-LAMBKIN = [('Albums', [('Solo One', '1997', 0)]), ('Collaborations', [('Comma Joint', '2008', 1), ('Duo Record', '2003', 2), ('Tagged Duo', '2005', 3)]),
-           ('Appears on', [('Jazz Comp', '1980', 4), ('Tagged Guest', '2011', 8)]), ('Groups', [('Wax Ring', '1994', 6)]), ('Also known as', [('Kye Record', '2010', 7), (None, '', None)])]
+# (heading, [(title, grey line or '', cover index or None: the placeholder)]) in display order; All Songs is the last section's last item. The grey line: the year under Albums,
+# the album row's artist under the other sections
+LAMBKIN = [('Albums', [('Solo One', '1997', 0)]), ('Collaborations', [('Comma Joint', 'Graham Lambkin', 1), ('Duo Record', 'Graham Lambkin & Tim Goss', 2), ('Tagged Duo', 'Graham Lambkin', 3)]),
+           ('Appears on', [('Jazz Comp', 'Various Artists', 4), ('Tagged Guest', 'Darren Smith', 8)]), ('Groups', [('Wax Ring', 'The Shadow Ring', 6)]),
+           ('Also known as', [('Kye Record', 'Kye', 7), (None, '', None)])]
 SHADOW = [('Members', [('Graham Lambkin', '', None), ('Tim Goss', '', None)]), ('Albums', [('Wax Ring', '1994', 6)])]
 
 
@@ -65,7 +67,7 @@ def tile(s, im, y, col, it):
     im.alpha_composite(PI.rounded(PI.sample_cover(PI.ALBUMS[ci][2] if ci is not None else None, COVER), O['GRID_R']), (x, y))
     ty = y + COVER + TGAP
     s.text(im, x, ty + TH / 2, s.clip(PS.tr(s, 'All Songs') if title is None else title, 18, COVER), 18)
-    if year: s.text(im, x, ty + TH + SH / 2, year, 15, GREY)
+    if year: s.text(im, x, ty + TH + SH / 2, s.clip(year, 15, COVER), 15, GREY)
 
 
 def row(s, im, y, it):
@@ -75,7 +77,7 @@ def row(s, im, y, it):
     room = O['LIST_TEXT_W_CHEV']
     if year:
         s.text(im, O['LIST_TEXT_X'], y + O['LIST_TITLE_Y'] + O['LIST_TITLE_H'] / 2, s.clip(PS.tr(s, 'All Songs') if title is None else title, 21, room), 21)
-        s.text(im, O['LIST_TEXT_X'], y + O['LIST_SUB_Y'] + O['LIST_SUB_H'] / 2, year, 18, GREY)
+        s.text(im, O['LIST_TEXT_X'], y + O['LIST_SUB_Y'] + O['LIST_SUB_H'] / 2, s.clip(year, 18, room), 18, GREY)
     else:   # All Songs, a member: the title alone, centred in the row
         s.text(im, O['LIST_TEXT_X'], y + ROW / 2, s.clip(PS.tr(s, 'All Songs') if title is None else title, 21, room), 21)
     d.rectangle((O['LIST_TEXT_X'], y + ROW - 1, O['LIST_HAIR_END'] - 1, y + ROW - 1), fill=HAIR)
