@@ -545,6 +545,27 @@ void as_sect_free(as_sect_t *s) {
     memset(s, 0, sizeof *s);
 }
 
+void as_sect_order(unsigned *order, const unsigned char *sec, unsigned n) {
+    unsigned *tmp = n ? (unsigned *)calloc(n, sizeof *tmp) : (unsigned *)0, i, j, k = 0, r;
+    int s;
+    if (!tmp) { /* no memory: a stable insertion sort by the same key, in place */
+        for (i = 1; i < n; ++i) {
+            for (r = order[i], j = i; j && sec[order[j - 1]] > sec[r]; --j) order[j] = order[j - 1];
+            order[j] = r;
+        }
+        return;
+    }
+    for (s = 0; s < AS_NSEC; ++s)
+        for (i = 0; i < n; ++i) {
+            r = s == AS_SEC_MEMBERS || s == AS_SEC_ALL
+                    ? i
+                    : order[i]; /* the Members and All Songs records keep their own order */
+            if (sec[r] == s) tmp[k++] = r;
+        }
+    if (k == n) memcpy(order, tmp, n * sizeof *tmp);
+    free(tmp);
+}
+
 int as_sections(const char *name, as_sect_t *out) {
     as_opts_t op, rows;
     m1_artist_span sp[AS_PER];

@@ -141,6 +141,27 @@ void az_decade_sections(az_t *az, const unsigned short *year, int n, int per, un
     az->count = rows, az->years = 2;
 }
 
+void az_named_sections(az_t *az, const unsigned char *sec, int n, int per, unsigned *start, const char *const *text) {
+    int i, rows = 0;
+    az->nsec = az->years = az->nrail = 0, az->sec_text = text, az->named = 1;
+    for (i = 0; i < n; ++i) {
+        if (i && sec[i] == az->sec_letter[az->nsec - 1]) continue;
+        if (az->nsec >= SG_MAX_SEC) {
+            az->nsec = 0;
+            return;
+        }
+        if (per > 1) {
+            if (i) rows += (i - (int)start[az->nsec - 1] + per - 1) / per;
+            start[az->nsec] = (unsigned)i;
+        }
+        az->sec_start[az->nsec] = per > 1 ? (unsigned)rows : (unsigned)i, az->sec_letter[az->nsec++] = sec[i];
+    }
+    if (per > 1) {
+        if (n) rows += (n - (int)start[az->nsec - 1] + per - 1) / per;
+        az->count = rows;
+    }
+}
+
 int az_rail_on(const az_t *az) { return az->nsec > 0 && !az->norail && (!az->years || az->nrail > 1); }
 
 /* ---------------------------------------------------------------------------
@@ -287,7 +308,7 @@ static void az_letter_text(const az_t *az, void *canvas, int s, int y) {
         n = az->years == 2 ? az_decade_wide(az->sec_year[s], w) : az_year_wide(az->sec_year[s], w);
         rect[2] = AZ_TEXT_W;
     } else if (az->sec_text)
-        n = az_wide(az->sec_text[s], w, AZ_TEXT), rect[2] = AZ_TEXT_W;
+        n = az_wide(az->sec_text[az->named ? az->sec_letter[s] : s], w, AZ_TEXT), rect[2] = AZ_TEXT_W;
     canvas_draw_text_in_rect(canvas, w, n, rect);
     if (s == 0 &&
         (aw = az_act_w(az)) >

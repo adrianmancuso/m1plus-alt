@@ -70,3 +70,6 @@ typedef struct {
  * failed list: *out is then empty and the caller keeps the flat coverflow_artist_albums. */
 int as_sections(const char *name, as_sect_t *out);
 void as_sect_free(as_sect_t *s);
+/* A display order (order[i]: the row at position i, a permutation of 0..n-1, a sort's result) partitioned by section, stably: the Members first, each section's albums in the sort's order, the
+ * All Songs record last. The Members and All Songs records keep their row order. The Albums page and Cover Flow share it. */
+void as_sect_order(unsigned *order, const unsigned char *sec, unsigned n);

@@ -606,6 +606,11 @@ def tap_tests(ctx):
     songs = [('Alpha one', 'Ann', 'First'), ('Alpha two', 'Bob', 'Second'), ('Beta', 'Ann', 'First')]
     def albums_widgets(m):   # the Albums page's widgets (an artist's tap opens it)
         for n in ('view_grid', 'albums_scrollview', 'label_status', 'label_row_title', 'label_row_sub', 'label_grid_title', 'label_grid_sub', 'btn_coverflow', *VS_WIDGETS): m.widget(n)
+    def artist_page(m, name):
+        """Our Albums page opened on the artist `name`: the flat page reads the artist's albums (loadAlbumList with the name), the Artists flavour's page by sections
+        (patch/albums.c al_open) reads them through the split index and shows the name."""
+        return ('window_open', 'm1plus_albums') in m.calls and any((c[0] == 'loadAlbumList' and c[1] == ARTISTS and c[3] == name) or (c[0] == 'widget_set_text_utf8' and c[2] == name)
+                                                                   for c in m.calls)
     def fresh(**kw):
         m = opened(songs, ['Alphaville', 'Ann'], [('Alpha Album', 'Ann'), ('Gamma', 'Bob')], playlists=['Alpha Mix'], **kw)
         albums_widgets(m)
@@ -637,8 +642,7 @@ def tap_tests(ctx):
            'the album page gets its cover task list once, from the album list (init, then the thread released), and only from the tap: the page\'s queries (the library read) never touch it')
     m = fresh()
     tap(m, y_of(0))        # the artist
-    expect(('window_open', 'm1plus_albums') in m.calls and ('window_open', 'm1plus_cover') not in m.calls
-           and any(c[0] == 'loadAlbumList' and c[1] == ARTISTS and c[3] == 'Alphaville' for c in m.calls), 'an artist: the Albums page scoped to that artist (albums_open_artist)')
+    expect(artist_page(m, 'Alphaville') and ('window_open', 'm1plus_cover') not in m.calls, 'an artist: the Albums page scoped to that artist (albums_open_artist)')
     m = fresh(); m.windows['m1plus_albums'] = 0
     tap(m, y_of(0))
     expect(('window_open', 'm1plus_cover') in m.calls and any(c[0] == 'loadAlbumList' and c[1] == ARTISTS and c[3] == 'Alphaville' for c in m.calls), 'the Albums window will not open: Cover Flow on that artist')
@@ -651,7 +655,7 @@ def tap_tests(ctx):
     albums_widgets(m)
     typed(m, 'alpha')
     tap(m, ROW_H // 2)
-    expect(any(c[0] == 'loadAlbumList' and c[3] == 'Alphaville' for c in m.calls), 'the tap opens the artist it shows, not the stock row 0')
+    expect(artist_page(m, 'Alphaville'), 'the tap opens the artist it shows, not the stock row 0')
     # a drag, an abort, a press that leaves the row
     m = fresh()
     tap(m, 70, dy=15)

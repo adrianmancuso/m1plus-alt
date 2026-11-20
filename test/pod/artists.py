@@ -977,7 +977,7 @@ def scoped_albums_tests(ctx):
         m.touch('down', x, sv_y + y, 1000, fn='al_on_down'); calls = list(m.calls)
         m.touch('up', x, sv_y + y, 1080, fn='al_on_up', count=40000000); m.calls = calls + m.calls
     def opened(artists=('Miles Davis', 'Nina Simone', 'Unknown Artist'), composers=(), view=b'0\n', i=0, home=0, files=None):
-        m = artists_machine(artists=artists, composers=composers, albums_page=True)
+        m = flat(artists_machine(artists=artists, composers=composers, albums_page=True))
         if files: m.fs.update(files)
         if view is not None: m.fs['/mnt/data/m1plus/albums-view'] = view
         m.call(open_, a0=home, count=20000000)
@@ -1050,7 +1050,7 @@ def scoped_albums_tests(ctx):
     expect(grid(m3), 'Home > Albums opens in the mode chosen on the artist page')
     view_switch(m3, 40000000)
     expect(m3.fs.get('/mnt/data/m1plus/albums-view') == b'0\n', 'toggled on Home > Albums: list')
-    m4 = artists_machine(albums_page=True); m4.fs.update(m3.fs); m4.call(open_, count=5000000); m4.calls = []
+    m4 = flat(artists_machine(albums_page=True)); m4.fs.update(m3.fs); m4.call(open_, count=5000000); m4.calls = []
     m4.call(PSYMS['ar_open'], a0=0, count=40000000)
     expect(not grid(m4) and content(m4) == 4 * ROWH and ('window_open', 'm1plus_cover') not in m4.calls, 'and the next artist tap opens the list, never Cover Flow')
 
@@ -1115,8 +1115,16 @@ SCOPED_REV = {0: [2, 1, 0], 1: [2, 1, 0],       # Z-A (the saved Artist's letter
               3: [2, 0, 1]}                     # Oldest First: Kind of Blue 1959, Bitches Brew 1970, Jazz Hits 1990
 
 
+def flat(m):
+    """The Album Artists flavour (ARTIST_TYPE 1): an artist's page there keeps the flat album list without section headings (patch/albums.c al_open), the page these tests measure; the
+    Artists flavour's headed page is test/pod/albums.py sections_*_tests."""
+    m.setword(pod.DATA['ARTIST_TYPE'][0], 1)
+    m.album_artists = []   # (the Artists page keeps the same rows, so a test's row index names the same artist)
+    return m
+
+
 def scoped_machine(sort=None, albums_page=True, view=b'0\n'):
-    m = artists_machine(albums_page=albums_page)
+    m = flat(artists_machine(albums_page=albums_page))
     rows = []
     for i, (album, year) in enumerate(SCOPED_SONGS):
         r = m.record(album=album, artist='x', path=f'/mnt/mmc/s/{i}.flac', rid=700 + i)
@@ -1223,7 +1231,7 @@ PAGE_SONGS = [('Kind of Blue', 1962), ('Kind of Blue', 1959), ('Kind of Blue', 0
 
 
 def pills_machine(view=b'0\n', sort=None, home=0, i=0, songs=True):
-    m = artists_machine(albums_page=True)
+    m = flat(artists_machine(albums_page=True))
     recs = []
     for n, (album, year) in enumerate(PAGE_SONGS):
         path = f'/mnt/mmc/Miles Davis/{album}/{n}.flac'
@@ -1647,7 +1655,7 @@ def scoped_nextalbum_tests(ctx):
         m.touch('up', x, sv_y + y, 1080, fn='al_on_up', count=40000000); m.calls = calls + m.calls
 
     def opened(extra=None, composers=(), home=0, i=0):
-        m = NA.snap(artists_machine(composers=composers, albums_page=True))
+        m = NA.snap(flat(artists_machine(composers=composers, albums_page=True)))
         m.fs['/mnt/data/m1plus/albums-view'] = b'0\n'
         if extra: m.fs.update(extra)
         m.call(PSYMS['artists_open'], a0=home, count=20000000)
@@ -1982,7 +1990,7 @@ def al_settle(m, limit=30):
 
 def head_machine(view=b'0\n', photo=None, key_name='Miles Davis', glyph=True, drop=(), home=0):
     """The artist-scoped Albums page of Miles Davis with the photo header (photo: the colour of his -168 file's flat picture, else no file)."""
-    m = artists_machine(albums_page=True, photos=False)
+    m = flat(artists_machine(albums_page=True, photos=False))
     for w in drop: del m.widgets[w]
     m.load_image = 0
     m.fs['/mnt/data/m1plus/albums-view'] = view
@@ -2348,7 +2356,7 @@ def reread_tests(ctx):
     m.touch('down', 100, SCREEN_Y0 + HDR + TOP + ROW + 10, 1000, fn='ar_on_down'); m.touch('up', 100, SCREEN_Y0 + HDR + TOP + ROW + 10, 1080, fn='ar_on_up', count=20000000)
     expect(not [c for c in m.calls if c[0] == 'loadAlbumList' and c[3] == 'Nina Simone'], 'no row opens the removed artist')
     # the artist's own Albums page: Jazz Hits is gone from the artist's list
-    m = artists_machine(albums_page=True); m.fs['/mnt/data/m1plus/albums-view'] = b'0\n'; m.call(open_, a0=0, count=20000000); m.calls = []
+    m = flat(artists_machine(albums_page=True)); m.fs['/mnt/data/m1plus/albums-view'] = b'0\n'; m.call(open_, a0=0, count=20000000); m.calls = []
     m.call(PSYMS['ar_open'], a0=0, count=40000000)
     def al_names(m):
         al_paint(m, 0)
@@ -2362,7 +2370,7 @@ def reread_tests(ctx):
     expect(after[:2] == ['Bitches Brew', 'Kind of Blue'] and 'Jazz Hits' not in after, f'the album with no songs left is gone from the artist\'s page at foreground ({after})')
 
     # a compilation's library representative was deleted: the albums, order and years are the same but the cover key is another, so the tile is made again and loads the new file
-    m = artists_machine(albums_page=True); m.fs['/mnt/data/m1plus/albums-view'] = b'0\n'; m.call(open_, a0=0, count=20000000); m.calls = []
+    m = flat(artists_machine(albums_page=True)); m.fs['/mnt/data/m1plus/albums-view'] = b'0\n'; m.call(open_, a0=0, count=20000000); m.calls = []
     m.call(PSYMS['ar_open'], a0=0, count=40000000)
     def loaded(m):
         got = []

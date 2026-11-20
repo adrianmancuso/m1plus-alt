@@ -298,6 +298,12 @@ def run(ctx):
     big = albums_tree.find('al_title')
     big_over = [loc for loc in LOC if width(tr_text(loc, pod_i18n.key_for('Albums')), 32) > big.w]
     expect(big.w == A['SG_TITLE_W'] and not big_over, f'the Albums large title (32 px, {big.w} px wide) fits in all 13 languages ({big_over})')
+    # the artist page's section headings (patch/albums.c al_sections): az_letter_text draws sec_text in a 200 px (AZ_TEXT_W) rect at SG_HDR_PX
+    sec_keys = ('Albums', 'Collaborations', 'Appears on', 'Groups', 'Also known as', 'Members')
+    empty = [(loc, k) for k in sec_keys[1:] for loc in LOC if not pod_i18n.TEXT[k].get(loc, '').strip()]
+    sec_over = [(loc, k, width(tr_text(loc, pod_i18n.key_for(k)), pod_ui.SG_HDR_PX)) for k in sec_keys for loc in LOC
+                if width(tr_text(loc, pod_i18n.key_for(k)), pod_ui.SG_HDR_PX) > 200]
+    expect(not empty and not sec_over, f'the artist page section headings have 13 translations ({empty}) and fit the 200 px header text at {pod_ui.SG_HDR_PX} px ({sec_over})')
     # the artist page's title (the artist's name, set at run time) is cut at the Songs button (NAV_VIEW_X): the page's own
     # title text, which shows until then, fits that room in every language
     cf_title = cover.find('label_title')

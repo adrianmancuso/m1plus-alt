@@ -54,8 +54,8 @@ BN_KEEP = ['bd_fat', 'bd_present']
 # Record labels (patch/labels.c): the reader and the table, kept by the linker until the Home pass and the Labels pages call them; test/pod/labels.py calls these
 LB_KEEP = ['lb_probe', 'lb_acquire', 'lb_release', 'lb_file', 'lb_song', 'lb_merge', 'lb_pass_begin', 'lb_pass_seen', 'lb_pass_end', 'lb_has', 'lb_count', 'lb_name', 'lb_path', 'lb_names', 'lb_same', 'lb_rows', 'lb_extras', 'lb_clear', 'lb_epoch']
 
-# Artist page sections (patch/artsplit.c, patch/groups.c): kept by the linker until the Albums page calls them; test/pod/artists.py calls these
-AS_KEEP = ['as_sections', 'as_sect_free', 'as_split_opts', 'gr_load', 'gr_groups_of', 'gr_aliases_of', 'gr_members_of']
+# Artist page sections (patch/artsplit.c): the split options' reader has no caller yet (the Albums page calls as_sections, which reaches groups.c); kept by the linker
+AS_KEEP = ['as_split_opts']
 
 # Settings > Bluetooth control layer (patch/btset.c): the entry point the page (patch/btpage.c) does not call, kept by the linker; test/pod/btset.py calls these
 BS_KEEP = ['bs_codec_key']
@@ -1236,7 +1236,7 @@ def compile_payload(out, demo_path, tag=TAG):
     keep += ['--undefined=' + n for n in ND_KEEP]   # (the Navidrome data layer has no caller until the pages land: patch/sbapi.h; the tests call these)
     keep += ['--undefined=' + n for n in BS_KEEP]   # (the Bluetooth control layer has no caller until the page lands: patch/btset.h; test/pod/btset.py calls these)
     keep += ['--undefined=' + n for n in LB_KEEP]   # (record labels have no caller until the Home pass lands: patch/labels.h; test/pod/labels.py calls these)
-    keep += ['--undefined=' + n for n in AS_KEEP]   # (the artist page's sections have no caller until the sectioned Albums page lands: patch/artsplit.h; test/pod/artists.py calls these)
+    keep += ['--undefined=' + n for n in AS_KEEP]   # (as_split_opts has no caller: patch/artsplit.h)
     keep += ['--undefined=' + n for n in BN_KEEP]   # (the LibriVox catalog has no caller until the pages land: patch/bknet.h; test/pod/bknet.py calls these)
     keep += ['--undefined=bk_mp4_index_kb', '--undefined=bk_parse_meminfo', '--undefined=bk_natcmp']   # (helpers of the Audiobooks model, patch/bkmodel.c, that test/pod/bkmodel.py calls on their own: the page reaches them through bk_load_parts and bk_mp4_fits)
     keep.append('--undefined=tl_play_status')
