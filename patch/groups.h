@@ -22,7 +22,7 @@
 int gr_load(void);
 /* The keys of the groups that list `key` as a member, at most max into out, in file order, each once; the count. */
 int gr_groups_of(unsigned key, unsigned *out, int max);
-/* The keys of the aliases the file gives `key`, at most max, in file order, each once. */
+/* The keys of `key`'s other names: in each alias rule that names it (as the name or an alias), the rule's name and aliases other than `key`; at most max, in file order, each once. */
 int gr_aliases_of(unsigned key, unsigned *out, int max);
 /* The group `key`'s members as written (trimmed; valid until the next gr_load that reads the file again), at most max, in file order, each once. */
 int gr_members_of(unsigned key, const char **out, int max);

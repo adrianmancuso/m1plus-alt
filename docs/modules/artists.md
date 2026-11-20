@@ -312,14 +312,15 @@ the page then keeps the flat `coverflow_artist_albums`.
   separators plus `,` (`M1_SPLIT_COMMA`) and `artist-exceptions.txt`, at most `AS_PER` (8) names a
   field. "Unknown Album" and untagged songs are in All Songs only.
 - **Placement**, first match in this order: Albums (the album artists are the artist alone),
-  Collaborations (him and others), Groups (a group `groups.txt` lists him in), Also known as (an
-  alias it gives him), Appears on (no album artist places it, but a track's artists name him). Groups
+  Collaborations (him and others), Groups (a group `groups.txt` lists him in), Also known as (another name an
+  alias rule gives him, either way), Appears on (no album artist places it, but a track's artists name him). Groups
   and aliases match album artists only. Display order differs: Albums, Collaborations, Appears on,
   Groups, Also known as. An album is in one section only.
-- **Members** (a group's page): the group's members from `groups.txt` that have an Artists row:
-  with Split Artists on, a split row; off, a stock `loadLocalClassList(0xf004)` row. Each record is an
-  artist row as `as_rows` makes it (`REC_CLASS` `AS_MARK`, `REC_ID` 1 + index), with the library's
-  spelling. At most `GR_PER` (16).
+- **Members** (a group's page): the group's members from `groups.txt` that the library names. The
+  spelling comes from, in order: with Split Artists on, a split row; off, a stock
+  `loadLocalClassList(0xf004)` row, else an artist field split as the sections split; then a name
+  tag (album or track side), spelled as `groups.txt` spells it. Each record is an artist row as
+  `as_rows` makes it (`REC_CLASS` `AS_MARK`, `REC_ID` 1 + index). At most `GR_PER` (16).
 - `stamp` (`AS_STAMP` words) records the inputs: `groups.txt` and the labels table (size, mtime),
   `lb_epoch`, the Split Artists setting and the library albums (count, a hash of their keys in
   order). `as_sect_stamp(st)` computes the same without building, 0 when the list fails; the
@@ -341,7 +342,7 @@ The Shadow Ring: Graham Lambkin; Tim Goss; Darren Harris
 Graham Lambkin = Kye
 ```
 
-`Group: member; member` lists a group's members; `Name = alias; alias` lists a name's aliases. A
+`Group: member; member` lists a group's members; `Name = alias; alias` lists a name's aliases; aliases work both ways. A
 line with neither is ignored. Names compare by `ap_key`, so "Shadow Ring" is "The Shadow Ring". A
 name equal to the rule's own, a repeat within a rule and a blank name are skipped.
 

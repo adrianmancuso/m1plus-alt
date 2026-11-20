@@ -143,11 +143,16 @@ int gr_aliases_of(unsigned key, unsigned *out, int max) {
     int i, j, k, n = 0;
     for (i = 0; key && i < gr.nr; ++i) {
         const gr_rule *r = gr.r + i;
-        if (r->kind != GR_ALIAS || r->key != key) continue;
-        for (j = 0; j < r->n && n < max; ++j) {
-            for (k = 0; k < n && out[k] != r->keys[j]; ++k) {
+        if (r->kind != GR_ALIAS) continue;
+        for (j = 0; r->key != key && j < r->n && r->keys[j] != key; ++j) {
+        }
+        if (r->key != key && j == r->n) continue; /* the rule names key neither as its name nor as an alias */
+        for (j = -1; j < r->n && n < max; ++j) { /* the rule's name, then its aliases; key itself left out */
+            unsigned a = j < 0 ? r->key : r->keys[j];
+            if (a == key) continue;
+            for (k = 0; k < n && out[k] != a; ++k) {
             }
-            if (k == n) out[n++] = r->keys[j];
+            if (k == n) out[n++] = a;
         }
     }
     return n;

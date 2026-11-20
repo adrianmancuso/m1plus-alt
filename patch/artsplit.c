@@ -594,6 +594,7 @@ int as_sections(const char *name, as_sect_t *out) {
     m1_artist_span sp[AS_PER];
     const char *mem[GR_PER], *mb[GR_PER], *nm;
     char *mname[GR_PER];
+    unsigned char named[GR_PER];
     unsigned k = ap_key(name), grp[AS_GR], ali[AS_GR], ak[AS_PER], mk[GR_PER], mbn[GR_PER], nn, v, nl = 0, ns, i, j,
              cap, tsize, bloom[8], *tab = (unsigned *)0, *year = (unsigned *)0;
     unsigned char *place = (unsigned char *)0;
@@ -606,13 +607,14 @@ int as_sections(const char *name, as_sect_t *out) {
     as_opts_mask(&op, v | M1_SPLIT_COMMA);
     memset(&rows, 0, sizeof rows);
     memset(mname, 0, sizeof mname);
+    memset(named, 0, sizeof named);
     gr_load();
     ng = gr_groups_of(k, grp, AS_GR);
     na = gr_aliases_of(k, ali, AS_GR);
     nmem = gr_members_of(k, mem, GR_PER);
     for (m = 0; m < nmem; ++m) mk[m] = ap_key(mem[m]), mb[m] = as_bare(mem[m], &mbn[m]);
     if (nmem &&
-        on) /* a member is listed when the Artists list has a row for it: Split Artists on, a split row (the setting's own options, as as_rows) */
+        on) /* a member is listed when the library names him: Split Artists on, a split row (the setting's own options, as as_rows), else a stock row, else an artist field (split) or a name tag */
         as_opts_mask(&rows, v), left = nmem;
     else if (nmem &&
              loadLocalClassList(CLASS_ARTISTS) >
@@ -627,6 +629,9 @@ int as_sections(const char *name, as_sect_t *out) {
                 if (!mname[m] && mk[m] == rk && !(mname[m] = as_dup(t, strlen(t)))) bad = 1;
         }
     }
+    if (nmem &&
+        !on) /* off: a member with no stock row (only collaborations) is still looked for in the artist fields, split as the sections split them */
+        for (rows = op, m = 0; m < nmem; ++m) left += !mname[m];
     lb_acquire();
     lib = bad ? (void *)0 : cc_albums();
     if (bad || (!lib && cc_list_failed())) goto done;
@@ -654,6 +659,7 @@ int as_sections(const char *name, as_sect_t *out) {
         else
             c = as_keys((const char *)0, 0, cc_str(r, REC_ARTIST), &op.o, ak);
         place[i] = (unsigned char)as_class(ak, c, k, grp, ng, ali, na);
+        for (m = 0; left && m < nmem; ++m) named[m] |= as_in(mk[m], ak, c); /* a member an album artist names */
     }
     songs = cc_songs();
     if (!songs && cc_list_failed()) goto done;
@@ -683,12 +689,20 @@ int as_sections(const char *name, as_sect_t *out) {
             }
         else
             t = (const char *)0;
+        for (m = 0; t && left && m < nmem; ++m) /* a member the track's tags name: the cheap test first */
+            if (!mname[m] && !named[m] && as_has(t, mb[m], mbn[m])) {
+                c = as_keys(t, tn, (const char *)0, &op.o, ak);
+                for (s = 0; s < nmem; ++s) named[s] |= as_in(mk[s], ak, c);
+                break;
+            }
         f = t ? t : cc_str(r, REC_ARTIST);
         if (!as_has(f, nm, nn) || !tab[j = as_slot(lib, tab, tsize - 1, a)] || place[at = tab[j] - 1] != AS_NSEC)
             continue; /* or placed already */
         c = t ? as_keys(t, tn, (const char *)0, &op.o, ak) : as_keys((const char *)0, 0, f, &op.o, ak);
         if (as_in(k, ak, c)) place[at] = AS_SEC_APPEARS;
     }
+    for (m = 0; !bad && m < nmem; ++m) /* named by tags only: the spelling groups.txt gives */
+        if (!mname[m] && named[m] && !(mname[m] = as_dup(mem[m], strlen(mem[m])))) bad = 1;
     if (bad) goto done;
     memset(bloom, 0, sizeof bloom);
     for (i = 0; i < nl; ++i)

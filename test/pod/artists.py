@@ -2708,8 +2708,12 @@ def groups_parse_tests(ctx):
     ring = ap_key('The Shadow Ring')
     expect(gr_query(m, 'gr_groups_of', 'Graham Lambkin') == [ring] and gr_query(m, 'gr_groups_of', 'tim goss') == [ring] and gr_query(m, 'gr_groups_of', 'Kye') == [],
            'a member names its group (ASCII case aside)')
-    expect(gr_query(m, 'gr_aliases_of', 'Graham Lambkin') == [ap_key('Kye')] and gr_query(m, 'gr_aliases_of', 'Kye') == [] and gr_query(m, 'gr_aliases_of', 'The Shadow Ring') == [],
-           'a name gives its aliases, one way only')
+    expect(gr_query(m, 'gr_aliases_of', 'Graham Lambkin') == [ap_key('Kye')] and gr_query(m, 'gr_aliases_of', 'Kye') == [ap_key('Graham Lambkin')] and gr_query(m, 'gr_aliases_of', 'The Shadow Ring') == [],
+           'a name gives its aliases, and an alias the name')
+    m2 = split_machine()
+    set_groups(m2, b'Terre Thaemlitz = DJ Sprinkles; Terre\'s Neu Wuss Fusion\nDJ Sprinkles = K-S.H.E\n')
+    expect(load(m2) == 2 and gr_query(m2, 'gr_aliases_of', 'dj sprinkles') == [ap_key('Terre Thaemlitz'), ap_key("Terre's Neu Wuss Fusion"), ap_key('K-S.H.E')]
+           and gr_query(m2, 'gr_aliases_of', "Terre's Neu Wuss Fusion") == [ap_key('Terre Thaemlitz'), ap_key('DJ Sprinkles')], 'an alias: the rule\'s name and its other aliases, in file order, each once')
     want = ['Graham Lambkin', 'Tim Goss', 'Darren Harris']
     expect(gr_query(m, 'gr_members_of', 'Shadow Ring') == want and gr_query(m, 'gr_members_of', 'the shadow ring') == want and gr_query(m, 'gr_members_of', 'Graham Lambkin') == [],
            f'"Shadow Ring" and "the shadow ring" are The Shadow Ring: its members as written, in file order ({gr_query(m, "gr_members_of", "Shadow Ring")})')
@@ -2842,7 +2846,8 @@ def sections_classify_tests(ctx):
     rows, mem, _ = sections(m, 'Shadow Ring')
     expect([(s, a) for s, a, *_ in rows if s != 'members'] == [('albums', 'Wax Ring'), ('all', 'Shadow Ring')], f'the group\'s page: its album under Albums ({rows})')
     rows, mem, _ = sections(m, 'kye')
-    expect([(s, a) for s, a, *_ in rows] == [('albums', 'Kye Record'), ('all', 'kye')], f'the alias\'s page: no reverse alias ({rows})')
+    expect([(s, a) for s, a, *_ in rows] == [('albums', 'Kye Record'), ('aka', 'Solo One'), ('aka', 'Duo Record'), ('aka', 'Tagged Duo'), ('aka', 'Comma Joint'), ('all', 'kye')],
+           f'the alias\'s page: the albums his name is an album artist of, under Also known as ({rows})')
     rows, mem, _ = sections(m, 'Tim Goss')
     expect([(s, a) for s, a, *_ in rows] == [('collab', 'Duo Record'), ('collab', 'Tagged Duo'), ('groups', 'Wax Ring'), ('all', 'Tim Goss')], f'a member: collaborations and his group ({rows})')
     # without groups.txt the group and alias albums are not his
@@ -2886,19 +2891,28 @@ def sections_scope_tests(ctx):
 
 
 def sections_members_tests(ctx):
-    """A group's page lists the members that have a row in the Artists list (the stock rows, or the split rows with Split Artists on), in groups.txt order, as artist rows; others have none."""
+    """A group's page lists the members the library names (a split row with Split Artists on; off, a stock row, else an artist field split or a name tag), in groups.txt order, as artist rows;
+    a member with no music has none."""
     expect = ctx.expect
     for setting, want in ((None, ['Graham Lambkin']), (b'1\n', ['Graham Lambkin', 'Tim Goss'])):
         m = lambkin_machine(setting)
         m.class_lists[O['CLASS_ARTISTS']] = [artist_rec(m, a, i + 1) for i, a in enumerate(('graham lambkin', 'Graham Lambkin & Tim Goss', 'The Shadow Ring', 'Kye'))] + [artist_rec(m, 'Unknown Artist', -1)]
-        if setting is None: want = ['graham lambkin']   # (the stock row's spelling)
+        if setting is None: want = ['graham lambkin', 'Tim Goss']   # (the stock row's spelling; Tim Goss has no stock row, only "Graham Lambkin & Tim Goss")
         rows, mem, recs = sections(m, 'The Shadow Ring')
         nm = len(want)
-        expect(mem == want and [(s, a) for s, a, *_ in rows[:nm]] == [('members', w) for w in want], f'setting {setting!r}: the members with an Artists row, in file order (Darren Harris has no music{", Tim Goss no stock row" if setting is None else ""}) ({mem}, {rows[:3]})')
+        expect(mem == want and [(s, a) for s, a, *_ in rows[:nm]] == [('members', w) for w in want], f'setting {setting!r}: the members the library names, in file order (Darren Harris has no music) ({mem}, {rows[:3]})')
         expect(all(m.word(r + O['REC_CLASS']) == 0x41535031 and m.word(r + O['REC_ID']) == i + 1 and m.read_cstr(m.word(r + O['REC_ARTIST'])) == want[i] for i, r in enumerate(recs[:nm]))
                and all(lrow == 0xffffffff and k == 0 for s, a, lrow, k, y in rows[:nm]), 'a Members record is an artist row as as_rows makes it (no library row, no key)')
         expect([(s, a) for s, a, *_ in rows[nm:]] == [('albums', 'Wax Ring'), ('all', 'The Shadow Ring')], f'then the group\'s albums ({rows})')
         expect(sections(m, 'Graham Lambkin')[1] == [], 'a non-group: no members')
+    for setting in (None, b'1\n'):   # Jason Lescalleet: only Comma Joint's ALBUMARTISTS tag names him (its album row says Graham Lambkin)
+        m = lambkin_machine(setting)
+        m.class_lists[O['CLASS_ARTISTS']] = [artist_rec(m, 'graham lambkin', 1)]
+        set_groups(m, b'Lescalleet Club: jason lescalleet; Nobody Here\n')
+        rows, mem, _ = sections(m, 'Lescalleet Club')
+        want = ['Jason Lescalleet'] if setting is None else ['jason lescalleet']
+        expect(mem == want, f'setting {setting!r}: a member with no Artists row is listed: off, by the comma-split artist field (its spelling); on (no comma split), by the name tag alone '
+               f'(groups.txt\'s spelling) ({mem})')
     m = lambkin_machine(None)
     set_groups(m, b'Group: Nobody Here; Also Nobody\n')
     rows, mem, _ = sections(m, 'Group')
