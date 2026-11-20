@@ -954,7 +954,8 @@ static void al_show(void *row, char *label, unsigned scope, int sect, int off) {
     al_build_later();
 }
 
-/* The library's Artists row named `name` (ASCII case aside) as a one-row deque, or NULL (Split Artists off: a member's record is a split row, whose songs only the split index answers). */
+/* The library's Artists row named `name` (ASCII case aside) as a one-row deque, or NULL (none: al_member takes the member's record). With Split Artists off a stock row keeps the stock
+ * songs queries. */
 static void *al_stock_artist(const char *name) {
     void *list;
     unsigned i, n;
@@ -981,9 +982,11 @@ static void al_push(void) {
     b->row = al.artist_row, b->label = al.label, b->scope = al.scope, b->sect = al.sect, b->off = al_off();
 }
 
-/* A member's tile: the artist shown now kept for Back, the page on the member. */
+/* A member's tile: the artist shown now kept for Back, the page on the member. Split Artists off, a member with no stock row (only collaborations, or a name tag) is his Members record
+ * itself, a split-style row: its sections are by name and its songs the split index's (as_tracks with the sections' rule). */
 static void al_member(void *rec) {
-    void *d = as_mask() ? so_row_deque(rec) : al_stock_artist(cc_str(rec, REC_TITLE));
+    void *d = as_mask() ? (void *)0 : al_stock_artist(cc_str(rec, REC_TITLE));
+    if (!d) d = so_row_deque(rec);
     if (!d) return;
     al_push();
     al_show(d, (char *)0, CLASS_ARTISTS, 1, 0);

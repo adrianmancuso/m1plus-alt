@@ -61,9 +61,11 @@ headings in this order, each only when it has albums: **Members**, **Albums**, *
   it and the section at the window's top stays pinned. List: the headings sit between the rows. No
   rail (`az.norail`). With Section Headers off the sections' order stays, without headings. Headings
   are not tappable. The heading keys (`al_sec_keys`) are translated in 13 languages.
-- **Members** (a group's page only): one tile or row per member who has a library Artists row, in
-  `groups.txt` order, with the placeholder cover and no second line. A tap swaps the page to that
-  member in place, from its top; Back returns to the group where it was scrolled. The back stack
+- **Members** (a group's page only): one tile or row per member the library names
+  ([artists](artists.md#sections)), in `groups.txt` order, with the placeholder cover and no second
+  line. A tap swaps the page to that member in place, from its top: with Split Artists on, or off
+  for a member with no stock Artists row, on his Members record (a split row: his songs, Play and
+  All Songs from `as_tracks`); off with a stock row, on that row (`al_stock_artist`). Back returns to the group where it was scrolled. The back stack
   (`al_back_t`: an artist row with its scope and sections flag, a label name, or neither for all
   albums, and the scroll offset) keeps the last `AL_BACK` (4) pages, the oldest dropped; it is
   shared with label hops.

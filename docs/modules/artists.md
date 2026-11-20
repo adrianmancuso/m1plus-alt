@@ -259,7 +259,9 @@ first 4096 bytes, read once per build or tap.
   the stock artist songs page leaves (class `0xff11`). Our Songs page (`sg.split`) reads with
   `as_fill` in place of `loadLocalClassList(0xff11)`, so the stock query never decides which songs
   show. Delete and Add to Playlist work unchanged on these records (the generic class `0xff11`
-  paths).
+  paths). With the setting off only a group's Members record reaches here
+  ([sections](#sections)); a track is then his as the sections name a track's artists (the name
+  tags' track side, else the field split with the sections' separators).
 - **Play** (pills, a row tap, Shuffle): `so_play_own(cls, list, at, how, open)` copies the page's
   list into the queue with `REC_CLASS` set to the class, no `loadSongList`.
   **The queue's class is All Songs (`0xf001`), not `0xff11`**, so Memory Playback resumes after a

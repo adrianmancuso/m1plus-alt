@@ -293,12 +293,41 @@ void *as_rows(void) {
 }
 
 /* The artist's songs: copies of the library's records (a deque the caller destroys), or NULL when none or no memory. */
+static int as_keys(const char *side, unsigned n, const char *field, const m1_split_opts *o, unsigned *out);
+static const char *as_bare(const char *s, unsigned *n);
+static int as_in(unsigned k, const unsigned *v, int n);
+
+/* With Split Artists off (only a group's Members record reaches here then: patch/albums.c al_member): a track is his when its artists name him as the sections name a track's
+ * artists, the name tags' track side, else the artist field split with the sections' separators. */
+static int as_track_off(void *rec, const char *bare, unsigned bn, unsigned k, const m1_split_opts *o) {
+    unsigned ak[AS_PER], tn = 0;
+    const char *t = lb_names(cc_str(rec, REC_PATH)), *f = cc_str(rec, REC_ARTIST);
+    int c;
+    if (t && *t != LB_SEP_SIDE) {
+        while (t[tn] && t[tn] != LB_SEP_SIDE) ++tn;
+        if (!as_has(t, bare, bn)) return 0;
+        c = as_keys(t, tn, (const char *)0, o, ak);
+    } else {
+        if (as_blank(f) || !as_has(f, bare, bn)) return 0;
+        c = as_keys((const char *)0, 0, f, o, ak);
+    }
+    return as_in(k, ak, c);
+}
+
 static void *as_tracks(const char *name, int unknown) {
     as_opts_t op;
     void *all, *res;
-    unsigned n, i, k, nn = unknown ? 0 : strlen(name);
+    unsigned n, i, k, nn = unknown ? 0 : strlen(name), key = 0, bn = 0, v;
+    const char *bare = name;
     m1_artist_span sp[AS_PER];
-    if (!as_opts(&op)) return (void *)0;
+    int on;
+    if (!as_opts(&op)) { /* off: a Members record (its name by artist key) */
+        if (unknown || !(key = ap_key(name))) return (void *)0;
+        as_parse(&on, &v);
+        as_opts_mask(&op, v | M1_SPLIT_COMMA);
+        bare = as_bare(name, &bn);
+        lb_acquire();
+    }
     all = cc_songs();
     res = all ? as_new() : (void *)0;
     n = all ? deque_size(all) : 0;
@@ -306,7 +335,9 @@ static void *as_tracks(const char *name, int unknown) {
         void *rec = deque_at(all, i);
         const char *f = cc_str(rec, REC_ARTIST);
         int c, hit = 0;
-        if (unknown)
+        if (key)
+            hit = as_track_off(rec, bare, bn, key, &op.o);
+        else if (unknown)
             hit = as_blank(f) || m1_artist_split(f, sp, AS_PER, &op.o) <= 0;
         else if (!as_blank(f) && as_has(f, name, nn)) {
             c = m1_artist_split(f, sp, AS_PER, &op.o);
@@ -315,6 +346,7 @@ static void *as_tracks(const char *name, int unknown) {
         if (hit) _deque_push_back(res, rec);
     }
     if (all) deque_destroy(all);
+    if (key) lb_release();
     as_opts_free(&op);
     if (res && !deque_size(res)) deque_destroy(res), res = (void *)0;
     return res;
@@ -592,6 +624,7 @@ int as_sect_stamp(unsigned st[AS_STAMP]) {
 int as_sections(const char *name, as_sect_t *out) {
     as_opts_t op, rows;
     m1_artist_span sp[AS_PER];
+    const m1_split_opts *ro; /* the members' splitter: on, the setting's (rows); off, the sections' (op) */
     const char *mem[GR_PER], *mb[GR_PER], *nm;
     char *mname[GR_PER];
     unsigned char named[GR_PER];
@@ -631,7 +664,8 @@ int as_sections(const char *name, as_sect_t *out) {
     }
     if (nmem &&
         !on) /* off: a member with no stock row (only collaborations) is still looked for in the artist fields, split as the sections split them */
-        for (rows = op, m = 0; m < nmem; ++m) left += !mname[m];
+        for (m = 0; m < nmem; ++m) left += !mname[m];
+    ro = on ? &rows.o : &op.o; /* (op's own, not a copy of it: both are freed below) */
     lb_acquire();
     lib = bad ? (void *)0 : cc_albums();
     if (bad || (!lib && cc_list_failed())) goto done;
@@ -673,7 +707,7 @@ int as_sections(const char *name, as_sect_t *out) {
         for (m = 0; left && m < nmem; ++m) {
             f = cc_str(r, REC_ARTIST);
             if (mname[m] || !as_has(f, mb[m], mbn[m]) || as_blank(f)) continue;
-            c = m1_artist_split(f, sp, AS_PER, &rows.o);
+            c = m1_artist_split(f, sp, AS_PER, ro);
             for (s = 0; s < c; ++s)
                 if (as_skey(sp[s].p, sp[s].n) == mk[m]) {
                     if (!(mname[m] = as_dup(sp[s].p, sp[s].n))) bad = 1;

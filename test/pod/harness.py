@@ -351,7 +351,7 @@ class Machine:
     def malloc(self, n):
         rn = (n + 15) & ~15
         if self.reuse_heap and self.__dict__.setdefault('_free', {}).get(rn):
-            return self._free[rn].pop()
+            a = self._free[rn].pop(); self.__dict__.get('_freed', set()).discard(a); return a
         a = self.heap; self.heap = (self.heap + n + 15) & ~15
         assert self.heap < HEAP + HEAP_SIZE, 'emulated heap exhausted'
         if self.reuse_heap: self.__dict__.setdefault('_blocks', {})[a] = rn
@@ -1134,6 +1134,10 @@ class Machine:
             self.calls.append(('calloc', n, ret))
         elif name == 'free':
             self.calls.append(('free', a0))
+            if a0:   # a block freed again before any malloc handed it out anew: on the device a double free corrupts the heap (a later, unrelated crash)
+                freed = self.__dict__.setdefault('_freed', set())
+                if a0 in freed: raise AssertionError(f'free({a0:#x}) twice')
+                freed.add(a0)
             if self.reuse_heap and a0 in self.__dict__.get('_blocks', {}): self.__dict__.setdefault('_free', {}).setdefault(self._blocks[a0], []).append(a0)
         elif name == 'fopen':
             path, mode = self.read_cstr(a0), self.read_cstr(a1)

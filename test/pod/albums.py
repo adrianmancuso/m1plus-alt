@@ -3228,6 +3228,54 @@ def sections_members_only_tests(ctx):
                f'{view!r}: Members, then a Songs heading over the All Songs tile ({got})')
 
 
+def sections_members_off_tests(ctx):
+    """Split Artists off, a member with no stock Artists row (only collaborations, or only a name tag; device report: Graham Lambkin under The Shadow Ring): the group's page opens with
+    no double free (as_sections once freed its splitter options twice, a heap corruption the Artists list then crashed on), his tile opens his page by sections, its Play and All Songs are
+    his songs, Back returns to the group, and the Artists list underneath scrolls as before."""
+    expect = ctx.expect
+    A = sibling('artists')
+    paths = lambda m, recs: [m.read_cstr(m.word(r + O['REC_PATH'])) for r in recs]
+    lib = lambda *ix: [f'/mnt/mmc/Lib/{i}.flac' for i in ix]
+    songs = [('The Shadow Ring', 'Wax Ring', 'g', 1994), ('The Shadow Ring, Graham Lambkin', 'Ring Joint', 'h', 1995), ('Graham Lambkin & Jason Lescalleet', 'Duo One', 'a', 2001),
+             ('Graham Lambkin / Michael Pisaro', 'Duo Two', 'b', 2002), ('Tim Goss', 'Goss Record', 'c', 2003), ('Someone Else', 'Tag Album', 'd', 2004)]
+    for view in (b'1\n', b'0\n'):
+        sty = 'label_grid_title' if view == b'1\n' else 'label_row_title'
+        m = A.sect_machine(songs, setting=None, names={5: 'Someone Else\x1fDarren Harris\x1e'}, groups=A.LAMBKIN_GROUPS)
+        fired(m, 'ar_on_fg', count=400000000)   # (the page opened on the machine's first rows: read again)
+        stock = A.split_names(m)
+        expect('Graham Lambkin' not in stock and 'The Shadow Ring' in stock, f'(the stock Artists rows: no Graham Lambkin row: {stock})')
+        m = sect_open(m, 'The Shadow Ring', view=view)   # (the harness's free() fails a test on a block freed twice)
+        title = lambda m: [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['al_title']][-1:]
+        members = [t for y, s, t, x in sect_flow(m) if s == sty][:3]
+        expect(members == ['Graham Lambkin', 'Tim Goss', 'Darren Harris'], f'{view!r}: the members: by an artist field, a stock row, a name tag ({members})')
+        for name, albums, want in (('Graham Lambkin', ['Duo One', 'Duo Two', 'Ring Joint', 'Wax Ring', 'All Songs'], lib(1, 2, 3)),
+                                   ('Darren Harris', ['Tag Album', 'Ring Joint', 'Wax Ring', 'All Songs'], lib(5))):
+            m.calls = []
+            sect_tap(m, name)
+            shown = title(m)
+            got = [t for y, s, t, x in sect_flow(m) if s == sty]
+            expect(shown == [name] and got == albums, f'{view!r}: {name}\'s tile opens his page by sections: collaborations or Appears on, his group\'s albums, All Songs ({shown}, {got})')
+            m.mode = 0; m.played = None; m.calls = []
+            m.click('btn_play', count=900000000)
+            expect(m.played and paths(m, m.played[0]) == want, f'{view!r}: Play on {name}\'s page: his songs ({m.played and paths(m, m.played[0])})')
+            m.calls = []; m.click('btn_return', count=400000000)
+            expect(title(m) == ['The Shadow Ring'] and not [c for c in m.calls if c[0] in ('navigator_back', 'window_close')], f'{view!r}: Back returns to the group ({title(m)})')
+        m.calls = []; m.click('btn_return', count=400000000)
+        expect([c for c in m.calls if c[0] in ('navigator_back', 'window_close')], f'{view!r}: the next Back leaves the page')
+        m.call(PSYMS['al_on_destroy'], count=40000000)
+        fired(m, 'ar_on_fg', count=400000000)
+        expect(A.split_names(m) == stock, f'{view!r}: the Artists list underneath scrolls through the same rows ({A.split_names(m)})')
+    m = A.sect_machine(songs, setting=None, groups=A.LAMBKIN_GROUPS)
+    m.class_lists[O['CLASS_ARTISTS']].append(A.artist_rec(m, 'graham lambkin', 99))
+    fired(m, 'ar_on_fg', count=400000000)
+    m = sect_open(m, 'The Shadow Ring')
+    sect_tap(m, 'graham lambkin')
+    m.mode = 0; m.played = None; m.calls = []
+    m.click('btn_play', count=900000000)
+    got = [c[3] for c in m.calls if c[0] == 'loadAlbumList' and c[1] == O['CLASS_ARTISTS']]
+    expect(got == ['graham lambkin'], f'a member with a stock row keeps it: Play runs the stock queries on that row ({got})')
+
+
 def sections_cache_tests(ctx):
     """A foreground on the artist page by sections makes them again only when an input changed (groups.txt, the labels table, Split Artists, the library's albums); one that cannot read
     the library keeps the page; Back after a member's tile returns to where the group's page was scrolled."""
@@ -3415,4 +3463,4 @@ def label_hop_tests(ctx):
 
 SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests,
             sections_grid_tests, sections_list_tests, sections_plain_tests, sections_tap_tests, sections_widgets_tests,
-            sections_order_tests, sections_cover_tests, sections_nextalbum_tests, sections_members_only_tests, sections_cache_tests, label_hop_tests]   # tools/check.py runs each as its own task
+            sections_order_tests, sections_cover_tests, sections_nextalbum_tests, sections_members_only_tests, sections_members_off_tests, sections_cache_tests, label_hop_tests]   # tools/check.py runs each as its own task
