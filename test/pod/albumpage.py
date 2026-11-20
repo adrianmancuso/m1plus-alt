@@ -23,7 +23,7 @@ ALBUM, ARTIST = 'Kind of Blue', 'Miles Davis'
 RED = (190, 50, 55)
 NAMES = ['So What', 'Freddie Freeloader', 'Blue in Green', 'All Blues', 'Flamenco Sketches', 'Flamenco Sketches (Alt)', 'So What (Alt)', 'Blue in Green (Alt)']
 WIDGETS = ('view_grid', 'btn_return', 'btn_backtoplayer', 'btn_select', 'btn_selall', 'sg_add', 'sg_del', 'btn_cancel', 'btn_play', 'btn_shuffle', 'label_status', 'label_row_num', 'label_row_title', 'label_row_dim', 'label_row_val',
-           'ab_title', 'ab_artist', 'ab_meta', 'ab_foot', 'ab_spin', 'ab_glyph', 'ab_play_text', 'label_title', 'img_ah_tint',
+           'ab_title', 'ab_artist', 'ab_meta', 'ab_label', 'ab_foot', 'ab_spin', 'ab_glyph', 'ab_play_text', 'label_title', 'img_ah_tint',
            'btn_more', 'vs_scrim', 'vs_card', 'vs_hair') + tuple(f'vs_item{i}' for i in range(8)) + tuple(f'vs_label{i}' for i in range(8)) + tuple(f'vs_tick{i}' for i in range(6)) + tuple(f'vs_sub{i}' for i in range(4)) + tuple(f'vs_glyph{i}' for i in range(4, 8))
 NAV_BTNS = ('btn_return', 'btn_backtoplayer', 'btn_select', 'btn_selall', 'sg_add', 'sg_del', 'btn_cancel')
 BAR_BLACK = O['NP_BAR_STOCK']
@@ -82,6 +82,8 @@ class AM(SG.SongsMachine):
             self.na_at_open = NA.state(self)
             if self.load_on_open: u.reg_write(UC_MIPS_REG_PC, PSYMS['na_on_load'])
             return
+        elif name == 'albums_open_label':   # the label's Albums page (patch/albums.c; mocked by label_machine): the name it was asked for
+            self.calls.append(('albums_open_label', self.read_cstr(a0)))
         else:
             return super()._hook(u, address, size, _)
         u.reg_write(UC_MIPS_REG_V0, ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
@@ -201,6 +203,11 @@ def asset_tests(ctx):
         expect(w.type == 'hscroll_label' and (w.x, w.y, w.w, w.h) == (17, y, 286, h) and w.get('sensitive') == 'false' and w.get('ellipses') == 'true' and w.get('yoyo') == 'true'
                and w.get('style:normal:font_size') == str(px) and w.get('style:normal:text_color') == colour and w.get('style:normal:text_align_h') == 'center',
                f'{name}: a centred {px} px {colour} hscroll_label at (17, {y}), 286 x {h}, insensitive (a drag over it scrolls the list), scrolling a long text')
+    lab = f('ab_label')
+    expect(lab.type == 'hscroll_label' and (lab.x, lab.y, lab.w, lab.h) == (17, 267, 286, 15) and lab.get('visible') == 'false' and lab.get('sensitive') == 'false'
+           and lab.get('ellipses') == 'true' and lab.get('only_parent_focus') == 'true' and lab.get('yoyo') != 'true' and lab.get('style:normal:font_size') == '15'
+           and lab.get('style:normal:text_align_h') == 'left',
+           'ab_label: a hidden, insensitive 15 px left-aligned hscroll_label on the meta line that cuts with an ellipsis and never scrolls (the payload places and colours it)')
     shuf, play, glyph, ptext = f('btn_shuffle'), f('btn_play'), f('ab_glyph'), f('ab_play_text')
     expect((shuf.x, shuf.y, shuf.w, shuf.h) == (42, 292, 44, 44) and shuf.get('style:normal:icon') == 'ah_shuffle' and shuf.get('style:pressed:icon') == 'ah_shuffle_down'
            and (play.x, play.y, play.w, play.h) == (96, 292, 180, 44) and play.get('style:normal:icon') == 'ah_pill' and play.get('style:pressed:icon') == 'ah_pill_down',
@@ -1276,4 +1283,81 @@ def more_tests(ctx):
     m.call(PSYMS['ab_on_destroy'], count=4000000)
 
 
-SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests]   # tools/check.py runs each as its own task
+LBF = '/mnt/mmc/.m1plus/labels'
+
+
+def label_machine(label='Kye Records', first=True, accent=None, **kw):
+    """An album whose first track (first=False: only its second) has the record label `label` in the labels table (None: no table), opened; albums_open_label mocked."""
+    m = album_machine(**kw)
+    if label is not None:
+        m.fs[LBF] = sibling('labels').table([('/mnt/mmc/m/0.flac', 10, 1 if first else 0), ('/mnt/mmc/m/1.flac', 11, 1)], [label])
+    if accent: m.fs['/mnt/data/m1plus/appearance-accent'] = accent
+    m.handlers[PSYMS['albums_open_label']] = 'albums_open_label'
+    r, _ = open_album(m)
+    assert r == 0
+    return m
+
+
+def geo(m, name):
+    w = m.widgets[name]
+    return tuple(m.props.get((w, k)) for k in ('x', 'y', 'w', 'h'))
+
+
+def label_tests(ctx):
+    """13. The record label on the metadata line: "1959 . 8 tracks . Kye Records", the label in the accent, the pair centred where ab_meta is, the label cut first; a tap on the line
+    opens the label's albums (albums_open_label), a drag scrolls; without a label the line is today's and nothing is tappable."""
+    expect = ctx.expect
+    t = lambda m, n: utf(m.wtext.get(m.widgets[n], ''))
+    colours = lambda m: [s[2] for s in m.styled if s[0] == m.widgets['ab_label'] and s[1] == 'normal:text_color']
+    opens = lambda m: [c for c in m.calls if c[0] == 'albums_open_label']
+    mx, my, mw, mh = O['AH_TEXT_X'], O['AH_META_Y'], O['AH_TEXT_W'], O['AH_META_H']
+    m = label_machine()
+    head, lw = 8 * len('1959 · 8 tracks · '), 8 * len('Kye Records')
+    x0 = mx + (mw - (head + lw)) // 2
+    expect(t(m, 'ab_meta') == '1959 · 8 tracks · ' and t(m, 'ab_label') == 'Kye Records' and vis(m, 'ab_label') == (1, 0),
+           f'the line is "1959 · 8 tracks · " and the label, shown but insensitive ({t(m, "ab_meta")!r}, {t(m, "ab_label")!r}, {vis(m, "ab_label")})')
+    expect(geo(m, 'ab_meta') == (x0, my, head, mh) and geo(m, 'ab_label') == (x0 + head, my, lw, mh),
+           f'the pair is centred on the line at y {my}, the label right after the year and count ({geo(m, "ab_meta")}, {geo(m, "ab_label")})')
+    expect(abs((2 * x0 + head + lw) - (2 * mx + mw)) <= 1, 'the pair\'s centre is the line\'s')
+    expect(colours(m)[-1:] == [0xffeceeee], f'Neutral: the label is the #EEEEEC fill ({[hex(c) for c in colours(m)]})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = label_machine(accent=b'4\n')
+    expect(colours(m)[-1:] == [0xffe0c840] and t(m, 'ab_label') == 'Kye Records', f'Teal: the label is #40C8E0 ({[hex(c) for c in colours(m)]})')
+    # the tap: anywhere on the line's band, the label's albums open with its name
+    calls = tap(m, 40, my + 7)
+    expect(opens(m) == [('albums_open_label', 'Kye Records')], f'a tap on the line opens the label\'s albums ({opens(m)})')
+    expect(not any(c[0] == 'navigator_to_with_context' for c in calls), 'and plays nothing')
+    m.calls.clear()
+    tap(m, 290, O['AH_ARTIST_Y'] + 4)
+    tap(m, 160, O['AH_TITLE_Y'] + 4)
+    tap(m, 160, my + 7, dy=40)
+    tap(m, 160, my + 7, dx=30)
+    expect(not opens(m), 'a drag that starts on the line scrolls and opens nothing; a tap on the title or the artist opens nothing')
+    tap(m, 160, row_y(1) + 20)
+    expect(not opens(m) and any(c[0] == 'navigator_to_with_context' for c in m.calls), 'a track\'s tap still plays it')
+    m.calls.clear()
+    click(m, 'btn_select')
+    tap(m, 160, my + 7)
+    expect(not opens(m), 'Select mode: the line is not a tap target')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # a long label: cut with an ellipsis (the widget's), the year and count whole, the pair the line's width
+    m = label_machine(label='The Long and Winding Record Company of Greater London')
+    expect(t(m, 'ab_meta') == '1959 · 8 tracks · ' and geo(m, 'ab_meta') == (mx, my, head, mh) and geo(m, 'ab_label') == (mx + head, my, mw - head, mh),
+           f'a long label is cut to the room the year and count leave ({geo(m, "ab_meta")}, {geo(m, "ab_label")})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # no label: today's line, the label hidden and insensitive, nothing to tap
+    for why, kw in (('no table', dict(label=None)), ('the first track has none', dict(first=False))):
+        m = label_machine(**kw)
+        expect(t(m, 'ab_meta') == '1959 · 8 tracks' and geo(m, 'ab_meta') in ((mx, my, mw, mh), (None,) * 4) and vis(m, 'ab_label') == (0, 0),
+               f'{why}: the line is today\'s, the label widget hidden and insensitive ({t(m, "ab_meta")!r}, {geo(m, "ab_meta")}, {vis(m, "ab_label")})')
+        tap(m, 160, my + 7)
+        expect(not opens(m), f'{why}: a tap on the line does nothing')
+        m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # a source's page (no labels table for its tracks): today's line
+    m = fake_machine(n=4)
+    m.call(PSYMS['album_open_src'], a0=m.src, a1=ALBUMS, a2=m.fake_row, count=900000000)
+    expect(vis(m, 'ab_label')[0] == 0 and t(m, 'ab_meta').endswith(' tracks'), f'a source\'s page has no label ({vis(m, "ab_label")}, {t(m, "ab_meta")!r})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+
+
+SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, label_tests]   # tools/check.py runs each as its own task
