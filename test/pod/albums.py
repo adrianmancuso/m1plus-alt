@@ -3309,6 +3309,135 @@ def sections_cache_tests(ctx):
         expect(off > 0 and low > off and scroll_of(m) == off, f'{view!r}: Back: the group\'s page scrolled where it was ({scroll_of(m)}, {off})')
 
 
+def label_hop_tests(ctx):
+    """albums_show_label (an album page's label tap) with our Albums page open under it: the single window swaps in place onto the label's albums (the view it showed, with its scroll, kept for
+    Back), the album page closes so the label is on top; Back returns where it was. From all albums, a sectioned artist page and another label; the same label only closes the album page; the
+    back stack keeps the last four, shared with the Members hops; the page closed: albums_open_label's new window."""
+    expect = ctx.expect
+    A = sibling('artists')
+    songs = [('Mem A', 'Solo A', 'a', 2000), ('Mem B', 'Solo B', 'b', 2001)] + [('Big Band', f'Band {i:02}', 't', 1990 + i) for i in range(16)]
+    lib = lambda i: f'/mnt/mmc/Lib/{i}.flac'
+    KYE, BLUE = ['Band 01', 'Solo A', 'Solo B'], ['Band 00']   # (an album's label is its first track's: Lib/0, Lib/1 and Lib/3 Kye Records, Lib/2 Blue Note)
+
+    def machine(pills=True):
+        m = A.sect_machine(songs, groups=b'Big Band: Mem A; Mem B\n')
+        m.fs[A.LB_TABLE] = A.label_table([(lib(0), 1, 1), (lib(1), 1, 1), (lib(2), 1, 2), (lib(3), 1, 1)], ['Kye Records', 'Blue Note'])
+        if pills:
+            for w in ('btn_play', 'btn_shuffle', 'al_name'): Machine.widget(m, w)
+        return m
+
+    def all_open(view=b'1\n'):
+        m = machine(); m.fs[ALBUMS_FILE] = view; m.strings = {'local_allsong': 'All Songs'}; page_tree(m)
+        m.calls = []; m.call(PSYMS['albums_open'], count=400000000)
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        return m
+
+    def show(m, name, over):
+        m.calls = []
+        r = m.call(PSYMS['albums_show_label'], a0=m.cstr(name), a1=over, count=400000000)
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        return r if r < 1 << 31 else r - (1 << 32), list(m.calls)
+
+    def title(m): return [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['al_title']][-1:]
+    def tiles(m):
+        sty = 'label_grid_title' if m.fs[ALBUMS_FILE] == b'1\n' else 'label_row_title'
+        return [t for y, s, t, x in sect_flow(m) if s == sty]
+    def back(m):
+        m.calls = []; m.click('btn_return', count=400000000)
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        return 'left' if [c for c in m.calls if c[0] in ('navigator_back', 'window_close')] else (title(m) or ['-'])[0]
+    def search_row(m):
+        m.click('btn_more'); r = vis(m, 'vs_item6'); m.click('vs_scrim')
+        return r
+    def label_view(m, name, want, what):
+        top = scroll_of(m)
+        expect(top == 0 and sorted(tiles(m)) == want and vis(m, 'btn_coverflow') == (0, 0) and search_row(m) == (0, 0),
+               f'{what}: {name}\'s albums from the top, no Cover Flow button, no Search row ({top}, {tiles(m)}, {vis(m, "btn_coverflow")}, {search_row(m)})')
+
+    for view in (b'1\n', b'0\n'):
+        # all albums, scrolled: the label's albums in place, the album page closed over it; Back: all albums where they were
+        m = all_open(view)
+        over = m.alloc(0x80)
+        scroll_to(m, 10 ** 6); scroll_to(m, scroll_of(m) // 2); off = scroll_of(m)
+        r, calls = show(m, 'Kye Records', over)
+        expect(r == 0 and ('window_manager_switch_to', over, m.window, 0) in calls and ('window_close', over) in calls and ('window_open', 'm1plus_albums') not in calls,
+               f'{view!r}: all albums: the window swaps in place, brought over the album page, which closes ({r}, {[c for c in calls if c[0].startswith("window")]})')
+        expect(title(m) == ['Kye Records'], f'{view!r}: the label is the title ({title(m)})')
+        label_view(m, 'Kye Records', KYE, f'{view!r}: from all albums')
+        expect(vis(m, 'btn_play') == (0, 0) and vis(m, 'btn_shuffle') == (0, 0), f'{view!r}: no pills on the label\'s page')
+        reads = lambda m: [c for c in m.calls if c == ('loadLocalClassList', O['CLASS_ALBUMS'])]
+        m.calls = []; fired(m, 'al_on_fg', count=400000000)
+        expect(not reads(m), f'{view!r}: the swap\'s own foreground reads nothing again')
+        m.calls = []; fired(m, 'al_on_fg', count=400000000)
+        expect(len(reads(m)) == 1 and sorted(tiles(m)) == KYE, f'{view!r}: a later foreground reads the label\'s albums again, as on its own page ({len(reads(m))})')
+        calls = sect_tap(m, 'Solo B')
+        expect(sect_opens(calls, lib_row(m, 'Solo B')), f'{view!r}: an album of the label opens its library row')
+        expect(back(m) == 'Albums' and scroll_of(m) == off and off > 0, f'{view!r}: Back: all albums where they were scrolled ({scroll_of(m)}, {off})')
+        expect(vis(m, 'btn_coverflow') == (1, 1) and search_row(m) == (1, 1) and len(tiles(m)) == 18, f'{view!r}: the Cover Flow button and the Search row again, every album')
+        expect(back(m) == 'left', f'{view!r}: the next Back leaves the page')
+
+        # a sectioned artist page, scrolled: the label; Back: the artist's sections, pills and header where they were
+        m = sect_open(machine(), 'Big Band', view=view)
+        over = m.alloc(0x80)
+        scroll_to(m, 10 ** 6); scroll_to(m, scroll_of(m) // 2); off = scroll_of(m)
+        r, calls = show(m, 'Kye Records', over)
+        expect(r == 0 and ('window_manager_switch_to', over, m.window, 0) in calls and title(m) == ['Kye Records'], f'{view!r}: from an artist: the label in place ({title(m)})')
+        label_view(m, 'Kye Records', KYE, f'{view!r}: from an artist')
+        expect(vis(m, 'btn_play') == (0, 0) and vis(m, 'al_name') == (0, 0) and vis(m, 'al_title') == (1, 1), f'{view!r}: no pills or name header, the large title')
+        expect(back(m) == 'Big Band' and scroll_of(m) == off and off > 0, f'{view!r}: Back: the artist where he was scrolled ({scroll_of(m)}, {off})')
+        expect(tiles(m)[:2] == ['Mem A', 'Mem B'] and vis(m, 'btn_play') == (1, 1) and vis(m, 'al_name') == (1, 1) and vis(m, 'al_title') == (0, 0) and vis(m, 'btn_coverflow') == (1, 1),
+               f'{view!r}: his sections, pills and name header again ({tiles(m)[:2]})')
+        calls = sect_tap(m, 'Band 03')
+        expect(sect_opens(calls, lib_row(m, 'Band 03')), f'{view!r}: his albums open their library rows again')
+        expect(back(m) == 'left', f'{view!r}: then Back leaves')
+
+    # one label to another; the same label (case aside) only closes the album page
+    m = all_open()
+    over = m.alloc(0x80)
+    show(m, 'Kye Records', over); scroll_to(m, 10 ** 6); koff = scroll_of(m)
+    r, calls = show(m, 'Blue Note', over)
+    expect(r == 0 and title(m) == ['Blue Note'] and ('window_close', over) in calls, f'label to label: the other label in place ({title(m)})')
+    label_view(m, 'Blue Note', BLUE, 'label to label')
+    r, calls = show(m, 'BLUE NOTE', over)
+    expect(r == 0 and ('window_close', over) in calls and ('window_manager_switch_to', over, m.window, 0) in calls and not title(m) and count_of(m, 'loadLocalClassList') == 0,
+           f'the same label: the album page closes, the page stays as it is ({title(m)})')
+    out = [back(m)]; out.append(scroll_of(m)); out += [back(m), back(m)]
+    expect(out == ['Kye Records', koff, 'Albums', 'left'], f'Back: the first label where it was, all albums, then out; the same label pushed nothing ({out}, {koff})')
+
+    # five hops keep the last four
+    m = all_open()
+    over = m.alloc(0x80)
+    for name in ('Kye Records', 'Blue Note', 'Kye Records', 'Blue Note', 'Kye Records'):
+        show(m, name, over)
+    out = [back(m) for _ in range(5)]
+    expect(out == ['Blue Note', 'Kye Records', 'Blue Note', 'Kye Records', 'left'], f'five hops: Back walks the last four, all albums (the oldest) dropped ({out})')
+
+    # Members and labels share the stack, both ways
+    m = sect_open(machine(), 'Big Band')
+    over = m.alloc(0x80)
+    sect_tap(m, 'Mem B')
+    show(m, 'Kye Records', over)
+    out = [back(m) for _ in range(3)]
+    expect(out == ['Mem B', 'Big Band', 'left'], f'member, then label: Back walks both ({out})')
+    m = sect_open(machine(), 'Big Band')
+    over = m.alloc(0x80)
+    show(m, 'Kye Records', over)
+    out = [back(m)]
+    sect_tap(m, 'Mem A')
+    out += [title(m)[0]] + [back(m) for _ in range(2)]
+    expect(out == ['Big Band', 'Mem A', 'Big Band', 'left'], f'label, Back, then a member: Back walks the members as before ({out})')
+
+    # the page is not open: albums_open_label's window, nothing restacked or closed
+    m = machine()
+    m.fs[ALBUMS_FILE] = b'1\n'; m.strings = {'local_allsong': 'All Songs'}; page_tree(m)
+    over = m.alloc(0x80)
+    r, calls = show(m, 'Kye Records', over)
+    expect(r == 0 and ('window_open', 'm1plus_albums') in calls and not [c for c in calls if c[0] in ('window_manager_switch_to', 'window_close')] and title(m) == ['Kye Records'],
+           f'the page closed: a new label page, nothing restacked ({r})')
+    r, calls = show(m, '', over)
+    expect(r == -1 and not [c for c in calls if c[0] in ('window_manager_switch_to', 'window_close')], f'an empty name: nothing ({r})')
+
+
 SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests,
             sections_grid_tests, sections_list_tests, sections_plain_tests, sections_tap_tests, sections_widgets_tests,
-            sections_order_tests, sections_cover_tests, sections_nextalbum_tests, sections_members_only_tests, sections_cache_tests]   # tools/check.py runs each as its own task
+            sections_order_tests, sections_cover_tests, sections_nextalbum_tests, sections_members_only_tests, sections_cache_tests, label_hop_tests]   # tools/check.py runs each as its own task

@@ -82,8 +82,8 @@ class AM(SG.SongsMachine):
             self.na_at_open = NA.state(self)
             if self.load_on_open: u.reg_write(UC_MIPS_REG_PC, PSYMS['na_on_load'])
             return
-        elif name == 'albums_open_label':   # the label's Albums page (patch/albums.c; mocked by label_machine): the name it was asked for
-            self.calls.append(('albums_open_label', self.read_cstr(a0)))
+        elif name == 'albums_show_label':   # the label's Albums page (patch/albums.c; mocked by label_machine): the name it was asked for and the window it is to close
+            self.calls.append(('albums_show_label', self.read_cstr(a0), a1))
         else:
             return super()._hook(u, address, size, _)
         u.reg_write(UC_MIPS_REG_V0, ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
@@ -1326,12 +1326,12 @@ LBF ='/mnt/mmc/.m1plus/labels'
 
 
 def label_machine(label='Kye Records', first=True, accent=None, **kw):
-    """An album whose first track (first=False: only its second) has the record label `label` in the labels table (None: no table), opened; albums_open_label mocked."""
+    """An album whose first track (first=False: only its second) has the record label `label` in the labels table (None: no table), opened; albums_show_label mocked."""
     m = album_machine(**kw)
     if label is not None:
         m.fs[LBF] = sibling('labels').table([('/mnt/mmc/m/0.flac', 10, 1 if first else 0), ('/mnt/mmc/m/1.flac', 11, 1)], [label])
     if accent: m.fs['/mnt/data/m1plus/appearance-accent'] = accent
-    m.handlers[PSYMS['albums_open_label']] = 'albums_open_label'
+    m.handlers[PSYMS['albums_show_label']] = 'albums_show_label'
     r, _ = open_album(m)
     assert r == 0
     return m
@@ -1344,11 +1344,11 @@ def geo(m, name):
 
 def label_tests(ctx):
     """13. The record label on the metadata line: "1959 . 8 tracks . Kye Records", the label in the accent, the pair centred where ab_meta is, the label cut first; a tap on the line
-    opens the label's albums (albums_open_label), a drag scrolls; without a label the line is today's and nothing is tappable."""
+    opens the label's albums (albums_show_label, over the album page's window), a drag scrolls; without a label the line is today's and nothing is tappable."""
     expect = ctx.expect
     t = lambda m, n: utf(m.wtext.get(m.widgets[n], ''))
     colours = lambda m: [s[2] for s in m.styled if s[0] == m.widgets['ab_label'] and s[1] == 'normal:text_color']
-    opens = lambda m: [c for c in m.calls if c[0] == 'albums_open_label']
+    opens = lambda m: [c for c in m.calls if c[0] == 'albums_show_label']
     mx, my, mw, mh = O['AH_TEXT_X'], O['AH_META_Y'], O['AH_TEXT_W'], O['AH_META_H']
     m = label_machine()
     head, lw = 8 * len('1959 · 8 tracks · '), 8 * len('Kye Records')
@@ -1364,7 +1364,7 @@ def label_tests(ctx):
     expect(colours(m)[-1:] == [0xffe0c840] and t(m, 'ab_label') == 'Kye Records', f'Teal: the label is #40C8E0 ({[hex(c) for c in colours(m)]})')
     # the tap: anywhere on the line's band, the label's albums open with its name
     calls = tap(m, 40, my + 7)
-    expect(opens(m) == [('albums_open_label', 'Kye Records')], f'a tap on the line opens the label\'s albums ({opens(m)})')
+    expect(opens(m) == [('albums_show_label', 'Kye Records', m.window)], f'a tap on the line opens the label\'s albums, the album page\'s window to close ({opens(m)})')
     expect(not any(c[0] == 'navigator_to_with_context' for c in calls), 'and plays nothing')
     m.calls.clear()
     tap(m, 290, O['AH_ARTIST_Y'] + 4)

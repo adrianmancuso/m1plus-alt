@@ -1003,7 +1003,7 @@ static int ab_on_up(void *ctx, void *e) {
     ab.down = ab.down_more = ab.down_lb = 0;
     grid_set_press(&ab.press, 0, ab.sv);
     if (lb && e && ab.view && m1_tap_near(&ab.tap, e) && ab_on_label(e)) {
-        albums_open_label(ab.lb); /* (the label's Albums page; Back comes here again) */
+        albums_show_label(ab.lb, ab.win); /* (our open Albums page swaps to the label, this page closes) */
         return RET_OK;
     }
     if (a < 0 || !e || !ab.view) return RET_OK;

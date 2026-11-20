@@ -63,8 +63,10 @@ headings in this order, each only when it has albums: **Members**, **Albums**, *
   are not tappable. The heading keys (`al_sec_keys`) are translated in 13 languages.
 - **Members** (a group's page only): one tile or row per member who has a library Artists row, in
   `groups.txt` order, with the placeholder cover and no second line. A tap swaps the page to that
-  member in place, from its top; Back returns to the group where it was scrolled. The last `AL_BACK`
-  (4) pages and their scroll offsets are kept.
+  member in place, from its top; Back returns to the group where it was scrolled. The back stack
+  (`al_back_t`: an artist row with its scope and sections flag, a label name, or neither for all
+  albums, and the scroll offset) keeps the last `AL_BACK` (4) pages, the oldest dropped; it is
+  shared with label hops.
 - An album tap opens the library album's own page by its library row:
   `cc_open_album(NULL, 0, lrow[row])` (class `0xf003`, the whole album), so an Appears on, Groups
   or Also known as album plays whole.
@@ -84,6 +86,17 @@ headings in this order, each only when it has albums: **Members**, **Albums**, *
 A record label's albums (`albums_open_label`) use the unscoped page on a filtered copy of the
 library list: [labels](labels.md#labels-page). Its header adds the label folder's logo and about
 text under the large title ([labels](labels.md#label-folder)).
+
+An album page's label tap calls `albums_show_label(name, album window)`. With our library page
+open (any view: all albums, an artist, another label) the single window swaps in place (`al_show`):
+the view shown is pushed, the label's albums are shown as `albums_open_label` shows them (title, no
+Search row, Cover Flow hidden and insensitive, the saved mode), the window is restacked over the
+album page (`window_manager_switch_to`) and the album page closes. Back returns to the pushed view
+where it was scrolled. The same label (ASCII case aside) pushes nothing; only the album page
+closes. The restack's own foreground does not read the list again (`al.fresh`). With no page open
+it is `albums_open_label`; a source's page refuses. `al_show` sets everything that differs by view:
+the labels table hold and folder, pills (bound once), name header and circle, Cover Flow, the "..."
+icon and small title end, the card's rows and Search slot, the sort, the list and its library rows.
 
 ### Artist header
 
