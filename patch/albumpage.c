@@ -640,9 +640,18 @@ static void ab_meta(char *out, unsigned size) {
     snprintf(out + o, size - o, "%s", count);
 }
 
+/* The label's colour: the fill; on a light page (pal_light) a coloured fill at AB_LABEL_DIM % of each channel, since the accent alone keeps 1.0..2.9:1 on the paper (Neutral's
+ * #EEEEEC is flipped by the palette like the line's grey). */
+static unsigned ab_label_color(void) {
+    unsigned c = pal_fill(), out = 0xff000000u, s;
+    if (!pal_light() || light_is_neutral(c)) return 0xff000000u | c;
+    for (s = 0; s < 24; s += 8) out |= (c >> s & 255) * AB_LABEL_DIM / 100 << s;
+    return out;
+}
+
 /* The meta line with the album's record label after it (the first track's, labels.h; the stock library's page only): "1959 . 8 tracks . " in ab_meta, the label in ab_label in the
- * accent (pal_fill), the pair centred on the line where ab_meta is; a label wider than the room the year and count leave is cut there (the widget's ellipsis). 0 when there is no
- * label to show (none, no table, no ab_label, the tracks not read): the caller puts today's line back. */
+ * accent (ab_label_color), the pair centred on the line where ab_meta is; a label wider than the room the year and count leave is cut there (the widget's ellipsis). 0 when there is
+ * no label to show (none, no table, no ab_label, the tracks not read): the caller puts today's line back. */
 static int ab_label_line(const char *line) {
     char head[104];
     const char *l;
@@ -668,7 +677,7 @@ static int ab_label_line(const char *line) {
     widget_move(ab.hlabel, x + hw, AH_META_Y);
     widget_resize(ab.hlabel, lw, AH_META_H);
     memset(v, 0, sizeof v);
-    value_set_uint32(v, 0xff000000u | pal_fill());
+    value_set_uint32(v, ab_label_color());
     widget_set_style(ab.hlabel, "normal:text_color", v);
     widget_set_style(ab.hlabel, "focused:text_color", v);
     widget_set_visible(ab.hlabel, 1, 0);
