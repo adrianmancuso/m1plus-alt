@@ -645,7 +645,9 @@ def tap_tests(ctx):
     expect(artist_page(m, 'Alphaville') and ('window_open', 'm1plus_cover') not in m.calls, 'an artist: the Albums page scoped to that artist (albums_open_artist)')
     m = fresh(); m.windows['m1plus_albums'] = 0
     tap(m, y_of(0))
-    expect(('window_open', 'm1plus_cover') in m.calls and any(c[0] == 'loadAlbumList' and c[1] == ARTISTS and c[3] == 'Alphaville' for c in m.calls), 'the Albums window will not open: Cover Flow on that artist')
+    at = m.calls.index(('window_open', 'm1plus_cover')) if ('window_open', 'm1plus_cover') in m.calls else None
+    expect(at is not None and ('widget_set_text_utf8', m.widgets.get('label_title'), 'Alphaville') in m.calls[at:],
+           'the Albums window will not open: Cover Flow on that artist (by sections, so its title, not a stock artist query)')
     m = fresh()
     tap(m, y_of(2))        # the playlist
     expect(any(c[0] == 'window_open' and c[1] == 'm1plus_songs' for c in m.calls) or any(c[0] == 'navigator_to_with_context' for c in m.calls), 'a playlist opens our Songs page (or the stock one)')

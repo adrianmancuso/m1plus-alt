@@ -3102,5 +3102,101 @@ def sections_widgets_tests(ctx):
         expect(not opened and not made(m.calls), f'{view!r}: the sectioned page, a member\'s swap and Back create no widget ({opened}, {made(m.calls)})')
 
 
+def sect_shelf(m):
+    """Cover Flow's shelf, left to right: the centre's caption at each position until a position shows nothing."""
+    out = []
+    for i in range(1, 40):
+        put_value(m, i); m.call(PSYMS['on_changed'], count=2000000)
+        t = [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['label_album']]
+        if not t: break
+        out.append(t[-1])
+    put_value(m, 0); m.call(PSYMS['on_changed'], count=2000000)
+    first = [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['label_album']]
+    return first[-1:] + out
+
+
+def sect_cover(m, name):
+    """Cover Flow on name, from his artist page's Cover Flow button (the covers cached: the shelf shows at once)."""
+    for a in m.class_lists[O['CLASS_ALBUMS']]: m.present.add(art_file(m.call(PSYMS['cc_album_key'], a0=a, count=400000)))
+    sect_open(m, name)
+    m.calls = []; m.click('btn_coverflow', count=400000000)
+    return m
+
+
+def sections_order_tests(ctx):
+    """Cover Flow and Next Album on an artist's page by sections: the shelf in the page's order (the sections, the sort inside each, no Members, the All albums card last); a tap opens the
+    library album row and notes the albums in that order in the library scope; a composer's shelf is the stock one."""
+    expect = ctx.expect
+    A, NA = sibling('artists'), sibling('nextalbum')
+    order = [a for _, al in SECT_LAMBKIN for a in al if a != 'All Songs']
+    keys = lambda m, albums: [m.call(PSYMS['cc_album_key'], a0=m.class_lists[O['CLASS_ALBUMS']][lib_row(m, a)], count=400000) for a in albums]
+    m = sect_cover(NA.snap(A.lambkin_machine()), 'Graham Lambkin')
+    expect(('window_open', 'm1plus_cover') in m.calls and not [c for c in m.calls if c[0] == 'loadAlbumList'], 'the page\'s Cover Flow button opens his Cover Flow, no stock artist query')
+    shelf = sect_shelf(m)
+    expect(shelf == order + ['All albums'], f'the shelf: the sections in display order, Title inside each, the All albums card last ({shelf})')
+    # a tap: the library album row, the note the shelf's order in the library scope (Next Album goes from Solo One to Comma Joint and ends after Kye Record)
+    m.fs[NA.FILE] = b'1\n'
+    for album in ('Solo One', 'Jazz Comp'):
+        put_value(m, order.index(album)); m.call(PSYMS['on_changed'], count=2000000)
+        m.calls = []; m.noted = None; m.tap(O['CF_CX'], count=400000000)
+        expect(sect_opens(m.calls, lib_row(m, album)), f'a tap on {album} opens its library album row {lib_row(m, album)}')
+        n, want = m.noted, keys(m, order)
+        expect(n and n['keys'] == want and n['scope'] == 0 and n['artist'] == 0, f'{album}: the note is the shelf\'s albums in order, the library scope, no artist row ({n and n["keys"]}, {want})')
+    # Year, newest first: the sections stay, the albums in each re-sorted
+    m = A.lambkin_machine(); m.fs[SORT_FILE] = b'3\n'
+    sect_cover(m, 'Graham Lambkin')
+    shelf = sect_shelf(m)
+    expect(shelf == ['Solo One', 'Comma Joint', 'Tagged Duo', 'Duo Record', 'Tagged Guest', 'Jazz Comp', 'Wax Ring', 'Kye Record', 'All albums'], f'Year: newest first inside each section ({shelf})')
+    # the group: no Members on the shelf, its one album and no card
+    m = sect_cover(A.lambkin_machine(), 'The Shadow Ring')
+    shelf = sect_shelf(m)
+    expect(shelf == ['Wax Ring'], f'the group\'s shelf: its album, no member, no card ({shelf})')
+    # a composer: the stock composer query, as before
+    m = A.artists_machine(composers=('Mozart', 'Bach', 'Unknown Composer'))
+    m.call(PSYMS['artists_open'], a0=pod_pages.HOME_COMPOSER, count=20000000); m.calls = []
+    m.call(PSYMS['ar_open'], a0=1, count=40000000)
+    la = [c for c in m.calls if c[0] == 'loadAlbumList']
+    expect(('window_open', 'm1plus_cover') in m.calls and la and la[0][1] == O['CLASS_COMPOSERS'], f'a composer\'s Cover Flow: the stock composer query ({la[:1]})')
+
+
+def sections_nextalbum_tests(ctx):
+    """Next Album from the artist page by sections: a tap notes the albums in the page's order with no Members and no All Songs, in the library scope with no artist row."""
+    expect = ctx.expect
+    A, NA = sibling('artists'), sibling('nextalbum')
+    order = [a for _, al in SECT_LAMBKIN for a in al if a != 'All Songs']
+    for view in (b'1\n', b'0\n'):
+        m = NA.snap(A.lambkin_machine()); m.fs[NA.FILE] = b'1\n'
+        sect_open(m, 'Graham Lambkin', view=view)
+        want = [m.call(PSYMS['cc_album_key'], a0=m.class_lists[O['CLASS_ALBUMS']][lib_row(m, a)], count=400000) for a in order]
+        m.noted = None; calls = sect_tap(m, 'Tagged Guest')
+        n = m.noted
+        expect(sect_opens(calls, lib_row(m, 'Tagged Guest')) and n and n['keys'] == want and n['scope'] == 0 and n['artist'] == 0,
+               f'{view!r}: the note is the page\'s albums by section, the library scope, no artist row ({n and n["keys"]}, {want})')
+        ks = n['keys'] if n else []
+        expect(ks[1:2] == want[1:2] == [want[order.index('Comma Joint')]] and ks[-1:] == [want[order.index('Kye Record')]],
+               f'{view!r}: after Solo One (Albums) comes Comma Joint (the first Collaborations album); Kye Record (Also known as) ends it')
+    # the group: its Members and All Songs are never noted
+    m = NA.snap(A.lambkin_machine()); m.fs[NA.FILE] = b'1\n'
+    sect_open(m, 'The Shadow Ring')
+    m.noted = None; calls = sect_tap(m, 'Wax Ring')
+    n = m.noted
+    want = m.call(PSYMS['cc_album_key'], a0=m.class_lists[O['CLASS_ALBUMS']][lib_row(m, 'Wax Ring')], count=400000)
+    expect(sect_opens(calls, lib_row(m, 'Wax Ring')) and n and n['keys'] == [want], f'the group\'s page: Wax Ring alone is noted, no member ({n and n["keys"]})')
+
+
+def sections_members_only_tests(ctx):
+    """A group with members whose songs have no album tag: the Members heading over the members, then a Songs heading of its own over the All Songs tile (not under Members)."""
+    expect = ctx.expect
+    A = sibling('artists')
+    songs = [('Band X', '', 'z', 2000), ('Graham Lambkin', 'Solo One', 'a', 1999), ('Tim Goss', 'Goss Record', 'b', 2001)]
+    for view, sty in ((b'1\n', 'label_grid_title'), (b'0\n', 'label_row_title')):
+        m = sect_open(A.sect_machine(songs, groups=b'Band X: Graham Lambkin; Tim Goss\n'), 'Band X', view=view)
+        flow = sect_flow(m)
+        got = [(s, t) for y, s, t, x in flow]
+        expect(got == [('label_hdr', 'Members'), (sty, 'Graham Lambkin'), (sty, 'Tim Goss'), ('label_hdr', 'Songs'), (sty, 'All Songs')],
+               f'{view!r}: Members, then a Songs heading over the All Songs tile ({got})')
+
+
 SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests,
-            sections_grid_tests, sections_list_tests, sections_plain_tests, sections_tap_tests, sections_widgets_tests]   # tools/check.py runs each as its own task
+            sections_grid_tests, sections_list_tests, sections_plain_tests, sections_tap_tests, sections_widgets_tests,
+            sections_order_tests, sections_nextalbum_tests, sections_members_only_tests]   # tools/check.py runs each as its own task

@@ -1,7 +1,7 @@
 # Albums
 
 **Sources:** `patch/albums.c`, `patch/viewsort.c` (the "..." card), `patch/grid.c`,
-`patch/covercache.c`, `patch/azlist.c`, `tools/pod_ui.py` (`navbar(albums=True)`,
+`patch/covercache.c`, `patch/azlist.c`, `patch/artsplit.c` (sections), `tools/pod_ui.py` (`navbar(albums=True)`,
 `view_sort_card`). **Tests:** `test/pod/albums.py`, `test/pod/artists.py` (scoped page),
 `test/pod/sort.py`, `test/coverflow.py`. **Preview:** the Albums panels in
 `tools/preview/preview_icons.py`.
@@ -25,10 +25,12 @@ only its "All songs" row).
 A tap on a row of the Artists page (`albums_open_artist(list, row, scope)`) opens the same window
 and mode on that artist's or composer's albums.
 
-- The page holds a copy of the artist's row and the album list and cache keys from
-  `coverflow_artist_albums` (`loadAlbumList(0xf004 / 0xf005, artist)`; each album keyed like the
-  library album of the same name; the case-insensitive index from 24 albums is shared with Cover
-  Flow's scoped page, [artists](artists.md)).
+- The page holds a copy of the artist's row. An Artists-view artist's page is
+  [by sections](#by-sections). A composer's page and every page in the Album Artists view take the
+  flat album list and cache keys from `coverflow_artist_albums`
+  (`loadAlbumList(0xf004 / 0xf005, artist)`; each album keyed like the library album of the same
+  name; the case-insensitive index from 24 albums is shared with Cover Flow's scoped page,
+  [artists](artists.md)).
 - **"All songs" tile.** The stock trailing "All songs" row (id -2) is kept as the last tile with two
   albums or more, dropped with one. Same tile size, the placeholder disc (key 0: no cache file,
   never scanned or built), "All Songs" (stock key `local_allsong`) over the artist's name. Its tap
@@ -42,6 +44,38 @@ and mode on that artist's or composer's albums.
 - The cache scan uses the scoped keys and skips the All songs row. The deque, list and keys are
   freed on destroy. The large title is the name (296 px, ellipsis; the small title is fitted to 110
   px); an empty list says "No albums".
+
+### By sections
+
+`as_sectioned(row, scope)` (`patch/artsplit.c`) holds for an Artists row (stock or split) in the
+Artists view that is not Unknown Artist. Such a page is built from `as_sections`
+([artists](artists.md#sections)), whatever the Split Artists setting, and shows its albums under
+headings in this order, each only when it has albums: **Members**, **Albums**, **Collaborations**,
+**Appears on**, **Groups**, **Also known as**.
+
+- The page's sort applies inside each section; `as_sect_order` partitions the sorted order by
+  section, stably. The All Songs tile stays last, under the last section's heading. On a group with
+  members and no album it gets its own **Songs** heading, never Members'. A page of All Songs alone
+  has no heading.
+- Grid: each section starts a row of its own (`al.gstart`); a heading is `SG_HDR_H` (28 px) above
+  it and the section at the window's top stays pinned. List: the headings sit between the rows. No
+  rail (`az.norail`). With Section Headers off the sections' order stays, without headings. Headings
+  are not tappable. The heading keys (`al_sec_keys`) are translated in 13 languages.
+- **Members** (a group's page only): one tile or row per member who has a library Artists row, in
+  `groups.txt` order, with the placeholder cover and no second line. A tap swaps the page to that
+  member in place; Back returns to the group. The last `AL_BACK` (4) pages are kept.
+- An album tap opens the library album's own page by its library row:
+  `cc_open_album(NULL, 0, lrow[row])` (class `0xf003`, the whole album), so an Appears on, Groups
+  or Also known as album plays whole. The rows are found again on foreground, so a moved library row
+  still opens the right album.
+- **Next Album** notes the page's albums in display order past the Members records
+  (`order + nmem`), in the library scope (scope 0, no artist row): each album is then resolved by
+  its library album name, as it opened. Members and All Songs are never noted. After the last album
+  of one section comes the first of the next; the note ends after the last section.
+- **Cover Flow** (the page's button, or a tap on the Artists page with no Albums window) shows the
+  same albums in the same order (`load_sections` in `patch/coverflow.c`): no Members, the All
+  albums card last (counted unless there is exactly one album). A tap opens the library row and
+  notes Next Album as the page does.
 
 A record label's albums (`albums_open_label`) use the unscoped page on a filtered copy of the
 library list: [labels](labels.md#labels-page). Its header adds the label folder's logo and about

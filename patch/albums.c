@@ -960,7 +960,9 @@ static int al_on_up(void *ctx, void *e) {
             if (al.sec[row] == AS_SEC_MEMBERS)
                 al_member(deque_at(al.albums, (unsigned)row));
             else if (al.sec[row] != AS_SEC_ALL) {
-                na_note_albums(al.albums, al.order, al.count, al.scope, al.artist_row);
+                /* Next Album: the albums in the order shown past the Members (na_note_albums leaves All Songs out), in the library scope as the album opens: na_end finds each by its
+                 * library album name, so an Appears on, Groups or Also known as album plays whole (the artist's stock getters would not find it) */
+                if (al.order) na_note_albums(al.albums, al.order + al.nmem, al.count - al.nmem, 0, (void *)0);
                 cc_open_album((void *)0, 0, (int)al.lrow[row]);
                 na_note_drop();
             }
@@ -1109,17 +1111,18 @@ static int al_on_rail_paint(void *ctx, void *e) {
  * as its Hepburn initial), az_sections' labelling (the list keeps its order, a stray stays in the section around it). Z-A mirrors the ranks as the Songs page does
  * (Z is rank 0 .. A rank 25, "#" last, so they still rise down the list) and its letters back. The Artist, Recently Added and Year orders, the artist's own albums (their
  * order is Cover Flow's) and a page without memory or without the furniture: a plain list. */
-/* An artist's sections (al.sect): a heading per section in the display order, only for a section that has albums, the All Songs tile under the last one (a page of All Songs alone: none). The
- * list has no rail (the headings are named); in the grid each section starts a row of its own (gstart), and with Section Headers off it is the plain grid, the sections' order kept. */
+/* An artist's sections (al.sect): a heading per section in the display order, only for a section that has albums, the All Songs tile under the last one (a page of All Songs alone: none;
+ * a group with members and no albums: its own Songs heading, not under Members). The list has no rail (the headings are named); in the grid each section starts a row of its own (gstart),
+ * and with Section Headers off it is the plain grid, the sections' order kept. */
 static const char *const al_sec_keys[AS_NSEC] = {"Members", "Albums",        "Collaborations", "Appears on",
-                                                 "Groups",  "Also known as", "Albums"};
+                                                 "Groups",  "Also known as", "Songs"};
 static void al_named(void) {
     unsigned char *sec = calloc(al.count, 1);
     unsigned i;
     if (!sec) return;
     for (i = 0; i < al.count; ++i) {
         unsigned s = al.sec[al.order ? al.order[i] : i];
-        sec[i] = (unsigned char)(s == AS_SEC_ALL && i ? sec[i - 1] : s);
+        sec[i] = (unsigned char)(s == AS_SEC_ALL && i && sec[i - 1] != AS_SEC_MEMBERS ? sec[i - 1] : s);
     }
     if (sec[0] != AS_SEC_ALL) {
         az_named_sections(&al.az, sec, (int)al.count, 1, (unsigned *)0, al_sec_keys);
@@ -1649,8 +1652,7 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
             if (al.count && I(deque_at(al.albums, al.count - 1), REC_ID) == ID_ALL_SONGS && al.count - 1 < 2)
                 --al.count;
         } else { /* a library artist's page (not a composer's, nor in the Album Artists view) by sections, else the flat list; the years: one read of the artist's (composer's) songs (the stock queries of the Songs page's artist list) */
-            al.sect =
-                scope == CLASS_ARTISTS && *(volatile int *)ARTIST_TYPE != 1 && I(deque_at(artist_row, 0), REC_ID) != -1;
+            al.sect = as_sectioned(deque_at(artist_row, 0), scope);
             al.count = al_scoped_read(&al.albums, &al.keys, &al.years, &al.sec, &al.lrow, &al.nmem);
         }
         al.order = al_order(); /* the chosen order (Artist as Title); the keys and years stay by stock row */

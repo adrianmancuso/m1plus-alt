@@ -287,6 +287,7 @@ def run(ctx):
     # ===================== 6. the artist's Cover Flow =====================
     def artist_page(artist_index, tracks=None, pos=0):
         m = artists_machine()
+        m.setword(pod.DATA['ARTIST_TYPE'][0], 1); m.album_artists = []   # (Album Artists: the flat shelf of the stock artist query, test/pod/artists.py flat)
         m.fs.pop(SORT_FILE, None)       # the setting at its default, Artist: the artist's shelf must still keep its own order
         m.call(PSYMS['artists_open'], count=5000000)
         if tracks: m.play(tracks(m), pos)

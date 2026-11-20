@@ -46,10 +46,6 @@ int as_albums(void *row, int keep_card, void **albums, unsigned **keys);
 /* The album page on album `index` of as_albums: the library album's own page (cc_open_album on the Albums list). -1 when it is not there. */
 int as_open_album(void *row, int index);
 
-/* The splitter's options whether the setting is on or off (the artist page's sections, docs/modules/artists.md "Sections"): the setting's kept mask (its "m<n>" / "o<n>", else
- * M1_SPLIT_DEFAULT) with M1_SPLIT_COMMA added, and the built-in exceptions plus AS_EXCEPTIONS. o->except stays valid until the next call. */
-void as_split_opts(m1_split_opts *o);
-
 /* The artist page's sections, in display order (an album is placed by the first match of Albums, Collaborations, Groups, Also known as, Appears on). */
 enum { AS_SEC_MEMBERS, AS_SEC_ALBUMS, AS_SEC_COLLAB, AS_SEC_APPEARS, AS_SEC_GROUPS, AS_SEC_AKA, AS_SEC_ALL, AS_NSEC };
 typedef struct {
@@ -73,3 +69,6 @@ void as_sect_free(as_sect_t *s);
 /* A display order (order[i]: the row at position i, a permutation of 0..n-1, a sort's result) partitioned by section, stably: the Members first, each section's albums in the sort's order, the
  * All Songs record last. The Members and All Songs records keep their row order. The Albums page and Cover Flow share it. */
 void as_sect_order(unsigned *order, const unsigned char *sec, unsigned n);
+/* 1 when the page of the artist record `rec` from the stock class `scope` is built by sections (as_sections): an Artists row (stock or split) in the Artists view, not Unknown Artist; a
+ * composer's page and every page in the Album Artists view (ARTIST_TYPE 1) keep the flat list. The Albums page and Cover Flow share it. */
+int as_sectioned(void *rec, unsigned scope);

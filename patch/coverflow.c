@@ -303,6 +303,8 @@ static struct {
         scope; /* scoped: the stock class the row came from, CLASS_ARTISTS or CLASS_COMPOSERS (what loadAlbumList takes) */
     void *artist_row;
     unsigned *keys;
+    unsigned *
+        lrow; /* an artist's page by sections (load_sections; else NULL): the library album row of each stock row, what a tap opens; albums then starts with the Members records, which order skips */
     int owns; /* this page holds the shared worker's job set (cc_build_*) */
     unsigned timer;
     unsigned saved_album; /* the centre album's key, kept across opens and reboots */
@@ -1055,6 +1057,13 @@ static void open_album(int index) {
     snap_stop();
     cf.album = index;
     if (is_card(r) && has_songs() && songs_open_artist(deque_at(cf.artist_row, 0), cf.scope) != -1) return;
+    if (cf.lrow) { /* an artist's sections: the library album's own page, Next Album in the library scope (the Albums page's al_on_up) */
+        if (is_card(r)) return; /* (no stock row to fall back on) */
+        na_note_albums(cf.albums, cf.order, album_count(), 0, (void *)0);
+        cc_open_album((void *)0, 0, (int)cf.lrow[cf.order[index]]);
+        na_note_drop();
+        return;
+    }
     if (!cf.scoped) cf.saved_album = cc_album_key(r);
     na_note_albums(cf.albums, cf.order, album_count(), cf.scoped ? cf.scope : 0,
                    cf.scoped ? cf.artist_row : (void *)0); /* the order shown, for Continue with Next Album */
@@ -1071,7 +1080,8 @@ static int on_songs(void *ctx, void *e) {
     if (cf.screen != CF_COVERS || !album_count() || !has_songs())
         return RET_OK; /* (no albums: the page shows no covers and no button) */
     snap_stop();
-    if (songs_open_artist(deque_at(cf.artist_row, 0), cf.scope) == -1)
+    if (songs_open_artist(deque_at(cf.artist_row, 0), cf.scope) == -1 &&
+        !cf.lrow) /* (a page by sections has no stock list to fall back on) */
         cc_open_album(cf.artist_row, cf.scope, (int)deque_size(cf.albums) - 1);
     return RET_OK;
 }
@@ -1261,7 +1271,35 @@ int coverflow_artist_albums(void *artist_row, unsigned scope, int keep_card, voi
     return (int)n;
 }
 
+/* An artist's page by sections (as_sectioned): the Albums page's albums in its order (as_sections; the sort inside each section, as_sect_order), the Members records skipped (they are
+ * no albums: order starts past them) and the All albums card last, counted unless there is exactly one album. The covers' keys are as_sections' (by stock row) and a tap opens the library row
+ * (cf.lrow). -1 when the page is not by sections or they cannot be made: the flat list. */
+static int load_sections(void) {
+    as_sect_t s;
+    unsigned *o, i, n;
+    void *rec = deque_at(cf.artist_row, 0);
+    if (!as_sectioned(rec, cf.scope) || as_sections(cc_str(rec, REC_TITLE), &s) < 0) return -1;
+    o = cc_album_order_mode(s.albums, cc_scoped_sort(), cc_sort_rev());
+    if (!o && (o = calloc(s.n, sizeof *o)) != (unsigned *)0)
+        for (i = 0; i < s.n; ++i) o[i] = i;
+    if (!o) {
+        as_sect_free(&s);
+        return -1;
+    }
+    as_sect_order(o, s.sec, s.n);
+    n = s.n - s.nmem - 1; /* the albums */
+    for (i = 0; i < s.n - s.nmem; ++i) o[i] = o[i + s.nmem];
+    cf.albums = s.albums, cf.keys = s.keys, cf.lrow = s.lrow, cf.order = o;
+    cf.count =
+        n + (n != 1); /* as the flat list: the card counted with no album (it alone is the shelf) or two and more */
+    s.albums = (void *)0, s.keys = s.lrow = (unsigned *)0;
+    as_sect_free(&s);
+    return (int)cf.count;
+}
+
 static int load_artist(void) {
+    int n = load_sections();
+    if (n >= 0) return n;
     cf.count = (unsigned)coverflow_artist_albums(cf.artist_row, cf.scope, 1, &cf.albums, &cf.keys);
     if (cf.count && cf.count <= MAX_ALBUMS)
         cf.order = cc_album_order_mode(cf.albums, cc_scoped_sort(),
@@ -1345,8 +1383,9 @@ static int on_destroy(void *ctx, void *e) {
     if (cf.artist_row) deque_destroy(cf.artist_row);
     free(cf.keys);
     free(cf.order);
+    free(cf.lrow);
     cf.albums = cf.artist_row = (void *)0;
-    cf.keys = cf.order = (unsigned *)0;
+    cf.keys = cf.order = cf.lrow = (unsigned *)0;
     cf.win = cf.covers = cf.slide = cf.input = cf.name = cf.artist = (void *)0;
     cf.status = cf.cancel = cf.songs = (void *)0;
     cf.screen = CF_COVERS;

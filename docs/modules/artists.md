@@ -1,8 +1,10 @@
 # Artists
 
-**Sources:** `patch/artists.c` (the page), `patch/artsplit.c` (split index), `patch/artistphoto.c`
+**Sources:** `patch/artists.c` (the page), `patch/artsplit.c` (split index, sections), `patch/groups.c`
+(`groups.txt`), `patch/artistphoto.c`
 (photos), `cc_build_add_artist` in `patch/covercache.c`, the artist stage of `hc_on_start` in
 `patch/homecover.c`, `tools/pod_ui.py` `build_artists_page`. **Tests:** `test/pod/artists.py`,
+`test/pod/albums.py` (`sections_*_tests`),
 `test/pod/artistphoto.py`, `test/pod/i18n.py`. **Preview:** `tools/preview/preview_artists_photo.py
 WORKDIR OUT.png`.
 
@@ -244,8 +246,9 @@ first 4096 bytes, read once per build or tap.
   = `AS_MARK`** `0x41535031`, which stock rows leave 0: `as_is_row`), up to `MAX_ARTISTS` names.
   `ar_sort`, sections, rail, Z-A, photos and the card work on them as on stock rows. Without songs or
   memory the page falls back to the stock query.
-- **An artist's albums** (`as_albums`, reached through `coverflow_artist_albums`, so the Albums page,
-  Cover Flow and the All Songs tile all use it): library album rows whose album name is the album of
+- **An artist's albums** (`as_albums`, reached through `coverflow_artist_albums`, so a flat Albums
+  page, its Cover Flow and the All Songs tile use it; an Artists-view page is by
+  [sections](#sections)): library album rows whose album name is the album of
   one of the artist's songs, then the All Songs record (`REC_ID` -2, key 0) **always last**. It
   counts as a tile only with 2+ albums or with none (an artist whose songs have no album tag). A
   song with no album tag is in All Songs only. An album tap opens the library album's own page
@@ -286,12 +289,63 @@ first 4096 bytes, read once per build or tap.
   Songs page's read and play). Nothing is stored: every answer is computed from the library when
   asked, so there is no copy to go stale.
 - **Limits**: a name that only ever appears after another has no automatic photo; an Artists page
-  already open under Settings keeps its rows until opened again; the artist's Next Album order and
-  the Pod's Artists menu still use the stock queries and show no albums for a secondary name; names
-  beyond 20,000 are not listed.
+  already open under Settings keeps its rows until opened again; the Pod's Artists menu still uses
+  the stock queries and shows no albums for a secondary name; names beyond 20,000 are not listed.
 - **Cost**: at most a 256 KB hash table and 160 KB of name spans while rows are built; peak memory is
   the library records (`cc_songs`) plus the row records. The splitter looks for an exception only
   where it found a separator, which keeps a 20,000-song build cheap.
+
+### Sections
+
+`as_sections(name, out)` (`patch/artsplit.c`) builds an Artists-view artist's page
+([albums](albums.md#by-sections)) whatever the Split Artists setting. It returns a deque of the
+Members records, then each section's library album rows (`cc_albums` order), then the All Songs
+record, with per-row `keys` (`cc_album_key`), `lrow` (the `cc_albums` row), `years` (the earliest
+year tag 1000..2999 over all the album's songs) and `sec` (`AS_SEC_*`). Members and All Songs have
+key 0 and `lrow` -1. It returns -1 for a blank name (Unknown Artist), no memory or a failed list;
+the page then keeps the flat `coverflow_artist_albums`.
+
+- **Names.** Every name compares by its artist key (`ap_key`: trimmed, ASCII case folded, a leading
+  "The " dropped). An album's album artists are its first track's album side of the
+  [labels](labels.md#name-sets) name set (`lb_names`); without one, its row's `REC_ARTIST` split.
+  A track's artists are the track side, else its `REC_ARTIST`. Splitting uses the Split Artists
+  separators plus `,` (`M1_SPLIT_COMMA`) and `artist-exceptions.txt`, at most `AS_PER` (8) names a
+  field. "Unknown Album" and untagged songs are in All Songs only.
+- **Placement**, first match in this order: Albums (the album artists are the artist alone),
+  Collaborations (him and others), Groups (a group `groups.txt` lists him in), Also known as (an
+  alias it gives him), Appears on (no album artist places it, but a track's artists name him). Groups
+  and aliases match album artists only. Display order differs: Albums, Collaborations, Appears on,
+  Groups, Also known as. An album is in one section only.
+- **Members** (a group's page): the group's members from `groups.txt` that have an Artists row:
+  with Split Artists on, a split row; off, a stock `loadLocalClassList(0xf004)` row. Each record is an
+  artist row as `as_rows` makes it (`REC_CLASS` `AS_MARK`, `REC_ID` 1 + index), with the library's
+  spelling. At most `GR_PER` (16).
+- `as_sect_order(order, sec, n)` partitions a sorted display order by section, stably (Members
+  first, All Songs last). `as_sectioned(rec, scope)` decides whether a page is by sections. The
+  Albums page and Cover Flow share both, so Cover Flow and Next Album follow the page's order.
+- **Cost**: one pass over the library albums and two over `cc_songs()`, with an open-addressed table
+  of album names and a 256-bit filter on the placed albums for the year pass.
+
+### groups.txt
+
+`/mnt/mmc/groups.txt` (`GR_FILE`, `patch/groups.c`): plain UTF-8, one rule a line, `#` comments
+and blank lines skipped, a BOM and CRs stripped. The first `:` or `=` on a line decides its kind:
+
+```
+The Shadow Ring: Graham Lambkin; Tim Goss; Darren Harris
+Graham Lambkin = Kye
+```
+
+`Group: member; member` lists a group's members; `Name = alias; alias` lists a name's aliases. A
+line with neither is ignored. Names compare by `ap_key`, so "Shadow Ring" is "The Shadow Ring". A
+name equal to the rule's own, a repeat within a rule and a blank name are skipped.
+
+- Read again when its size or mtime changes (`gr_load`), else the rules are held.
+- Limits: the first `GR_MAX_BYTES` (64 KB), cut back to whole lines; `GR_MAX_RULES` (512) rules;
+  `GR_PER` (16) names a rule. Past a limit the rest is dropped. One artist takes at most `AS_GR`
+  (64) groups and 64 aliases.
+- `gr_groups_of(key)`, `gr_aliases_of(key)` and `gr_members_of(key)` answer in file order, each
+  name once.
 
 ### Key, cache and building
 

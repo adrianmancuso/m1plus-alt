@@ -49,6 +49,8 @@ is no tag; with both empty the set is `""`. Values are trimmed, empty ones skipp
 characters become spaces. A side is stored empty (never a cut name) when it has more than `LB_PER`
 (8) values, a name over `LB_NAME` (127) UTF-8 bytes, or does not fit the set; a field `LB_READ` cuts
 gives no name. When both sides do not fit `nsize` (`LB_NAMES`, 384) the longer is dropped, then both.
+A file with no set falls back to its stock artist field. The artist page's sections read the sets
+([artists](artists.md#sections)).
 
 ## Table
 

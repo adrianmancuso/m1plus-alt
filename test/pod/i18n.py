@@ -210,7 +210,9 @@ def run(ctx):
         artists_tap(m, 2)
         st = m.widgets['label_status']
         expect(text_of(m, st) == [T('No albums')] and tr_keys(m, st) == ['No albums'], f'{loc}: an artist without albums')
-        m = artists_machine(); m.set_language(loc); m.call(open_artists, count=5000000)
+        m = artists_machine(); m.set_language(loc)
+        m.setword(pod.DATA['ARTIST_TYPE'][0], 1); m.album_artists = []   # (Album Artists: the flat shelf, three albums then the card)
+        m.call(open_artists, count=5000000)
         artists_tap(m, 0)
         put_value(m, 3); m.call(PSYMS['on_changed'], count=2000000)
         expect(text_of(m, m.widgets['label_album']) == [T('All albums')], f'{loc}: the All albums card')
@@ -299,7 +301,7 @@ def run(ctx):
     big_over = [loc for loc in LOC if width(tr_text(loc, pod_i18n.key_for('Albums')), 32) > big.w]
     expect(big.w == A['SG_TITLE_W'] and not big_over, f'the Albums large title (32 px, {big.w} px wide) fits in all 13 languages ({big_over})')
     # the artist page's section headings (patch/albums.c al_sections): az_letter_text draws sec_text in a 200 px (AZ_TEXT_W) rect at SG_HDR_PX
-    sec_keys = ('Albums', 'Collaborations', 'Appears on', 'Groups', 'Also known as', 'Members')
+    sec_keys = ('Albums', 'Collaborations', 'Appears on', 'Groups', 'Also known as', 'Members', 'Songs')   # (Songs: a members-only page's heading over All Songs)
     empty = [(loc, k) for k in sec_keys[1:] for loc in LOC if not pod_i18n.TEXT[k].get(loc, '').strip()]
     sec_over = [(loc, k, width(tr_text(loc, pod_i18n.key_for(k)), pod_ui.SG_HDR_PX)) for k in sec_keys for loc in LOC
                 if width(tr_text(loc, pod_i18n.key_for(k)), pod_ui.SG_HDR_PX) > 200]

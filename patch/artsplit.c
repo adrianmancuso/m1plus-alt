@@ -143,18 +143,6 @@ static int as_opts(as_opts_t *a) {
     return 1;
 }
 
-/* The options of the artist page's sections: the kept mask whether the setting is on or off, commas always split (the user's comma-joined ALBUMARTISTS). */
-static as_opts_t as_sopt __attribute__((section(".scratch")));
-
-void as_split_opts(m1_split_opts *o) {
-    int on;
-    unsigned v;
-    as_parse(&on, &v);
-    as_opts_free(&as_sopt);
-    as_opts_mask(&as_sopt, v | M1_SPLIT_COMMA);
-    *o = as_sopt.o;
-}
-
 /* The Home photo pass's session: the options (the mask and the exceptions file) read once for the pass, not once per album. as_session(1) opens it (1 when the setting is on), as_session(0) ends it. */
 static as_opts_t as_sess __attribute__((section(".scratch")));
 static int as_sess_on __attribute__((section(".scratch")));
@@ -564,6 +552,10 @@ void as_sect_order(unsigned *order, const unsigned char *sec, unsigned n) {
         }
     if (k == n) memcpy(order, tmp, n * sizeof *tmp);
     free(tmp);
+}
+
+int as_sectioned(void *rec, unsigned scope) {
+    return scope == CLASS_ARTISTS && *(volatile int *)ARTIST_TYPE != 1 && rec && I(rec, REC_ID) != -1;
 }
 
 int as_sections(const char *name, as_sect_t *out) {

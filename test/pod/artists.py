@@ -30,8 +30,9 @@ def artists_tests(ctx):
            'no library row opens a stock Home page any more: Albums (the grid), Artists, Genres (our Artists page), Songs, Playlists (the mosaic grid) and Folders (our page) are ours')
 
     # 32. Tap an artist: Cover Flow on exactly that artist's albums (the stock loadAlbumList(0xf004)),
-    #     titled with the artist, the All albums card last, the covers the library's cached files.
-    m = artists_machine()
+    #     titled with the artist, the All albums card last, the covers the library's cached files. These run in Album Artists (flat): an Artists-view
+    #     artist's shelf follows his page's sections (test/pod/albums.py sections_order_tests).
+    m = flat(artists_machine())
     m.call(open_, count=5000000)
     m.call(PSYMS['ar_open'], a0=0, count=8000000)
     open_calls = list(m.calls)
@@ -70,7 +71,7 @@ def artists_tests(ctx):
     # 32b. Landscape on an artist's Cover Flow (the choice is shared with the main one): the body-sized frame, the card's
     #      caption All albums over the artist, and the shelf still has its ends.
     lw, lh = O['CFL_W'], O['CFL_H']
-    ml = artists_machine(); ml.fs['/mnt/data/m1plus/coverflow-landscape'] = b'1\n'; ml.canvas_mem = ml.alloc(0x80)
+    ml = flat(artists_machine()); ml.fs['/mnt/data/m1plus/coverflow-landscape'] = b'1\n'; ml.canvas_mem = ml.alloc(0x80)
     ml.call(open_, count=5000000); ml.call(PSYMS['ar_open'], a0=0, count=8000000)
     expect([(c[1], c[2]) for c in ml.calls if c[0] == 'bitmap_create_ex'] == [(lh, lw)], 'the artist\'s Cover Flow opens in landscape when that is saved')
     def paint_land(m):
@@ -94,7 +95,7 @@ def artists_tests(ctx):
     m.call(PSYMS['on_changed'], count=2000000)
     expect(('widget_set_text_utf8', m.widgets['label_album'], 'All albums') in m.calls, 'the card reads All albums')
     expect(('widget_set_text_utf8', m.widgets['label_artist'], 'Miles Davis') in m.calls, 'over the artist')
-    m3 = artists_machine(); m3.call(open_, count=5000000); m3.call(PSYMS['ar_open'], a0=0, count=8000000)
+    m3 = flat(artists_machine()); m3.call(open_, count=5000000); m3.call(PSYMS['ar_open'], a0=0, count=8000000)
     put_value(m3, 3); m3.call(PSYMS['on_changed'], count=2000000)
     m3.tap(O['CF_CX'], count=900000000)
     calls = [c for c in m3.calls if c[0] in ('loadAlbumList', 'loadAlbumdetailList', 'window_open', 'navigator_to_with_context') and c[1] != 'm1plus_cover']
@@ -103,7 +104,7 @@ def artists_tests(ctx):
            and la[0][3] == 'Miles Davis' and not any(c[0] == 'navigator_to_with_context' and c[1] == 'albuminfo_page' for c in calls),
            f'a tap on the card opens our Songs page on the artist\'s songs, no album page ({calls})')
     expect(not any(c[0] in ('list_item_create', 'loadSongList') for c in m3.calls), 'no track list or play code of our own')
-    m3 = artists_machine(); m3.windows['m1plus_songs'] = 0; m3.call(open_, count=5000000); m3.call(PSYMS['ar_open'], a0=0, count=8000000)
+    m3 = flat(artists_machine()); m3.windows['m1plus_songs'] = 0; m3.call(open_, count=5000000); m3.call(PSYMS['ar_open'], a0=0, count=8000000)
     put_value(m3, 3); m3.call(PSYMS['on_changed'], count=2000000)
     m3.tap(O['CF_CX'], count=900000000)
     expect(('navigator_to_with_context', 'albuminfo_page', O['CLASS_ARTIST_ALBUMS'], 3) in m3.calls and ('albumcoverinfo_init', m3.opened_album[2]) in m3.calls,
@@ -146,15 +147,15 @@ def artists_tests(ctx):
            'the main Cover Flow still reads its last album')
 
     # 37. One album: no card. No albums: the message. Cover Flow already open: refused.
-    m = artists_machine(); m.call(open_, count=5000000)
+    m = flat(artists_machine()); m.call(open_, count=5000000)
     m.call(PSYMS['ar_open'], a0=1, count=8000000)
-    shown = ('widget_set_text_utf8', m.widgets['label_album'], 'Pastel Blues') in m.calls
+    shown =('widget_set_text_utf8', m.widgets['label_album'], 'Pastel Blues') in m.calls
     put_value(m, 1); m.call(PSYMS['on_changed'], count=2000000)
     expect(shown and not any(c[0] == 'widget_set_text_utf8' for c in m.calls), 'an artist with one album gets no card')
     put_value(m, 0)
     r2 = m.call(PSYMS['ar_open'], a0=0, count=200000)
     expect(('window_open', 'm1plus_cover') not in m.calls, f'Cover Flow does not open twice ({r2}, {m.calls[:6]})')
-    m = artists_machine(); m.call(open_, count=5000000)
+    m = flat(artists_machine()); m.call(open_, count=5000000)
     m.call(PSYMS['ar_open'], a0=2, count=8000000)
     expect('view' not in m.names() and
            any(c[0] == 'widget_set_text_utf8' and c[2] == 'No albums' for c in m.calls),
@@ -167,7 +168,7 @@ def artists_tests(ctx):
     expect('window_open' not in m.names() and 'stock_resume' in m.names(), 'the kill switch keeps Artists closed')
 
     # 39. The scoped page's hit test: the covers take touches through the touch layer.
-    m = artists_machine(); m.call(open_, count=5000000); m.call(PSYMS['ar_open'], a0=0, count=8000000)
+    m = flat(artists_machine()); m.call(open_, count=5000000); m.call(PSYMS['ar_open'], a0=0, count=8000000)
     got = stock_target(m, cover_page_tree(m, cover_asset), 160, CF_FRAME_Y + 80)
     expect(got[-1] == 'touch_layer', f"the artist's covers take touches ({got})")
 
@@ -192,7 +193,7 @@ def artists_tests(ctx):
         np = m.widgets['btn_backtoplayer']
         return (m.props.get((np, 'style:normal:icon')), m.props.get((np, 'style:over:icon')), m.props.get((np, 'style:pressed:icon')))
     for a0, what in ((0, 'with the card (two albums)'), (1, 'with one album (no card)')):
-        m = artists_machine(); seed(m); m.call(open_, count=5000000); m.call(PSYMS['ar_open'], a0=a0, count=8000000)
+        m = flat(artists_machine()); seed(m); m.call(open_, count=5000000); m.call(PSYMS['ar_open'], a0=a0, count=8000000)
         opened = list(m.calls)   # (the touch simulation below clears m.calls)
         expect(songs_shown(m) and not any(c[0] == 'widget_move' and c[1] == m.widgets['btn_songs'] for c in opened),
                f'an artist {what}: Songs is shown, at the asset\'s x 214 (not moved)')
@@ -202,19 +203,19 @@ def artists_tests(ctx):
         right = stock_target(m, cover_page_tree(m, cover_asset), O['NAV_VIEW_X'] + O['NAV_VIEW_W'] + 2, 25)[-1]
         expect(right == 'btn_backtoplayer', f'an artist {what}: right of Songs is Now Playing ({right})')
         expect(np_cap(m) == ('ah_nav_play', 'ah_nav_play', 'ah_nav_play_down'), f'an artist {what}: Now Playing is the capsule\'s right cap ({np_cap(m)})')
-    m = artists_machine(); seed(m); m.call(open_, count=5000000); m.call(PSYMS['ar_open'], a0=0, count=8000000)
+    m = flat(artists_machine()); seed(m); m.call(open_, count=5000000); m.call(PSYMS['ar_open'], a0=0, count=8000000)
     m.click('btn_songs', count=900000000)
     calls = [c for c in m.calls if c[0] in ('loadAlbumList', 'loadAlbumdetailList', 'window_open', 'navigator_to_with_context') and c[1] != 'm1plus_cover']
     expect([c[:2] for c in calls][:3] == [('loadAlbumList', O['CLASS_ARTISTS']), ('loadAlbumdetailList', O['CLASS_ARTIST_ALBUMS']), ('window_open', 'm1plus_songs')]
            and not any(c[0] == 'navigator_to_with_context' and c[1] == 'albuminfo_page' for c in calls), f'a tap opens our Songs page on the artist ({calls})')
     m.call(PSYMS['on_destroy'], count=2000000)
-    m = artists_machine(); seed(m); m.windows['m1plus_songs'] = 0; m.call(open_, count=5000000); m.call(PSYMS['ar_open'], a0=0, count=8000000)
+    m = flat(artists_machine()); seed(m); m.windows['m1plus_songs'] = 0; m.call(open_, count=5000000); m.call(PSYMS['ar_open'], a0=0, count=8000000)
     m.click('btn_songs', count=900000000)
     expect(('navigator_to_with_context', 'albuminfo_page', O['CLASS_ARTIST_ALBUMS'], 3) in m.calls, 'a page that will not open falls back to the stock album page on the All songs row')
-    m = artists_machine(); seed(m); m.windows['m1plus_songs'] = 0; m.call(open_, count=5000000); m.call(PSYMS['ar_open'], a0=1, count=8000000)
+    m = flat(artists_machine()); seed(m); m.windows['m1plus_songs'] = 0; m.call(open_, count=5000000); m.call(PSYMS['ar_open'], a0=1, count=8000000)
     m.click('btn_songs', count=900000000)
     expect(('navigator_to_with_context', 'albuminfo_page', O['CLASS_ARTIST_ALBUMS'], 1) in m.calls, 'and also for an artist whose card was dropped (one album: the All songs row is the second)')
-    m = artists_machine(); seed(m); m.call(open_, count=5000000); m.call(PSYMS['ar_open'], a0=2, count=8000000)
+    m = flat(artists_machine()); seed(m); m.call(open_, count=5000000); m.call(PSYMS['ar_open'], a0=2, count=8000000)
     m.click('btn_songs', count=2000000)
     expect(not songs_shown(m) and np_cap(m)[0] != 'ah_nav_play' and not [c for c in m.calls if c[0] in ('loadAlbumdetailList', 'navigator_to_with_context')],
            'an artist with no albums (No albums): no Songs button, Now Playing keeps its disc, a stray click opens nothing')
@@ -223,7 +224,7 @@ def artists_tests(ctx):
     expect(not songs_shown(mm) and np_cap(mm)[0] != 'ah_nav_play' and not any(c[0] == 'widget_resize' and c[1] == mm.widgets['label_title'] for c in mm.calls)
            and not [c for c in mm.calls if c[0] in ('loadAlbumdetailList', 'loadAlbumList', 'navigator_to_with_context')] and not hit(mm, 'btn_songs'),
            'the main Cover Flow keeps Songs hidden, Now Playing the disc and the title full width; a stray click does nothing')
-    mp = artists_machine(); seed(mp)
+    mp = flat(artists_machine()); seed(mp)
     for f in [f for f in mp.present if f.startswith('/mnt/mmc/.m1plus/covers/')]: mp.present.discard(f)
     mp.call(open_, count=5000000); mp.call(PSYMS['ar_open'], a0=0, count=8000000)
     mp.click('btn_songs', count=2000000)
@@ -362,7 +363,7 @@ def page_tests(expect, cover_asset):
     _, _, _, fills = ar_paint(m, 0)
     expect((O['LIST_PRESS'], 0, mod.row_y(1), 320, ROW - 1) in fills and not [f for f in fills if f[0] == O['LIST_PRESS'] and f[2] != mod.row_y(1)], 'the pressed row is filled')
     m.touch('up', 100, SCREEN_Y0 + mod.row_y(1) + 10, 1080, fn='ar_on_up', count=30000000)
-    expect(('window_open', 'm1plus_cover') in m.calls and [c for c in m.calls if c[0] == 'loadAlbumList'][0][3] == 'Nina Simone', 'a tap on a row opens Cover Flow on that artist')
+    expect(cover_artist(m) == 'Nina Simone', 'a tap on a row opens Cover Flow on that artist')
     _, _, _, fills = ar_paint(m, 0)
     expect(not [f for f in fills if f[0] == O['LIST_PRESS']], 'the fill is gone on release')
     # the pinned header's band over scrolled rows is dead (az_pin_hit); the row just below it opens
@@ -373,9 +374,8 @@ def page_tests(expect, cover_asset):
     for y0 in (10, mod.hh + 5):
         mm.calls.clear()
         mm.touch('down', 100, SCREEN_Y0 + y0, 1000, fn='ar_on_down'); mm.touch('up', 100, SCREEN_Y0 + y0, 1080, fn='ar_on_up', count=30000000)
-        la = [c for c in mm.calls if c[0] == 'loadAlbumList']
-        if y0 == 10: expect(not la and ('window_open', 'm1plus_cover') not in mm.calls, 'a tap on the pinned header band opens nothing')
-        else: expect(la and la[0][3] == 'Nina Simone' and ('window_open', 'm1plus_cover') in mm.calls, 'a tap just below the band opens that row')
+        if y0 == 10: expect(('window_open', 'm1plus_cover') not in mm.calls, 'a tap on the pinned header band opens nothing')
+        else: expect(cover_artist(mm) == 'Nina Simone', 'a tap just below the band opens that row')
     for what, y0, dy in (('the large title block', 10, 0), ('a section header', mod.hdr_y(0) + 8, 0), ('the air below the last row', mod.content() - 5, 0), ('a drag past the threshold', mod.row_y(0) + 10, 14)):
         mm = artists_machine(); mm.call(open_, count=5000000)
         mm.touch('down', 100, SCREEN_Y0 + y0, 1000, fn='ar_on_down'); mm.touch('up', 100, SCREEN_Y0 + y0 + dy, 1080, fn='ar_on_up', count=30000000)
@@ -638,8 +638,7 @@ def sort_tests(ctx):
     for k in (0, 1, 5, len(stock) - 1):
         m2 = artists_machine(stock); m2.call(open_, count=20000000)
         artists_tap(m2, k, starts=[s for s, _ in Model(got).secs])   # a real tap on the row, the headers in the way counted
-        la = [c for c in m2.calls if c[0] == 'loadAlbumList']
-        expect(la and la[0][3] == got[k], f'a tap on row {k} opens {got[k]!r} ({la[:1]})')
+        expect(cover_artist(m2) == got[k], f'a tap on row {k} opens {got[k]!r} ({cover_artist(m2)!r})')
 
     # 41. Non-Latin names: a CJK name is placed by its pinyin initials and a kana name by its romaji initials among the Latin names, an accented Latin letter its base letter, any other script leads with the symbols; only Unknown Artist is fixed.
     stock = ['Zed', '周杰伦', 'The Beatles', 'Abba', 'Мумий Тролль', 'Bob', 'Éric', 'Aaa', 'あいみょん', 'Unknown Artist']
@@ -666,8 +665,7 @@ def sort_tests(ctx):
     expect('#' in hd.values() and all(l in hd.values() for l in 'AEOSTL'), f'sections: an accented name has its base letter header ({sorted(hd.values())})')
     m2 = artists_machine(stock); m2.call(open_, count=20000000)
     m2.call(PSYMS['ar_open'], a0=got.index('ヨルシカ'), count=8000000)
-    la = [c for c in m2.calls if c[0] == 'loadAlbumList']
-    expect(la and la[0][3].encode('latin-1').decode() == 'ヨルシカ', 'a tap opens the right artist')
+    expect(cover_artist(m2) == 'ヨルシカ', 'a tap opens the right artist')
     stock = ['Zed', 'Zebra', '周杰伦', 'Abc', '孙燕姿', 'Sam', 'Bob', '陈奕迅', 'Yo', 'The Chef']
     m = artists_machine(stock); m.call(open_, count=20000000)
     got = shown(m)
@@ -725,14 +723,12 @@ def sort_tests(ctx):
     m = artists_machine(stock); m.calloc_fail_size = 4 * len(stock)   # the order and the row pointers (and the sections' scratch): refused
     expect(m.call(open_, count=20000000) == 0 and shown(m) == stock, 'allocation failure: the stock order')
     m.call(PSYMS['ar_open'], a0=1, count=8000000)
-    la = [c for c in m.calls if c[0] == 'loadAlbumList']
-    expect(la and la[0][3] == 'The Beatles', 'and a tap opens the right artist')
+    expect(cover_artist(m) == 'The Beatles', 'and a tap opens the right artist')
     stock = ['Zed', '周杰伦', 'The Beatles', 'Abba']
     m = artists_machine(stock); m.calloc_fail_size = 4 * len(stock) + len('周杰伦'.encode()) + 1   # only the keys (with the copy of the CJK name): refused
     expect(m.call(open_, count=20000000) == 0 and shown(m) == stock, 'no memory for the keys: the stock order')
     m.call(PSYMS['ar_open'], a0=2, count=8000000)
-    la = [c for c in m.calls if c[0] == 'loadAlbumList']
-    expect(la and la[0][3] == 'The Beatles', 'and a tap opens the right artist')
+    expect(cover_artist(m) == 'The Beatles', 'and a tap opens the right artist')
     m = artists_machine(['Solo']); m.call(open_, count=20000000)
     expect(shown(m) == ['Solo'] and not [c for c in m.calls if c[0] == 'calloc' and c[1] == 4], 'one artist needs no order')
     m = artists_machine(); m.calloc_fail = True   # no memory for the text ring: the page is left (the tile's stock page opens for Genres and Composers)
@@ -762,7 +758,7 @@ def index_tests(ctx):
         at = sorted({m.word(PSYMS['cf'] + o) for o in range(0, 512, 4) if m.word(PSYMS['cf'] + o) in made}, key=made.index)
         return [m.word(at[0] + 4 * i) for i in range(n)] if at else None
     def build(lib_n, k):
-        m = artists_machine(['Miles Davis'])
+        m = flat(artists_machine(['Miles Davis']))   # (the flat shelf, coverflow_artist_albums: an Artists-view shelf takes as_sections' keys)
         library, lib = [], []
         names = [f'Album {i}' for i in range(lib_n)]
         names[lib_n // 2] = 'ALBUM 7'                      # a later duplicate in another case: the first row (7) wins
@@ -947,7 +943,7 @@ def genre_composer_tests(ctx):
            and m.read_cstr(m.word(m.deques[m.opened_album[2]][1] + O['REC_ALBUM'])) == 'Goldberg Variations', 'a centre album opens as the stock composer page opens it (class 0xff02, its row)')
     m.call(PSYMS['on_destroy'], count=2000000)
     # the artist's own scope is untouched by a composer's (the scope is per open)
-    m = artists_machine(composers=comps); m.call(open_, count=20000000); m.call(PSYMS['ar_open'], a0=0, count=8000000)
+    m = flat(artists_machine(composers=comps)); m.call(open_, count=20000000); m.call(PSYMS['ar_open'], a0=0, count=8000000)   # (the flat shelf: the stock artist query)
     la = [c for c in m.calls if c[0] == 'loadAlbumList']
     put_value(m, 3); m.call(PSYMS['on_changed'], count=2000000); m.tap(O['CF_CX'], count=900000000)
     expect(la[0][1] == O['CLASS_ARTISTS'] and ('loadAlbumdetailList', O['CLASS_ARTIST_ALBUMS']) in [c[:2] for c in m.calls] and ('window_open', 'm1plus_songs') in m.calls, 'an artist after a composer: class 0xf004 and 0xff01 again, its card opens our Songs page')
@@ -1121,6 +1117,14 @@ def flat(m):
     m.setword(pod.DATA['ARTIST_TYPE'][0], 1)
     m.album_artists = []   # (the Artists page keeps the same rows, so a test's row index names the same artist)
     return m
+
+
+def cover_artist(m):
+    """The artist Cover Flow last opened on, by its title (coverflow_artist sets label_title to the row's name): an Artists-view artist's shelf is by sections (as_sections reads the library
+    lists), so no loadAlbumList names him."""
+    at = [i for i, c in enumerate(m.calls) if c == ('window_open', 'm1plus_cover')]
+    t = [c[2] for c in m.calls[at[-1]:] if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets.get('label_title')] if at else []
+    return t[0].encode('latin-1').decode() if t else None
 
 
 def scoped_machine(sort=None, albums_page=True, view=b'0\n'):
@@ -1392,8 +1396,7 @@ def name_order_tests(ctx):
             m.click('btn_more')
             m.calls = []
             artists_tap(m, 0, starts=[s for s, _ in Model(['Zed', 'Miles Davis', 'the Beatles', 'Abba', '2 Pac', 'Unknown Artist']).secs])
-            la = [c for c in m.calls if c[0] == 'loadAlbumList']
-            expect(la and la[0][3] == 'Zed', f'Z-A: a tap on the first row opens Zed ({la[:1]})')
+            expect(cover_artist(m) == 'Zed', f'Z-A: a tap on the first row opens Zed ({cover_artist(m)})')
     # a tap on the ticked Name row reverses and saves, atomically; again, back to A-Z; the scroll goes to the top and the stock query runs again
     m = artists_machine(stock); m.call(open_, count=20000000); card_texts(m)
     scroll_to(m, 100)
@@ -1513,7 +1516,7 @@ def source_tests(ctx):
         expect(opened == ref_calls and shown(m) == ref_rows == stock, f'artists_open_src({what}) is artists_open(0): the same calls and rows')
         expect(('loadLocalClassList', O['CLASS_ARTISTS']) in opened and not any(c[0] == 'timer_add' and c[1] == PSYMS['ar_on_gen'] for c in opened), f'{what}: the stock query, no gen timer')
         artists_tap(m, 0, starts=[s for s, _ in Model(stock).secs])
-        expect(any(c[0] == 'loadAlbumList' and c[3] == 'Miles Davis' for c in m.calls), f'{what}: a tap opens the artist as today')
+        expect(cover_artist(m) == 'Miles Davis', f'{what}: a tap opens the artist as today')
     # 2. a fake source: its list (LS_ARTISTS, no scope) instead of the stock query, sorted by the name rules, with sections and the rail
     names = ['zeta', 'The Alpha', 'Beta', '10cc', 'Nina']
     want = ['10cc', 'The Alpha', 'Beta', 'Nina', 'zeta']

@@ -3,7 +3,8 @@
 [User guide](guide.md) · [Settings](settings-guide.md) · [Features and extras](features-guide.md)
 
 [Browse](#browse-your-library) · [Playback and queue](#playback-and-queue) ·
-[Artist photos](#artist-photos) · [Split Artists](#split-artists)
+[Artist photos](#artist-photos) · [Split Artists](#split-artists) ·
+[Artist sections](#artist-sections)
 
 ## Browse your library
 
@@ -108,5 +109,38 @@ artist opens the first name.
 - Reopen an already open Artists page to see a change. After changing the switch, use **Rebuild
   Artist Photos**. A name appearing only after another needs an online photo; a combined name
   without its own photo can use the first artist's.
-- Album Artist view, Genres, Composers, Subsonic, Pod and Continue Playing order are not split.
+- Album Artist view, Genres, Composers, Subsonic and Pod are not split.
   After a restart, Memory Playback resumes the same track in the whole library, not the artist list.
+
+## Artist sections
+
+In the Artist view, an artist's page sorts their albums under headings: **Albums** (their own),
+**Collaborations** (with other album artists), **Appears on** (they are on a track only),
+**Groups** and **Also known as**. A heading shows only when it has albums. Your sort applies
+inside each section. Cover Flow and Continue with Next Album follow the same order. Album Artist
+view and Composers keep one plain list.
+
+- Names come from the `ARTISTS` and `ALBUMARTISTS` tags when your files have them, read during the
+  Home library scan; otherwise from the artist fields, split like Split Artists (commas too). This
+  works whether Split Artists is on or off.
+- Turn off **Section Headers** to hide the headings; the order stays.
+
+### Groups and aliases
+
+To link an artist to their groups and other names, put a plain-text file named `groups.txt` at the
+card root:
+
+```
+# a group and its members
+The Shadow Ring: Graham Lambkin; Tim Goss; Darren Harris
+# a name and its aliases
+Graham Lambkin = Kye
+```
+
+- An artist's page then lists the group's albums under **Groups** and the alias's under **Also
+  known as**. A group's page starts with its **Members**; tap one to open their page, and Back
+  returns to the group.
+- Only members with music in your library are shown. Names match without regard to case or a
+  leading "The".
+- Blank lines and lines starting with `#` are ignored. The file is read again when it changes.
+  The first 64 KB, 512 rules and 16 names a rule are used.
