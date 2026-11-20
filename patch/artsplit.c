@@ -13,6 +13,9 @@
 #include "libsrc.h"
 #include "entries.h"
 #include "home.h"
+#include "artistphoto.h"
+#include "labels.h"
+#include "groups.h"
 #include "artsplit.h"
 
 #define AS_MAX 20000 /* distinct names kept (the Artists page's MAX_ARTISTS) */
@@ -107,17 +110,16 @@ static void as_opts_free(as_opts_t *a) {
     a->buf = (char *)0, a->ex = (const char **)0;
 }
 
-/* 1 with the options filled (the caller as_opts_free's them), 0 when the setting is off. */
-static int as_opts(as_opts_t *a) {
+/* The options for this mask filled (the caller as_opts_free's them). */
+static void as_opts_mask(as_opts_t *a, unsigned mask) {
     const char *const *b = m1_artist_split_exceptions();
     unsigned nb = 0, ne, n = 0, i;
     memset(a, 0, sizeof *a);
-    a->o.mask = as_mask();
-    if (!a->o.mask) return 0;
+    a->o.mask = mask;
     a->o.except = b;
     while (b[nb]) ++nb;
     a->ex = calloc(nb + AS_EXC_MAX + 1, sizeof *a->ex);
-    if (!a->ex) return 1; /* the built-in names alone */
+    if (!a->ex) return; /* the built-in names alone */
     for (ne = 0; ne < nb; ++ne) a->ex[ne] = b[ne];
     a->buf = m1_read_file(AS_EXCEPTIONS, AS_EXC_BYTES, &n);
     for (i = 0; a->buf && i < n && ne < nb + AS_EXC_MAX;) {
@@ -130,7 +132,27 @@ static int as_opts(as_opts_t *a) {
         if (e > s && a->buf[s] != '#') a->ex[ne++] = a->buf + s;
     }
     a->o.except = a->ex;
+}
+
+/* 1 with the options filled (the caller as_opts_free's them), 0 when the setting is off. */
+static int as_opts(as_opts_t *a) {
+    unsigned mask = as_mask();
+    memset(a, 0, sizeof *a);
+    if (!mask) return 0;
+    as_opts_mask(a, mask);
     return 1;
+}
+
+/* The options of the artist page's sections: the kept mask whether the setting is on or off, commas always split (the user's comma-joined ALBUMARTISTS). */
+static as_opts_t as_sopt __attribute__((section(".scratch")));
+
+void as_split_opts(m1_split_opts *o) {
+    int on;
+    unsigned v;
+    as_parse(&on, &v);
+    as_opts_free(&as_sopt);
+    as_opts_mask(&as_sopt, v | M1_SPLIT_COMMA);
+    *o = as_sopt.o;
 }
 
 /* The Home photo pass's session: the options (the mask and the exceptions file) read once for the pass, not once per album. as_session(1) opens it (1 when the setting is on), as_session(0) ends it. */
@@ -174,12 +196,15 @@ static unsigned as_hash(const char *p, unsigned n) {
 
 /* 1 when `field` holds `name` somewhere (ASCII case folded): the cheap test before a field is split. */
 static int as_has(const char *field, const char *name, unsigned nn) {
-    unsigned i;
+    unsigned i, n = strlen(field);
+    int first, last;
     if (!nn) return 1;
-    for (; *field; ++field) {
-        for (i = 0; i < nn && field[i] && as_fold((unsigned char)field[i]) == as_fold((unsigned char)name[i]); ++i) {
+    first = as_fold((unsigned char)name[0]), last = as_fold((unsigned char)name[nn - 1]);
+    for (; n >= nn; ++field, --n) { /* the first and last bytes before the rest */
+        if (as_fold((unsigned char)field[0]) != first || as_fold((unsigned char)field[nn - 1]) != last) continue;
+        for (i = 1; i < nn - 1 && as_fold((unsigned char)field[i]) == as_fold((unsigned char)name[i]); ++i) {
         }
-        if (i == nn) return 1;
+        if (i >= nn - 1) return 1;
     }
     return 0;
 }
@@ -398,4 +423,293 @@ int as_open_album(void *row, int index) {
     if (albums) deque_destroy(albums);
     free(keys);
     return r >= 0 ? cc_open_album((void *)0, 0, r) : -1;
+}
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------
+ * The artist page's sections (docs/modules/artists.md "Sections"): every name is compared by its artist key (ap_key), whatever the setting.
+ */
+
+#define AS_GR 64 /* groups and aliases of one artist taken from groups.txt */
+
+/* The key of n bytes of a name. */
+static unsigned as_skey(const char *p, unsigned n) {
+    char b[AS_NAME + 1];
+    if (n > AS_NAME) n = AS_NAME;
+    memcpy(b, p, n);
+    b[n] = 0;
+    return ap_key(b);
+}
+
+static char *as_dup(const char *p, unsigned n) {
+    char *s = calloc(n + 1, 1);
+    if (s) memcpy(s, p, n);
+    return s;
+}
+
+/* The name without leading white space and a leading "The " (ap_key's rule), *n its length without trailing white space: what the cheap test looks for. */
+static const char *as_bare(const char *s, unsigned *n) {
+    unsigned e;
+    while (*s == ' ' || *s == '\t') ++s;
+    if (as_fold((unsigned char)s[0]) == 't' && as_fold((unsigned char)s[1]) == 'h' &&
+        as_fold((unsigned char)s[2]) == 'e' && s[3] == ' ') {
+        const char *q = s + 4;
+        while (*q == ' ' || *q == '\t') ++q;
+        if (*q) s = q;
+    }
+    for (e = strlen(s); e && (s[e - 1] == ' ' || s[e - 1] == '\t'); --e) {
+    }
+    *n = e;
+    return s;
+}
+
+/* The keys (at most AS_PER, blank names left out) of a name set's side (n > 0 bytes: names joined by LB_SEP_NAME, or LB_SPLIT and one value to split) or, side NULL, of an artist field (split). */
+static int as_keys(const char *side, unsigned n, const char *field, const m1_split_opts *o, unsigned *out) {
+    char b[LB_NAMES];
+    m1_artist_span sp[AS_PER];
+    int c, i, k = 0;
+    if (side && *side != LB_SPLIT) {
+        unsigned s = 0, e;
+        while (s < n && k < AS_PER) {
+            for (e = s; e < n && side[e] != LB_SEP_NAME; ++e) {
+            }
+            if (e > s && (out[k] = as_skey(side + s, e - s)) != 0) ++k;
+            s = e + 1;
+        }
+        return k;
+    }
+    if (side) {
+        if (--n >= sizeof b) n = sizeof b - 1;
+        memcpy(b, side + 1, n);
+        b[n] = 0;
+        field = b;
+    }
+    if (as_blank(field)) return 0;
+    c = m1_artist_split(field, sp, AS_PER, o);
+    for (i = 0; i < c; ++i)
+        if ((out[k] = as_skey(sp[i].p, sp[i].n)) != 0) ++k;
+    return k;
+}
+
+static int as_in(unsigned k, const unsigned *v, int n) {
+    while (n-- > 0)
+        if (v[n] == k) return 1;
+    return 0;
+}
+
+/* An album's section by its album artists' keys (a[na]), AS_NSEC when they do not place it (a track may still: Appears on). */
+static int as_class(const unsigned *a, int na, unsigned k, const unsigned *grp, int ng, const unsigned *ali, int nal) {
+    int i, self = 0, other = 0;
+    for (i = 0; i < na; ++i)
+        if (a[i] == k)
+            self = 1;
+        else
+            other = 1;
+    if (self) return other ? AS_SEC_COLLAB : AS_SEC_ALBUMS;
+    for (i = 0; i < na; ++i)
+        if (as_in(a[i], grp, ng)) return AS_SEC_GROUPS;
+    for (i = 0; i < na; ++i)
+        if (as_in(a[i], ali, nal)) return AS_SEC_AKA;
+    return AS_NSEC;
+}
+
+/* An album name's filter bit (0..255): its length and its first and last bytes, ASCII case folded (cc_nocase's equality keeps all three). */
+static unsigned as_bloom(const char *a, unsigned n) {
+    return (n * 31u + (unsigned)as_fold((unsigned char)a[0]) * 7u + (unsigned)as_fold((unsigned char)a[n - 1])) & 255u;
+}
+
+/* The slot of album name a in the open-addressed table of the library's rows (tab[slot] = row + 1, 0 = not there). */
+static unsigned as_slot(void *lib, const unsigned *tab, unsigned mask, const char *a) {
+    unsigned j = as_hash(a, strlen(a)) & mask;
+    while (tab[j] && cc_nocase(cc_str(deque_at(lib, tab[j] - 1), REC_ALBUM), a)) j = (j + 1) & mask;
+    return j;
+}
+
+/* One row of the result: the record copied (the stock copy), and its key, library row, year and section. */
+static int as_put(void *res, as_sect_t *o, void *rec, unsigned key, unsigned lrow, unsigned year, int sec) {
+    unsigned i = deque_size(res);
+    _deque_push_back(res, rec);
+    if (deque_size(res) != i + 1) return 0;
+    o->keys[i] = key, o->lrow[i] = lrow, o->years[i] = year, o->sec[i] = (unsigned char)sec;
+    return 1;
+}
+
+void as_sect_free(as_sect_t *s) {
+    unsigned i;
+    if (s->albums) deque_destroy(s->albums);
+    free(s->keys);
+    free(s->lrow);
+    free(s->years);
+    free(s->sec);
+    for (i = 0; s->members && i < s->nmem; ++i) free(s->members[i]);
+    free(s->members);
+    memset(s, 0, sizeof *s);
+}
+
+int as_sections(const char *name, as_sect_t *out) {
+    as_opts_t op, rows;
+    m1_artist_span sp[AS_PER];
+    const char *mem[GR_PER], *mb[GR_PER], *nm;
+    char *mname[GR_PER];
+    unsigned k = ap_key(name), grp[AS_GR], ali[AS_GR], ak[AS_PER], mk[GR_PER], mbn[GR_PER], nn, v, nl = 0, ns, i, j,
+             cap, tsize, bloom[8], *tab = (unsigned *)0, *year = (unsigned *)0;
+    unsigned char *place = (unsigned char *)0;
+    int ng, na, nmem, left = 0, on, c, m, s, bad = 0;
+    void *lib = (void *)0, *songs = (void *)0, *res = (void *)0;
+    memset(out, 0, sizeof *out);
+    if (!k) return -1; /* Unknown Artist: no name to key */
+    nm = as_bare(name, &nn);
+    as_parse(&on, &v);
+    as_opts_mask(&op, v | M1_SPLIT_COMMA);
+    memset(&rows, 0, sizeof rows);
+    memset(mname, 0, sizeof mname);
+    gr_load();
+    ng = gr_groups_of(k, grp, AS_GR);
+    na = gr_aliases_of(k, ali, AS_GR);
+    nmem = gr_members_of(k, mem, GR_PER);
+    for (m = 0; m < nmem; ++m) mk[m] = ap_key(mem[m]), mb[m] = as_bare(mem[m], &mbn[m]);
+    if (nmem &&
+        on) /* a member is listed when the Artists list has a row for it: Split Artists on, a split row (the setting's own options, as as_rows) */
+        as_opts_mask(&rows, v), left = nmem;
+    else if (nmem &&
+             loadLocalClassList(CLASS_ARTISTS) >
+                 0) { /* off: the stock Artists rows (read before the album and song lists replace *pdeq_showlist) */
+        void *al = *(void **)PDEQ_SHOWLIST;
+        unsigned n = al ? deque_size(al) : 0;
+        for (j = 0; j < n && !bad; ++j) {
+            void *r = deque_at(al, j);
+            const char *t = cc_str(r, REC_TITLE);
+            unsigned rk = I(r, REC_ID) == -1 ? 0 : ap_key(t);
+            for (m = 0; rk && m < nmem; ++m)
+                if (!mname[m] && mk[m] == rk && !(mname[m] = as_dup(t, strlen(t)))) bad = 1;
+        }
+    }
+    lb_acquire();
+    lib = bad ? (void *)0 : cc_albums();
+    if (bad || (!lib && cc_list_failed())) goto done;
+    nl = lib ? deque_size(lib) : 0;
+    for (tsize = 16; tsize < nl * 2; tsize <<= 1) {
+    }
+    tab = calloc(tsize, sizeof *tab);
+    place = calloc(nl + 1, 1);
+    year = calloc(nl + 1, sizeof *year);
+    if (!tab || !place || !year) goto done;
+    for (
+        i = 0; i < nl;
+        ++i) { /* the album pass: each album's album artists (its first track's tags, else its artist field split), its section when they place it */
+        void *r = deque_at(lib, i);
+        const char *a = cc_str(r, REC_ALBUM), *t;
+        place[i] = AS_NSEC;
+        if (I(r, REC_ID) == -1 || !*a) continue; /* "Unknown Album": its songs are in All Songs only */
+        j = as_slot(lib, tab, tsize - 1, a);
+        if (tab[j]) continue;
+        tab[j] = i + 1;
+        t = lb_names(cc_str(r, REC_PATH));
+        if (t && (t = strchr(t, LB_SEP_SIDE)) != (const char *)0 && *++t)
+            c = as_keys(t, strlen(t), (const char *)0, &op.o, ak);
+        else
+            c = as_keys((const char *)0, 0, cc_str(r, REC_ARTIST), &op.o, ak);
+        place[i] = (unsigned char)as_class(ak, c, k, grp, ng, ali, na);
+    }
+    songs = cc_songs();
+    if (!songs && cc_list_failed()) goto done;
+    ns = songs ? deque_size(songs) : 0;
+    for (
+        i = 0; i < ns && !bad;
+        ++i) { /* the song pass: an album its album artists did not place marked by a track naming him (Appears on), the split rows of members */
+        void *r = deque_at(songs, i);
+        const char *a = cc_str(r, REC_ALBUM), *t, *f;
+        unsigned at, tn = 0;
+        for (m = 0; left && m < nmem; ++m) {
+            f = cc_str(r, REC_ARTIST);
+            if (mname[m] || !as_has(f, mb[m], mbn[m]) || as_blank(f)) continue;
+            c = m1_artist_split(f, sp, AS_PER, &rows.o);
+            for (s = 0; s < c; ++s)
+                if (as_skey(sp[s].p, sp[s].n) == mk[m]) {
+                    if (!(mname[m] = as_dup(sp[s].p, sp[s].n))) bad = 1;
+                    --left;
+                    break;
+                }
+        }
+        if (!*a) continue;
+        t = lb_names(
+            cc_str(r, REC_PATH)); /* the cheap test first: the album is looked up only for a track that may name him */
+        if (t && *t != LB_SEP_SIDE)
+            for (tn = 0; t[tn] && t[tn] != LB_SEP_SIDE; ++tn) {
+            }
+        else
+            t = (const char *)0;
+        f = t ? t : cc_str(r, REC_ARTIST);
+        if (!as_has(f, nm, nn) || !tab[j = as_slot(lib, tab, tsize - 1, a)] || place[at = tab[j] - 1] != AS_NSEC)
+            continue; /* or placed already */
+        c = t ? as_keys(t, tn, (const char *)0, &op.o, ak) : as_keys((const char *)0, 0, f, &op.o, ak);
+        if (as_in(k, ak, c)) place[at] = AS_SEC_APPEARS;
+    }
+    if (bad) goto done;
+    memset(bloom, 0, sizeof bloom);
+    for (i = 0; i < nl; ++i)
+        if (place[i] != AS_NSEC) {
+            const char *a = cc_str(deque_at(lib, i), REC_ALBUM);
+            j = as_bloom(a, strlen(a));
+            bloom[(j >> 5) & 7] |= 1u << (j & 31);
+        }
+    for (
+        i = 0; i < ns;
+        ++i) { /* the placed albums' years: the earliest year tag (1000..2999) of all their songs (cc_album_years' rule), a song's album looked up only when the filter lets it by */
+        void *r = deque_at(songs, i);
+        const char *a = cc_str(r, REC_ALBUM);
+        int y = I(r, REC_YEAR);
+        unsigned at;
+        if (y < 1000 || y > 2999 || !*a) continue;
+        j = as_bloom(a, strlen(a));
+        if (!(bloom[(j >> 5) & 7] & 1u << (j & 31)) || !tab[j = as_slot(lib, tab, tsize - 1, a)] ||
+            place[at = tab[j] - 1] == AS_NSEC)
+            continue;
+        if (!year[at] || (unsigned)y < year[at]) year[at] = (unsigned)y;
+    }
+    for (m = 0, j = 0; m < nmem; ++m) j += mname[m] != (char *)0;
+    cap = j + nl + 1;
+    out->keys = calloc(cap, sizeof *out->keys);
+    out->lrow = calloc(cap, sizeof *out->lrow);
+    out->years = calloc(cap, sizeof *out->years);
+    out->sec = calloc(cap, 1);
+    out->members = calloc(j + 1, sizeof *out->members);
+    if (!out->keys || !out->lrow || !out->years || !out->sec || !out->members || !(res = as_new())) goto done;
+    for (m = 0; m < nmem; ++m) { /* the Members records: each an artist row as as_rows makes it */
+        if (!mname[m]) continue;
+        if (!as_push_row(res, mname[m], strlen(mname[m]), (int)out->nmem + 1)) goto done;
+        j = deque_size(res) - 1;
+        out->keys[j] = 0, out->lrow[j] = (unsigned)-1, out->years[j] = 0, out->sec[j] = AS_SEC_MEMBERS;
+        out->members[out->nmem++] = mname[m], mname[m] = (char *)0;
+    }
+    for (s = AS_SEC_ALBUMS; s < AS_SEC_ALL; ++s)
+        for (i = 0; i < nl; ++i)
+            if (place[i] == s && !as_put(res, out, deque_at(lib, i), cc_album_key(deque_at(lib, i)), i, year[i], s))
+                goto done;
+    { /* the All Songs record ends the list, as as_albums' */
+        unsigned rec[REC_SIZE / 4];
+        memset(rec, 0, sizeof rec);
+        I(rec, REC_ID) = ID_ALL_SONGS;
+        AS_P(rec, REC_ALBUM) = "local_allsong";
+        AS_P(rec, REC_ARTIST) = (char *)name;
+        I(rec, REC_TYPE) = 4;
+        if (!as_put(res, out, rec, 0, (unsigned)-1, 0, AS_SEC_ALL)) goto done;
+    }
+    out->albums = res, res = (void *)0;
+    out->n = deque_size(out->albums);
+done:
+    lb_release();
+    if (res) deque_destroy(res);
+    if (lib) deque_destroy(lib);
+    if (songs) deque_destroy(songs);
+    free(tab);
+    free(place);
+    free(year);
+    for (m = 0; m < GR_PER; ++m) free(mname[m]);
+    as_opts_free(&op);
+    as_opts_free(&rows);
+    if (!out->albums) {
+        as_sect_free(out);
+        return -1;
+    }
+    return (int)out->n;
 }

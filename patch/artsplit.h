@@ -7,6 +7,7 @@
  * an album's tap (as_open_album) and its play (patch/songops.c so_play_own).
  */
 #pragma once
+#include "common.h" /* m1_split_opts */
 
 #define AS_FILE \
     "/mnt/data/m1plus/library-artist-split" /* "0" or missing: off; "1": on with M1_SPLIT_DEFAULT; "m<decimal>": on with that M1_SPLIT_* mask (0: splits nothing); "o<decimal>": off, keeping that mask */
@@ -44,3 +45,28 @@ void *as_load(void *row);
 int as_albums(void *row, int keep_card, void **albums, unsigned **keys);
 /* The album page on album `index` of as_albums: the library album's own page (cc_open_album on the Albums list). -1 when it is not there. */
 int as_open_album(void *row, int index);
+
+/* The splitter's options whether the setting is on or off (the artist page's sections, docs/modules/artists.md "Sections"): the setting's kept mask (its "m<n>" / "o<n>", else
+ * M1_SPLIT_DEFAULT) with M1_SPLIT_COMMA added, and the built-in exceptions plus AS_EXCEPTIONS. o->except stays valid until the next call. */
+void as_split_opts(m1_split_opts *o);
+
+/* The artist page's sections, in display order (an album is placed by the first match of Albums, Collaborations, Groups, Also known as, Appears on). */
+enum { AS_SEC_MEMBERS, AS_SEC_ALBUMS, AS_SEC_COLLAB, AS_SEC_APPEARS, AS_SEC_GROUPS, AS_SEC_AKA, AS_SEC_ALL, AS_NSEC };
+typedef struct {
+    void *
+        albums; /* a deque of n stSongInfo copies: the Members records, then each section's library album rows in cc_albums order, then the All Songs record */
+    unsigned *keys; /* per row: cc_album_key, 0 for the Members and All Songs records */
+    unsigned *lrow; /* per row: the cc_albums row, (unsigned)-1 for the Members and All Songs records */
+    unsigned *
+        years; /* per row: the earliest year tag (1000..2999) among all the album's songs (cc_album_years' rule), 0 none */
+    unsigned char *sec; /* per row: its AS_SEC_* */
+    unsigned n;
+    char **
+        members; /* a group's members with a library artist row, in groups.txt order (at most GR_PER): the library's spelling of each */
+    unsigned nmem;
+} as_sect_t;
+/* The artist `name`'s page by sections, built from the library's album rows, its songs and the per-file name tags (patch/labels.h lb_names), whatever the Split Artists setting. A Members
+ * record is an artist row as as_rows makes it (REC_CLASS AS_MARK, REC_ID 1 + its index, the name as REC_TITLE and REC_ARTIST). n, or -1 for a blank name (Unknown Artist), no memory or a
+ * failed list: *out is then empty and the caller keeps the flat coverflow_artist_albums. */
+int as_sections(const char *name, as_sect_t *out);
+void as_sect_free(as_sect_t *s);

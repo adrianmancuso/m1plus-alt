@@ -2617,6 +2617,282 @@ def split_lookup_tests(ctx):
     expect(split_machine(None).call(PSYMS['as_session'], a0=1, count=4000000) == 0, 'setting off: no session')
 
 
+GR_FILE, LB_TABLE = '/mnt/mmc/groups.txt', '/mnt/mmc/.m1plus/labels'
+SEC_NAMES = ['members', 'albums', 'collab', 'appears', 'groups', 'aka', 'all']   # patch/artsplit.h AS_SEC_*, display order
+
+
+def set_groups(m, text, mtime=1, size=None):
+    """groups.txt on the card with this mtime (what __xstat answers)."""
+    m.fs[GR_FILE] = text
+    m.db = {GR_FILE: [mtime, 0, len(text) if size is None else size]}
+
+
+def gr_opens(m): return len([c for c in m.calls if c[0] == 'open' and c[1] == GR_FILE])
+
+
+def gr_query(m, fn, name, max_=64):
+    """gr_groups_of / gr_aliases_of (keys) or gr_members_of (the names) of the name's key."""
+    out = m.alloc(4 * max_)
+    n = m.call(PSYMS[fn], a0=ap_key(name), a1=out, a2=max_, count=4000000)
+    vals = [m.word(out + 4 * i) for i in range(n)]
+    return [m.read_cstr(v).encode('latin-1').decode('utf-8') for v in vals] if fn == 'gr_members_of' else vals
+
+
+def names_table(sets):
+    """The labels table (patch/labels.c M1L3) holding name sets only: {path: set string} (track side \\x1e album side)."""
+    pool = sorted(set(sets.values()))
+    ents = sorted(((fnv(O['FNV_SEED'], p) or 1), 1, 0, pool.index(s) + 1) for p, s in sets.items())
+    spool = b''.join(s.encode() + b'\0' for s in pool)
+    body = b''.join(struct.pack('<4I', *e) for e in ents) + spool
+    return struct.pack('<7I', 0x334c314d, len(ents), 0, 0, len(pool), len(spool), fnv_plain(body)) + body
+
+
+def sect_machine(songs, setting=b'1\n', album_artists=None, names=None, groups=None):
+    """A library for the artist page's sections: songs (artist field, album, title[, year]) at /mnt/mmc/Lib/<n>.flac, one album row per album name (its first song's path and
+    artist field, or album_artists[album]); the stock Artists rows the distinct artist fields; names {song index: set string} as the labels table; groups the groups.txt bytes."""
+    m = split_machine(setting, songs=[s[:3] for s in songs])
+    for r, s in zip(m.class_lists[0xf001], songs):
+        if len(s) > 3: m.setword(r + O['REC_YEAR'], s[3])
+    for a in m.class_lists[O['CLASS_ALBUMS']]:
+        name = m.read_cstr(m.word(a + O['REC_ALBUM']))
+        if album_artists and name in album_artists: m.setword(a + O['REC_ARTIST'], m.cstr(album_artists[name]))
+    seen = []
+    for s in songs:
+        if s[0] and s[0].lower() not in [x.lower() for x in seen]: seen.append(s[0])
+    m.class_lists[O['CLASS_ARTISTS']] = [artist_rec(m, a, i + 1) for i, a in enumerate(seen)]
+    if names: m.fs[LB_TABLE] = names_table({f'/mnt/mmc/Lib/{i}.flac': s for i, s in names.items()})
+    if groups is not None: set_groups(m, groups)
+    return m
+
+
+def sections(m, name, count=400000000, cost=None):
+    """as_sections(name): None on -1, else ([(section, album, lrow, key, year)], [members], the record list)."""
+    out = m.alloc(32)
+    m.u.mem_write(out, bytes(32))
+    n = m.call(PSYMS['as_sections'], a0=m.cstr(name), a1=out, count=count)
+    if cost is not None: cost.append(m.icount)
+    if n >= 1 << 31: return None
+    w = [m.word(out + 4 * i) for i in range(8)]
+    recs = m.deques[w[0]]
+    rows = []
+    for i, r in enumerate(recs):
+        lrow = m.word(w[2] + 4 * i)
+        rows.append((SEC_NAMES[m.u.mem_read(w[4] + i, 1)[0]], m.read_cstr(m.word(r + O['REC_ALBUM' if lrow != 0xffffffff else 'REC_ARTIST'])),
+                     lrow, m.word(w[1] + 4 * i), m.word(w[3] + 4 * i)))
+    mem = [m.read_cstr(m.word(w[6] + 4 * i)) for i in range(w[7])]
+    assert n == w[5] == len(recs), (n, w[5], len(recs))
+    m.call(PSYMS['as_sect_free'], a0=out, count=4000000)
+    return rows, mem, recs
+
+
+def groups_parse_tests(ctx):
+    """groups.txt (patch/groups.c): the two kinds of rule, names by artist key, comments, CRLF and BOM, malformed lines, the caps, and a re-read only when its size or mtime changed."""
+    expect = ctx.expect
+    load = lambda m: m.call(PSYMS['gr_load'], count=40000000)
+    m = split_machine()
+    expect(load(m) == 0 and not gr_opens(m), 'no groups.txt: no rules, nothing opened')
+    set_groups(m, b'The Shadow Ring: Graham Lambkin; Tim Goss; Darren Harris\nGraham Lambkin = Kye\n')
+    expect(load(m) == 2, 'the two example lines are two rules')
+    ring = ap_key('The Shadow Ring')
+    expect(gr_query(m, 'gr_groups_of', 'Graham Lambkin') == [ring] and gr_query(m, 'gr_groups_of', 'tim goss') == [ring] and gr_query(m, 'gr_groups_of', 'Kye') == [],
+           'a member names its group (ASCII case aside)')
+    expect(gr_query(m, 'gr_aliases_of', 'Graham Lambkin') == [ap_key('Kye')] and gr_query(m, 'gr_aliases_of', 'Kye') == [] and gr_query(m, 'gr_aliases_of', 'The Shadow Ring') == [],
+           'a name gives its aliases, one way only')
+    want = ['Graham Lambkin', 'Tim Goss', 'Darren Harris']
+    expect(gr_query(m, 'gr_members_of', 'Shadow Ring') == want and gr_query(m, 'gr_members_of', 'the shadow ring') == want and gr_query(m, 'gr_members_of', 'Graham Lambkin') == [],
+           f'"Shadow Ring" and "the shadow ring" are The Shadow Ring: its members as written, in file order ({gr_query(m, "gr_members_of", "Shadow Ring")})')
+    expect(gr_query(m, 'gr_members_of', 'Shadow Ring', 2) == want[:2], 'members: at most max')
+
+    m = split_machine()
+    set_groups(m, b'# my groups\n\n   \n\t# indented comment\nA: B\n#C: D\n')
+    expect(load(m) == 1 and gr_query(m, 'gr_groups_of', 'B') == [ap_key('A')] and gr_query(m, 'gr_groups_of', 'D') == [], 'comments and blank lines are skipped')
+    m = split_machine()
+    set_groups(m, b'\xef\xbb\xbfThe Shadow Ring: Graham Lambkin; Tim Goss\r\nGraham Lambkin = Kye\r\n')
+    expect(load(m) == 2 and gr_query(m, 'gr_groups_of', 'Graham Lambkin') == [ring] and gr_query(m, 'gr_members_of', 'Shadow Ring') == ['Graham Lambkin', 'Tim Goss']
+           and gr_query(m, 'gr_aliases_of', 'Graham Lambkin') == [ap_key('Kye')], 'a UTF-8 BOM and CRLF line ends are stripped')
+    m = split_machine()
+    set_groups(m, b'no separator here\n: no head\nX:\nY = ;  ; \nZ: Z; z; The Z\nName = alias: x\nG: m; ; M ; n\nSigur R\xc3\xb3s: J\xc3\xb3nsi\n')
+    expect(load(m) == 3, f'malformed lines are not rules (no separator, no name, no member, only itself): {load(m)}')
+    expect(gr_query(m, 'gr_aliases_of', 'Name') == [ap_key('alias: x')] and gr_query(m, 'gr_groups_of', 'x') == [], "a line's first separator decides its kind")
+    expect(gr_query(m, 'gr_members_of', 'G') == ['m', 'n'], 'blank names and repeats (by key) are dropped')
+    expect(gr_query(m, 'gr_members_of', 'Sigur Rós') == ['Jónsi'], 'UTF-8 names')
+    m = split_machine()
+    set_groups(m, b'Kye = Kye; KYE; The Kye; Ky\nThe Band: Band; Robbie\nBand: The Band\n')
+    expect(load(m) == 2 and gr_query(m, 'gr_aliases_of', 'Kye') == [ap_key('Ky')] and gr_query(m, 'gr_members_of', 'The Band') == ['Robbie'],
+           'an alias equal to the name itself, a member equal to the group, are ignored')
+
+    # the caps: 512 rules, 16 names a rule, the first 64 KB in whole lines
+    m = split_machine()
+    set_groups(m, b''.join(b'G%d: M%d\n' % (i, i) for i in range(600)))
+    expect(load(m) == 512 and gr_query(m, 'gr_groups_of', 'M511') == [ap_key('G511')] and gr_query(m, 'gr_groups_of', 'M512') == [], 'rules past 512 are dropped')
+    m = split_machine()
+    set_groups(m, b'Big: ' + b'; '.join(b'N%d' % i for i in range(20)) + b'\n')
+    expect(load(m) == 1 and gr_query(m, 'gr_members_of', 'Big') == [f'N{i}' for i in range(16)] and gr_query(m, 'gr_groups_of', 'N16') == [], 'names past 16 are dropped')
+    head = b'A: B\n'
+    pad = b''.join(b'#' + b'x' * 98 + b'\n' for _ in range(655))   # 65,500 bytes of comments
+    cut = b'Cut: Line\n'
+    text = head + pad + b'Kept: In\n' + b'#' * (65536 - len(head) - len(pad) - 9 - 4) + b'\n' + cut + b'After: X\n'
+    m = split_machine()
+    set_groups(m, text)
+    expect(len(text) > 65536 and text.index(cut) < 65536 < text.index(cut) + len(cut), 'the fixture: a rule across the 64 KB mark')
+    expect(load(m) == 2 and gr_query(m, 'gr_groups_of', 'In') == [ap_key('Kept')] and gr_query(m, 'gr_groups_of', 'Line') == [] and gr_query(m, 'gr_groups_of', 'X') == [],
+           'past 64 KB: the whole lines of the first 64 KB only (the line across the mark and those after are dropped)')
+
+    # read again only when the size or mtime changed
+    m = split_machine()
+    set_groups(m, b'A: B\n', mtime=10)
+    load(m); expect(gr_opens(m) == 1, 'the first load reads the file')
+    load(m); expect(gr_opens(m) == 0 and load(m) == 1, 'unchanged: the rules held, the file not opened')
+    set_groups(m, b'A: C\n', mtime=11)
+    n = load(m)
+    expect(gr_opens(m) == 1 and n == 1 and gr_query(m, 'gr_groups_of', 'C') == [ap_key('A')] and gr_query(m, 'gr_groups_of', 'B') == [], 'a new mtime: read again')
+    set_groups(m, b'A: B; D\n', mtime=11)
+    load(m); expect(gr_opens(m) == 1 and gr_query(m, 'gr_groups_of', 'D') == [ap_key('A')], 'a new size: read again')
+    set_groups(m, b'', mtime=12)
+    expect(load(m) == 0 and gr_opens(m) == 0 and gr_query(m, 'gr_groups_of', 'D') == [], 'an empty file: no rules, nothing read')
+    m.db = {}; del m.fs[GR_FILE]
+    expect(load(m) == 0 and gr_query(m, 'gr_groups_of', 'B') == [], 'the file removed: no rules')
+
+
+LAMBKIN_SONGS = [   # (artist field, album, title, year)
+    ('Graham Lambkin', 'Solo One', 'a', 1999),
+    ('Graham Lambkin', 'Solo One', 'b', 1997),
+    ('Graham Lambkin & Tim Goss', 'Duo Record', 'c', 2003),
+    ('Graham Lambkin', 'Tagged Duo', 'd', 2005),
+    ('Other Person', 'Jazz Comp', 'e', 1980),
+    ('Graham Lambkin', 'Jazz Comp', 'f', 1990),
+    ('The Shadow Ring', 'Wax Ring', 'g', 1994),
+    ('The Shadow Ring; Graham Lambkin', 'Wax Ring', 'h', 1995),
+    ('Kye', 'Kye Record', 'i', 2010),
+    ('Graham Lambkin, Jason Lescalleet', 'Comma Joint', 'j', 2008),
+    ('Nobody', 'Other Album', 'k', 2000),
+    ('Graham Lambkin', '', 'l', 2001),
+    ('Darren Smith', 'Tagged Guest', 'm', 2011),
+]
+LAMBKIN_ALBUM_ARTISTS = {'Jazz Comp': 'Various Artists', 'Comma Joint': 'Graham Lambkin'}
+LAMBKIN_NAMES = {3: 'Graham Lambkin\x1eGraham Lambkin\x1fTim Goss',   # Tagged Duo: ALBUMARTISTS [Graham Lambkin, Tim Goss] (the album row's field says Lambkin alone)
+                 9: '\x1e\x1dGraham Lambkin, Jason Lescalleet',          # Comma Joint: the MP3's comma-joined ALBUMARTISTS (one value, split)
+                 12: 'Darren Smith\x1fgraham lambkin\x1e'}               # Tagged Guest: ARTISTS names him though the artist field does not
+LAMBKIN_GROUPS = b'The Shadow Ring: Graham Lambkin; Tim Goss; Darren Harris\nGraham Lambkin = Kye\n'
+
+
+def lambkin_machine(setting=b'1\n', names=True, groups=True):
+    return sect_machine(LAMBKIN_SONGS, setting, LAMBKIN_ALBUM_ARTISTS, LAMBKIN_NAMES if names else None, LAMBKIN_GROUPS if groups else None)
+
+
+def sections_classify_tests(ctx):
+    """The artist page's sections (patch/artsplit.c as_sections): each album in the first section that matches (Albums, Collaborations, Groups, Also known as, Appears on), shown in display
+    order, library rows, keys and years, the All Songs record last; the same with Split Artists on and off."""
+    expect = ctx.expect
+    want = [('albums', 'Solo One'), ('collab', 'Duo Record'), ('collab', 'Tagged Duo'), ('collab', 'Comma Joint'), ('appears', 'Jazz Comp'), ('appears', 'Tagged Guest'),
+            ('groups', 'Wax Ring'), ('aka', 'Kye Record'), ('all', 'Graham Lambkin')]
+    years = {'Solo One': 1997, 'Duo Record': 2003, 'Tagged Duo': 2005, 'Comma Joint': 2008, 'Jazz Comp': 1980, 'Tagged Guest': 2011, 'Wax Ring': 1994, 'Kye Record': 2010}
+    for setting in (b'1\n', None, b'0\n', b'm1\n', b'o4\n'):
+        m = lambkin_machine(setting)
+        got = sections(m, 'Graham Lambkin')
+        expect(got is not None, f'setting {setting!r}: a page')
+        if not got: continue
+        rows, mem, recs = got
+        expect([(s, a) for s, a, *_ in rows] == [w for w in want if setting != b'm1\n' or w[1] != 'Duo Record'], f'setting {setting!r}: solo -> Albums; "A & B", ALBUMARTISTS [A, B] and the comma-joined MP3 -> Collaborations; a compilation and an ARTISTS tag -> '
+               f'Appears on; The Shadow Ring with him on a track -> Groups; Kye -> Also known as; display order; with only ";" split (m1) "A & B" is not his ({[(s, a) for s, a, *_ in rows]})')
+        lib = m.class_lists[O['CLASS_ALBUMS']]
+        expect(all(m.read_cstr(m.word(lib[lrow] + O['REC_ALBUM'])) == a for s, a, lrow, k, y in rows[:-1]) and rows[-1][2] == 0xffffffff, f'lrow is the cc_albums row ({[r[2] for r in rows]})')
+        expect(all(k == m.call(PSYMS['cc_album_key'], a0=lib[lrow], count=400000) for s, a, lrow, k, y in rows[:-1]) and rows[-1][3] == 0, 'keys: cc_album_key; 0 for All Songs')
+        expect(all(y == years[a] for s, a, lrow, k, y in rows[:-1]), f'years: the earliest over all the album\'s songs, not only his ({[(a, y) for s, a, lrow, k, y in rows]})')
+        last = recs[-1]
+        expect(m.word(last + O['REC_ID']) == O['ID_ALL_SONGS'] & 0xffffffff and m.read_cstr(m.word(last + O['REC_ALBUM'])) == 'local_allsong', 'the All Songs record is last')
+        expect(mem == [], 'not a group: no members')
+    # the group's own page and the alias's
+    m = lambkin_machine()
+    rows, mem, _ = sections(m, 'Shadow Ring')
+    expect([(s, a) for s, a, *_ in rows if s != 'members'] == [('albums', 'Wax Ring'), ('all', 'Shadow Ring')], f'the group\'s page: its album under Albums ({rows})')
+    rows, mem, _ = sections(m, 'kye')
+    expect([(s, a) for s, a, *_ in rows] == [('albums', 'Kye Record'), ('all', 'kye')], f'the alias\'s page: no reverse alias ({rows})')
+    rows, mem, _ = sections(m, 'Tim Goss')
+    expect([(s, a) for s, a, *_ in rows] == [('collab', 'Duo Record'), ('collab', 'Tagged Duo'), ('groups', 'Wax Ring'), ('all', 'Tim Goss')], f'a member: collaborations and his group ({rows})')
+    # without groups.txt the group and alias albums are not his
+    m = lambkin_machine(groups=False)
+    rows, _, _ = sections(m, 'Graham Lambkin')
+    expect([(s, a) for s, a, *_ in rows] == [('albums', 'Solo One'), ('collab', 'Duo Record'), ('collab', 'Tagged Duo'), ('collab', 'Comma Joint'), ('appears', 'Jazz Comp'), ('appears', 'Wax Ring'),
+                                              ('appears', 'Tagged Guest'), ('all', 'Graham Lambkin')], f'no groups.txt: The Shadow Ring is Appears on by his track; Kye is not his ({rows})')
+    # without the tags: the album row's field and the artist fields split
+    m = lambkin_machine(names=False)
+    rows, _, _ = sections(m, 'Graham Lambkin')
+    expect([(s, a) for s, a, *_ in rows] == [('albums', 'Solo One'), ('albums', 'Tagged Duo'), ('albums', 'Comma Joint'), ('collab', 'Duo Record'), ('appears', 'Jazz Comp'), ('groups', 'Wax Ring'),
+                                              ('aka', 'Kye Record'), ('all', 'Graham Lambkin')], f'no tags: Tagged Duo and Comma Joint are his alone by their album fields, Tagged Guest is not his ({rows})')
+    expect(sections(m, '') is None and sections(m, '  ') is None, 'a blank name (Unknown Artist): -1, the caller keeps the flat list')
+    m = lambkin_machine()
+    m.class_lists[0xf001] = []
+    rows, _, _ = sections(m, 'Graham Lambkin')
+    expect([(s, a) for s, a, *_ in rows] == [('albums', 'Solo One'), ('collab', 'Duo Record'), ('collab', 'Tagged Duo'), ('collab', 'Comma Joint'), ('groups', 'Wax Ring'), ('aka', 'Kye Record'), ('all', 'Graham Lambkin')],
+           f'no songs: the album rows alone, no years ({rows})')
+
+
+def sections_scope_tests(ctx):
+    """A library without tags or groups.txt: one Albums section holding as_albums' albums (today's page plus at most a heading); every album as_albums finds is in some section."""
+    expect = ctx.expect
+    def as_albums_set(m, name):
+        row = artist_rec(m, name, 3); m.setword(row + O['REC_CLASS'], 0x41535031)
+        out, outk = m.alloc(4), m.alloc(4); m.setword(out, 0); m.setword(outk, 0)
+        m.call(PSYMS['as_albums'], a0=row, a1=1, a2=out, a3=outk, count=400000000)
+        return [m.read_cstr(m.word(r + O['REC_ALBUM'])) for r in m.deques[m.word(out)] if m.word(r + O['REC_ID']) != O['ID_ALL_SONGS'] & 0xffffffff]
+    solo = [('Miles Davis', 'Kind of Blue', 'So What'), ('Nina Simone', 'Pastel Blues', 'Be My Husband'), ('Miles Davis', 'Bitches Brew', 'Pharaoh'), ('Miles Davis', 'Kind of Blue', 'Freddie')]
+    m = sect_machine(solo)
+    for name in ('Miles Davis', 'Nina Simone'):
+        rows, mem, _ = sections(m, name)
+        secs = {s for s, *_ in rows[:-1]}
+        expect(secs == {'albums'} and [a for s, a, *_ in rows[:-1]] == as_albums_set(m, name) and not mem, f'{name}: one Albums section, as_albums\' albums in its order ({rows})')
+    m = split_machine()
+    for name in ('John Coltrane', 'Miles Davis', 'Jay-Z'):
+        rows, _, _ = sections(m, name)
+        expect(sorted(a for s, a, *_ in rows[:-1]) == sorted(as_albums_set(m, name)), f'{name}: the sections hold as_albums\' albums ({rows})')
+    rows, _, _ = sections(m, 'John Coltrane')
+    expect([(s, a) for s, a, *_ in rows[:-1]] == [('albums', 'Blue Train'), ('collab', 'Kind of Blue')], f'Coltrane: his own album, and Kind of Blue (Miles Davis feat. John Coltrane) a collaboration ({rows})')
+
+
+def sections_members_tests(ctx):
+    """A group's page lists the members that have a row in the Artists list (the stock rows, or the split rows with Split Artists on), in groups.txt order, as artist rows; others have none."""
+    expect = ctx.expect
+    for setting, want in ((None, ['Graham Lambkin']), (b'1\n', ['Graham Lambkin', 'Tim Goss'])):
+        m = lambkin_machine(setting)
+        m.class_lists[O['CLASS_ARTISTS']] = [artist_rec(m, a, i + 1) for i, a in enumerate(('graham lambkin', 'Graham Lambkin & Tim Goss', 'The Shadow Ring', 'Kye'))] + [artist_rec(m, 'Unknown Artist', -1)]
+        if setting is None: want = ['graham lambkin']   # (the stock row's spelling)
+        rows, mem, recs = sections(m, 'The Shadow Ring')
+        nm = len(want)
+        expect(mem == want and [(s, a) for s, a, *_ in rows[:nm]] == [('members', w) for w in want], f'setting {setting!r}: the members with an Artists row, in file order (Darren Harris has no music{", Tim Goss no stock row" if setting is None else ""}) ({mem}, {rows[:3]})')
+        expect(all(m.word(r + O['REC_CLASS']) == 0x41535031 and m.word(r + O['REC_ID']) == i + 1 and m.read_cstr(m.word(r + O['REC_ARTIST'])) == want[i] for i, r in enumerate(recs[:nm]))
+               and all(lrow == 0xffffffff and k == 0 for s, a, lrow, k, y in rows[:nm]), 'a Members record is an artist row as as_rows makes it (no library row, no key)')
+        expect([(s, a) for s, a, *_ in rows[nm:]] == [('albums', 'Wax Ring'), ('all', 'The Shadow Ring')], f'then the group\'s albums ({rows})')
+        expect(sections(m, 'Graham Lambkin')[1] == [], 'a non-group: no members')
+    m = lambkin_machine(None)
+    set_groups(m, b'Group: Nobody Here; Also Nobody\n')
+    rows, mem, _ = sections(m, 'Group')
+    expect(mem == [] and [s for s, *_ in rows] == ['all'], f'no member has music: no Members records ({rows})')
+
+
+def sections_perf_tests(ctx):
+    """PERF=1: as_sections over 20,000 songs and 2,000 albums (a tenth of the files with name tags, groups.txt) against as_albums on the same library."""
+    expect = ctx.expect
+    if not PERF: return
+    songs, names = [], {}
+    for i in range(20000):
+        a = f'Artist {i % 600:03d}'
+        if i % 5 == 0: a += f' feat. Guest {i % 150:03d}'
+        songs.append((a, f'Album {i % 2000:04d}', f'Title {i}', 1990 + i % 30))
+        if i % 10 == 3: names[i] = f'{a}\x1fArtist {(i * 7) % 600:03d}\x1e\x1d{a}'
+    m = sect_machine(songs, names=names, groups=b'Artist 042: Artist 007; Artist 300\nArtist 007 = Artist 008\n')
+    row = artist_rec(m, 'Artist 007', 3); m.setword(row + O['REC_CLASS'], 0x41535031)
+    out, outk = m.alloc(4), m.alloc(4); m.setword(out, 0); m.setword(outk, 0)
+    m.count(); m.call(PSYMS['as_albums'], a0=row, a1=1, a2=out, a3=outk, count=2000000000); base = m.icount
+    spent = []
+    m.count(); got = sections(m, 'Artist 007', count=2000000000, cost=spent); cost = spent[0]
+    print(f'artist sections: 20,000 songs, 2,000 albums: as_albums {base:,}, as_sections {cost:,} ({cost / base:.2f}x)')
+    expect(got and len(got[0]) > 2, 'the big library: a page')
+    # measured: as_albums 4.06 M, as_sections 23.6 M (5.8x): as_sections reads every song's name tags (lb_names: 8 M of it, a path hash each), as_albums reads none; the brief's 3x
+    # was set against as_albums before its as_has took the first and last bytes first (11.9 M then)
+    expect(cost <= 6.5 * base and cost <= 26000000, f'as_sections costs at most 6.5x as_albums and 26 M ({cost:,} vs {base:,})')
+
+
 def label_table(rows, names):
     """The record labels' table file (patch/labels.c, as test/pod/labels.py builds it) for [(path, size, label index)] and the pool's names."""
     ents = sorted(((fnv(O['FNV_SEED'], p) or 1), z, l, 0) for p, z, l in rows)
@@ -2750,4 +3026,4 @@ def label_page_tests(ctx):
     expect(said[-1:] == ['No labels'] and shown(m) == [], f'no labels read yet: the page says No labels ({said})')
 
 
-SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, photo_rows_tests, scoped_head_tests, scoped_plain_tests, reread_tests, find_photo_tests, split_tests, split_lookup_tests, label_page_tests]
+SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, photo_rows_tests, scoped_head_tests, scoped_plain_tests, reread_tests, find_photo_tests, split_tests, split_lookup_tests, groups_parse_tests, sections_classify_tests, sections_scope_tests, sections_members_tests, sections_perf_tests, label_page_tests]
