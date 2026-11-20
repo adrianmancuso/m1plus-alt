@@ -30,6 +30,7 @@ class PM(ListMachine):
     mtime, stdio over those bytes, the player (status, position, seek, speed), and a deque that copies the records it is given as the stock one does."""
     def __init__(self):
         super().__init__()
+        self.fs.pop(SPLIT_OFF[0])   # (the card dict holds only what the podcast code writes)
         self.mtime, self.dh, self.fp, self.sizes = {}, {}, {}, {}   # sizes: a file's st_size when it is not its bytes' length (a gigabyte episode)
         self.status = 2          # mclGetPlayStatus: 2 playing, 3 paused
         self.pt = (0, 0, 1)      # get_playtimeandlength: position, length, result

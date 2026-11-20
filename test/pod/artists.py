@@ -2438,6 +2438,7 @@ def split_machine(setting=b'1\n', exceptions=None, songs=SPLIT_SONGS, view=b'0\n
     m.class_lists[O['CLASS_ALBUMS']] = albums
     m.fs['/mnt/data/m1plus/albums-view'] = view
     if setting is not None: m.fs[SPLIT_FILE] = setting
+    else: m.fs.pop(SPLIT_FILE, None)
     if exceptions is not None: m.fs[SPLIT_EXC] = exceptions
     for n, t in (('btn_play', 'Play'), ('btn_shuffle', 'Shuffle')):
         if n in m.widgets: m.wtext[m.widgets[n]] = t
@@ -2460,7 +2461,7 @@ def split_names(m):
 def split_tests(ctx):
     """The artist split (docs/modules/artists.md "Split index"): off = the stock rows; on = one row per name from the songs, merged ASCII case-insensitively, exceptions, the artist's albums and songs."""
     expect = ctx.expect
-    for off in (None, b'0\n', b'm0\n', b'x\n'):   # off: today's code path, no library scan
+    for off in (b'0\n', b'o23\n', b'm0\n', b'x\n'):   # off: today's code path, no library scan (missing is on: split_liner_tests)
         m = split_machine(off)
         expect(split_names(m) == ['Miles Davis', 'Nina Simone', 'Unknown Artist'] and not [c for c in m.calls if c[0] == 'loadLocalClassList' and c[1] == 0xf001], f'setting {off!r}: the stock rows, no scan of the songs ({split_names(m)})')
     m = split_machine()
@@ -2612,7 +2613,7 @@ def split_lookup_tests(ctx):
     expect(first(m, 'Miles Davis feat. John Coltrane') == ('Miles Davis', 'Miles Davis', 1, 0x41535031, 1) and first(m, '周杰伦/蔡依林')[0] == '周杰伦' and first(m, 'Simon & Garfunkel')[0] == 'Simon & Garfunkel'
            and first(m, 'Beyoncé')[0] == 'Beyoncé' and first(m, '') is None, 'Look up artist: the first name as a marked one-row deque (a name that is one stays; an exception stays whole; no name: none)')
     expect(first(split_machine(b'm1\n'), 'A & B; C') [0] == 'A & B' and first(split_machine(b'm4\n'), 'A & B; C')[0] == 'A', 'the mask decides what the first name is')
-    for off in (None, b'0\n', b'o23\n', b'm0\n'):
+    for off in (b'0\n', b'o23\n', b'm0\n'):
         expect(first(split_machine(off), 'A feat. B') is None, f'setting {off!r}: Look up artist keeps the stock lookup (no row)')
     m = split_machine(exceptions=b'Custom & Band\n')
     buf = m.malloc(256)
@@ -2625,7 +2626,7 @@ def split_lookup_tests(ctx):
     expect(m.call(PSYMS['as_lead'], a0=m.cstr('A feat. B'), a1=buf, a2=1, count=4000000) == 0, 'a name that does not fit gives none')
     m.call(PSYMS['as_session'], a0=0, count=4000000)
     expect(m.call(PSYMS['as_lead'], a0=m.cstr('A feat. B'), a1=buf, a2=256, count=4000000) == 0, 'the session ended: no lead name')
-    expect(split_machine(None).call(PSYMS['as_session'], a0=1, count=4000000) == 0, 'setting off: no session')
+    expect(split_machine(b'0\n').call(PSYMS['as_session'], a0=1, count=4000000) == 0, 'setting off: no session')
 
 
 GR_FILE, LB_TABLE = '/mnt/mmc/groups.txt', '/mnt/mmc/.m1plus/labels'
@@ -2894,10 +2895,10 @@ def sections_members_tests(ctx):
     """A group's page lists the members the library names (a split row with Split Artists on; off, a stock row, else an artist field split or a name tag), in groups.txt order, as artist rows;
     a member with no music has none."""
     expect = ctx.expect
-    for setting, want in ((None, ['Graham Lambkin']), (b'1\n', ['Graham Lambkin', 'Tim Goss'])):
+    for setting, want in ((b'0\n', ['Graham Lambkin']), (b'1\n', ['Graham Lambkin', 'Tim Goss'])):
         m = lambkin_machine(setting)
         m.class_lists[O['CLASS_ARTISTS']] = [artist_rec(m, a, i + 1) for i, a in enumerate(('graham lambkin', 'Graham Lambkin & Tim Goss', 'The Shadow Ring', 'Kye'))] + [artist_rec(m, 'Unknown Artist', -1)]
-        if setting is None: want = ['graham lambkin', 'Tim Goss']   # (the stock row's spelling; Tim Goss has no stock row, only "Graham Lambkin & Tim Goss")
+        if setting == b'0\n': want = ['graham lambkin', 'Tim Goss']   # (the stock row's spelling; Tim Goss has no stock row, only "Graham Lambkin & Tim Goss")
         rows, mem, recs = sections(m, 'The Shadow Ring')
         nm = len(want)
         expect(mem == want and [(s, a) for s, a, *_ in rows[:nm]] == [('members', w) for w in want], f'setting {setting!r}: the members the library names, in file order (Darren Harris has no music) ({mem}, {rows[:3]})')
@@ -2905,12 +2906,12 @@ def sections_members_tests(ctx):
                and all(lrow == 0xffffffff and k == 0 for s, a, lrow, k, y in rows[:nm]), 'a Members record is an artist row as as_rows makes it (no library row, no key)')
         expect([(s, a) for s, a, *_ in rows[nm:]] == [('albums', 'Wax Ring'), ('all', 'The Shadow Ring')], f'then the group\'s albums ({rows})')
         expect(sections(m, 'Graham Lambkin')[1] == [], 'a non-group: no members')
-    for setting in (None, b'1\n'):   # Jason Lescalleet: only Comma Joint's ALBUMARTISTS tag names him (its album row says Graham Lambkin)
+    for setting in (b'0\n', b'1\n'):   # Jason Lescalleet: only Comma Joint's ALBUMARTISTS tag names him (its album row says Graham Lambkin)
         m = lambkin_machine(setting)
         m.class_lists[O['CLASS_ARTISTS']] = [artist_rec(m, 'graham lambkin', 1)]
         set_groups(m, b'Lescalleet Club: jason lescalleet; Nobody Here\n')
         rows, mem, _ = sections(m, 'Lescalleet Club')
-        want = ['Jason Lescalleet'] if setting is None else ['jason lescalleet']
+        want = ['Jason Lescalleet'] if setting == b'0\n' else ['jason lescalleet']
         expect(mem == want, f'setting {setting!r}: a member with no Artists row is listed: off, by the comma-split artist field (its spelling); on (no comma split), by the name tag alone '
                f'(groups.txt\'s spelling) ({mem})')
     m = lambkin_machine(None)
@@ -2937,9 +2938,128 @@ def sections_perf_tests(ctx):
     m.count(); got = sections(m, 'Artist 007', count=2000000000, cost=spent); cost = spent[0]
     print(f'artist sections: 20,000 songs, 2,000 albums: as_albums {base:,}, as_sections {cost:,} ({cost / base:.2f}x)')
     expect(got and len(got[0]) > 2, 'the big library: a page')
-    # measured: as_albums 4.06 M, as_sections 23.6 M (5.8x): as_sections reads every song's name tags (lb_names: 8 M of it, a path hash each), as_albums reads none; the brief's 3x
-    # was set against as_albums before its as_has took the first and last bytes first (11.9 M then)
+    # measured: as_albums 13.3 M, as_sections 24.3 M (1.8x): both read every song's name tags (lb_names, a path hash each)
     expect(cost <= 6.5 * base and cost <= 26000000, f'as_sections costs at most 6.5x as_albums and 26 M ({cost:,} vs {base:,})')
+
+
+LINER_SONGS = [   # (artist field, album, title); LINER_NAMES the name sets (track side \x1e album side)
+    ('Visible Cloaks feat. Yo Irie', 'Serenitatem', 'a'),          # 0 ARTISTS [Visible Cloaks, Yo Irie]
+    ('Graham Lambkin with Jason Lescalleet', 'Air Supply', 'b'),    # 1 ARTISTS [Graham Lambkin, Jason Lescalleet] ("with" is not a default separator)
+    ('Graham Lambkin with Jason Lescalleet', 'Air Supply', 'c'),    # 2 the same
+    ('Michael Pisaro', 'Schwarze Riesenfalter', 'd'),               # 3 one comma-joined ARTISTS value (LB_SPLIT): Michael Pisaro, graham lambkin
+    ('Taku Unami & Takahiro Kawaguchi', 'Teatro', 'e'),             # 4 no name set: the field split
+    ('visible cloaks', 'Reassemblage', 'f'),                        # 5 no name set: merges with the tag's spelling
+    ('', 'Lost', 'g'),                                              # 6 no name at all: Unknown Artist
+    ('Somebody', 'Blank Tags', 'h'),                                # 7 an album side only: the field
+    ('', 'Tagged Blank', 'i'),                                      # 8 no field, ARTISTS [Yo Irie]
+]
+LINER_NAMES = {0: 'Visible Cloaks\x1fYo Irie\x1e', 1: 'Graham Lambkin\x1fJason Lescalleet\x1e', 2: 'Graham Lambkin\x1fJason Lescalleet\x1e',
+               3: '\x1dMichael Pisaro, graham lambkin\x1e', 7: '\x1eAlbum Person', 8: 'Yo Irie\x1e'}
+LINER_ROWS = ['Graham Lambkin', 'Jason Lescalleet', 'Michael Pisaro', 'Somebody', 'Takahiro Kawaguchi', 'Taku Unami', 'Visible Cloaks', 'Yo Irie']
+
+
+def liner_machine(setting=b'1\n', names=True, songs=LINER_SONGS, name_sets=LINER_NAMES):
+    m = sect_machine(songs, setting, names=name_sets if names else None)
+    if names: fired(m, 'ar_on_fg', count=2000000000)   # (the page opened before the table was on the card: back on it, the rows are built again)
+    return m
+
+
+def split_liner_tests(ctx):
+    """The split index's names (docs/modules/artists.md "Split index"): a file's names are its ARTISTS tags (the name set's track side, a one-value side split with commas), else its
+    artist field split; one row per name, and every row opens exactly the songs and albums that name him; Split Artists is on when the setting file is missing."""
+    expect = ctx.expect
+    lib = lambda *ix: [f'/mnt/mmc/Lib/{i}.flac' for i in ix]
+    def row_of(m, name, unknown=False):
+        r = artist_rec(m, name, -1 if unknown else 3); m.setword(r + O['REC_CLASS'], 0x41535031); return r
+    def songs_of(m, name, unknown=False):
+        m.call(PSYMS['songs_artist_list'], a0=row_of(m, name, unknown), a1=O['CLASS_ARTISTS'], count=400000000)
+        return [m.read_cstr(m.word(r + O['REC_PATH'])) for r in m.deques.get(m.word(pod.DATA['PDEQ_SHOWLIST'][0]), [])]
+    def albums_of(m, name):
+        out, outk = m.alloc(4), m.alloc(4); m.setword(out, 0); m.setword(outk, 0)
+        m.call(PSYMS['as_albums'], a0=row_of(m, name), a1=1, a2=out, a3=outk, count=400000000)
+        return [m.read_cstr(m.word(r + O['REC_ALBUM'])) for r in m.deques.get(m.word(out), []) if m.word(r + O['REC_ID']) != O['ID_ALL_SONGS'] & 0xffffffff]
+
+    m = liner_machine()
+    names = split_names(m)
+    expect(sorted(names[:-1]) == LINER_ROWS and names[-1] == 'Unknown Artist',
+           f'one row per credited name: tag-only people (Jason Lescalleet), a one-value side split on commas (Michael Pisaro), an untagged field split (Taku Unami); no combined field, '
+           f'no album-side name ({names})')
+    expect(names.count('Visible Cloaks') == 1 and 'visible cloaks' not in names and names.count('Graham Lambkin') == 1,
+           'the first spelling seen is the row, merged ASCII case-insensitively across tags and fields')
+    want = {'Jason Lescalleet': lib(1, 2), 'Graham Lambkin': lib(1, 2, 3), 'Visible Cloaks': lib(0, 5), 'Yo Irie': lib(0, 8), 'Michael Pisaro': lib(3), 'Taku Unami': lib(4),
+            'Somebody': lib(7), 'visible CLOAKS': lib(0, 5)}
+    for name, paths in want.items():
+        got = songs_of(m, name)
+        expect(got == paths, f'{name}: his songs by the same names, in library order ({got})')
+    expect(songs_of(m, 'Unknown Artist', True) == lib(6), f'Unknown Artist: the songs no rule names ({songs_of(m, "Unknown Artist", True)})')
+    expect(songs_of(m, 'Visible Cloaks feat. Yo Irie') == [] and songs_of(m, 'Graham Lambkin with Jason Lescalleet') == [], 'a combined field opens nothing (it is no row)')
+    expect(all(songs_of(m, n) for n in names[:-1]), 'every row opens a page with songs')
+    expect(albums_of(m, 'Jason Lescalleet') == ['Air Supply'] and albums_of(m, 'Graham Lambkin') == ['Air Supply', 'Schwarze Riesenfalter'],
+           f'a tag-only name\'s albums ({albums_of(m, "Jason Lescalleet")}, {albums_of(m, "Graham Lambkin")})')
+    pos = names.index('Jason Lescalleet')
+    m.call(PSYMS['ar_open'], a0=pos, count=400000000)
+    al_paint(m, 0)
+    tx = [t for t, r in m.texts]
+    expect('Air Supply' in tx and 'Serenitatem' not in tx, f'a tap on the tag-only row opens his page ({tx})')
+
+    # without a labels table: the fields split, as before (the combined "with" field stays one name)
+    m = liner_machine(names=False)
+    names = split_names(m)
+    expect(any(n.startswith('Graham Lambkin with') for n in names) and 'Jason Lescalleet' not in names and 'Visible Cloaks' in names and 'Yo Irie' in names,
+           f'no name sets: each field split with the Split Artists separators ({names})')
+    expect(songs_of(m, 'Graham Lambkin with Jason Lescalleet') == lib(1, 2), 'and its rows open their songs')
+
+    # Look up artist: the first name by the same rule (the playing file's tags, else its field)
+    def first(m, field, path):
+        d = m.call(PSYMS['as_first_row'], a0=m.cstr(field), a1=m.cstr(path), count=4000000)
+        return m.read_cstr(m.word(m.deques[d][0] + O['REC_TITLE'])) if d else None
+    m = liner_machine()
+    got = [first(m, f, p) for f, p in (('Graham Lambkin with Jason Lescalleet', lib(1)[0]), ('Michael Pisaro', lib(3)[0]), ('Taku Unami & Takahiro Kawaguchi', lib(4)[0]),
+                                       ('', lib(8)[0]), ('', lib(6)[0]), ('Visible Cloaks feat. Yo Irie', '/mnt/mmc/elsewhere.flac'))]
+    expect(got == ['Graham Lambkin', 'Michael Pisaro', 'Taku Unami', 'Yo Irie', None, 'Visible Cloaks'], f'Look up artist: the first tagged name, else the field\'s first ({got})')
+    expect(first(liner_machine(b'0\n'), 'A feat. B', lib(1)[0]) is None, 'Look up artist with the setting off: no row (the stock lookup)')
+
+    # the default: a missing or empty setting file is on with the default separators; "0" and "o<n>" stay off (the stock rows)
+    for setting in (None, b'', b'\n'):
+        m = liner_machine(setting)
+        expect(sorted(split_names(m)[:-1]) == LINER_ROWS and m.call(PSYMS['as_mask'], count=2000000) == 0x17 and m.call(PSYMS['as_setting'], count=2000000) == 1,
+               f'setting {setting!r}: on with the default mask ({split_names(m)})')
+    for setting in (b'0\n', b'o23\n', b'o4\n'):
+        m = liner_machine(setting)
+        expect(not [c for c in m.calls if c[0] == 'loadLocalClassList' and c[1] == 0xf001] and m.call(PSYMS['as_mask'], count=2000000) == 0 and m.call(PSYMS['as_setting'], count=2000000) == 0,
+               f'setting {setting!r}: off, the stock rows ({split_names(m)})')
+    m = liner_machine(None)
+    expect(m.call(PSYMS['as_toggle'], count=2000000) == 0 and m.fs.get(SPLIT_FILE) == b'o23\n' and m.call(PSYMS['as_setting'], count=2000000) == 0,
+           'a toggle from the missing file turns it off, keeping the default mask')
+
+    # a row of a table the page could not hold: songs are matched with the table held (lb_acquire and lb_release balanced)
+    m = liner_machine()
+    m.calls = []
+    m.call(PSYMS['as_rows'], count=400000000)
+    songs_of(m, 'Jason Lescalleet')
+    first(m, 'x', lib(1)[0])
+    opened = [c for c in m.calls if c[0] == 'open' and c[1] == LB_TABLE]
+    expect(opened and m.call(PSYMS['lb_names'], a0=m.cstr(lib(1)[0]), count=400000) == 0, f'the table is read while held and freed after each ({len(opened)})')
+
+
+def split_liner_perf_tests(ctx):
+    """PERF=1: as_rows over 20,000 songs (a tenth with name sets) against the same library without the labels table."""
+    expect = ctx.expect
+    if not PERF: return
+    songs, names = [], {}
+    for i in range(20000):
+        a = f'Artist {i % 6000:04d}'
+        if i % 5 == 0: a += f' feat. Guest {i % 1500:04d}'
+        songs.append((a, f'Album {i % 2500:04d}', f'Title {i}'))
+        if i % 10 == 3: names[i] = f'{a}\x1fArtist {(i * 7) % 6000:04d}\x1e' if i % 20 == 3 else f'\x1d{a}, Tagged {i % 900:03d}\x1e'
+    cost = []
+    for nm in (None, names):
+        m = liner_machine(songs=songs, name_sets=nm, names=nm is not None)
+        m.count(); m.call(PSYMS['as_rows'], count=2000000000); cost.append(m.icount)
+    base, tagged = cost
+    print(f'artist split: as_rows over 20,000 songs: no labels table {base:,}, a tenth tagged {tagged:,} ({tagged / base:.2f}x)')
+    # measured: 49.0 M without the table, 56.5 M with it (1.15x)
+    expect(tagged <= 2.5 * base and tagged <= 60000000, f'as_rows with name sets costs at most 2.5x without and 60 M ({tagged:,} vs {base:,})')
 
 
 def label_table(rows, names):
@@ -3075,4 +3195,4 @@ def label_page_tests(ctx):
     expect(said[-1:] == ['No labels'] and shown(m) == [], f'no labels read yet: the page says No labels ({said})')
 
 
-SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, photo_rows_tests, scoped_head_tests, scoped_plain_tests, reread_tests, find_photo_tests, split_tests, split_lookup_tests, groups_parse_tests, sect_order_tests, sections_classify_tests, sections_scope_tests, sections_members_tests, sections_perf_tests, label_page_tests]
+SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, photo_rows_tests, scoped_head_tests, scoped_plain_tests, reread_tests, find_photo_tests, split_tests, split_lookup_tests, groups_parse_tests, sect_order_tests, sections_classify_tests, sections_scope_tests, sections_members_tests, sections_perf_tests, split_liner_tests, split_liner_perf_tests, label_page_tests]

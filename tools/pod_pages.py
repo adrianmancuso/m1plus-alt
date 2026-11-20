@@ -141,7 +141,7 @@ ACT_STANDBY = 105     # switch row (Buttons & Power): Auto-Standby, stock's swit
 ACT_SHUTDOWN = 106    # value row (Buttons & Power): Auto-Shutdown, stock's savepowermode (Off, 1min, 3min, 5min, 10min saved as [SYSSET] SAVEPOWERMODE; turning it on turns Auto-Standby off); opens its picker page (arg = the page index; patch/keyspower.c kp_shutdown)
 ACT_SHUTDOWNSET = 107 # picker row (Auto-Shutdown): choose the word (arg = stock's savepowermode, 0 off .. 4 10min); a check shows on the chosen row (patch/keyspower.c kp_shutdown_set)
 ACT_ASPAGE = 172      # value row (Settings > Library): Split Artists, On or Off as the switch on its page; opens the Split Artists page (arg = its page index; patch/artsplit.c as_setting)
-ACT_ASPLIT = 173      # switch row (Split Artists page): Split Artists, off by default (patch/artsplit.c as_toggle, /mnt/data/m1plus/library-artist-split)
+ACT_ASPLIT = 173      # switch row (Split Artists page): Split Artists, on by default (patch/artsplit.c as_toggle, /mnt/data/m1plus/library-artist-split)
 ASSEP_LABELS = (';', '/', '&', ',', 'feat.', 'vs.', 'x', '+', 'with', 'and')   # the splitter's separators in M1_SPLIT_* bit order (patch/common.h)
 for _k in range(len(ASSEP_LABELS)): globals()[f'ACT_ASSEP{_k}'] = 174 + _k   # ACT_ASSEP0 .. ACT_ASSEP9: switch rows (Split Artists page, Separators): separator bit k, no glyph (patch/artsplit.c as_sep_toggle)
 ASSEP_ACTIONS = tuple(174 + _k for _k in range(len(ASSEP_LABELS)))

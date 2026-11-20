@@ -678,13 +678,16 @@ def assplit_tests(ctx, on_row):
         return ('widget_set_sensitive', m.widgets[f'pod_row{i}'], 1) in c[-2:] and [x for x in c if x[0] == 'widget_set_opacity'][-1][2] == 255
 
     d = P.ASSEP_ACTIONS
-    for saved, on, mask in ((None, 0, 0x17), (b'0\n', 0, 0x17), (b'1\n', 1, 0x17), (b'm5\n', 1, 5), (b'o5\n', 0, 5), (b'm0\n', 1, 0), (b'm9999999\n', 1, 0x3ff & 9999999), (b'x', 0, 0x17)):
+    for saved, on, mask in ((None, 1, 0x17), (b'', 1, 0x17), (b'0\n', 0, 0x17), (b'1\n', 1, 0x17), (b'm5\n', 1, 5), (b'o5\n', 0, 5), (b'm0\n', 1, 0), (b'm9999999\n', 1, 0x3ff & 9999999), (b'x', 0, 0x17)):
         m = open_page(saved)
         got = [img(m, i) for i in sep_i]
         expect(img(m, sw_i) == ['sset_on' if on else 'sset_off'] and got == [['sset_on' if mask >> k & 1 else 'sset_off'] for k in range(10)] and all((dimmed if not on else live)(m, i) for i in sep_i),
                f'saved {saved!r}: the switch is {"on" if on else "off"}, the separators show mask {mask:#x} and are {"live" if on else "dimmed"}')
         expect(m.call(PSYMS['as_mask'], count=2000000) == (mask if on else 0), f'saved {saved!r}: as_mask is {mask if on else 0:#x}')
     m = open_page()
+    m.click(f'pod_row{sw_i}')
+    expect(m.fs.get(FILE) == b'o23\n' and img(m, sw_i) == ['sset_off'] and m.call(PSYMS['as_mask'], count=2000000) == 0, 'from no file (on, the default), the switch off writes o23')
+    m = open_page(b'0\n')
     m.click(f'pod_row{sw_i}')
     expect(m.fs.get(FILE) == b'm23\n' and FILE + '.tmp' not in m.fs and ('rename', FILE + '.tmp', FILE) in m.calls and ('fsync', '/mnt/data/m1plus') in m.calls and img(m, sw_i) == ['sset_on']
            and all(live(m, i) for i in sep_i) and m.call(PSYMS['as_mask'], count=2000000) == 0x17, 'the switch on writes m23 (the default mask) atomically and wakes the separators')

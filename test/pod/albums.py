@@ -3273,7 +3273,7 @@ def sections_members_off_tests(ctx):
              ('Graham Lambkin / Michael Pisaro', 'Duo Two', 'b', 2002), ('Tim Goss', 'Goss Record', 'c', 2003), ('Someone Else', 'Tag Album', 'd', 2004)]
     for view in (b'1\n', b'0\n'):
         sty = 'label_grid_title' if view == b'1\n' else 'label_row_title'
-        m = A.sect_machine(songs, setting=None, names={5: 'Someone Else\x1fDarren Harris\x1e'}, groups=A.LAMBKIN_GROUPS)
+        m = A.sect_machine(songs, setting=b'0\n', names={5: 'Someone Else\x1fDarren Harris\x1e'}, groups=A.LAMBKIN_GROUPS)
         fired(m, 'ar_on_fg', count=400000000)   # (the page opened on the machine's first rows: read again)
         stock = A.split_names(m)
         expect('Graham Lambkin' not in stock and 'The Shadow Ring' in stock, f'(the stock Artists rows: no Graham Lambkin row: {stock})')
@@ -3298,7 +3298,7 @@ def sections_members_off_tests(ctx):
         m.call(PSYMS['al_on_destroy'], count=40000000)
         fired(m, 'ar_on_fg', count=400000000)
         expect(A.split_names(m) == stock, f'{view!r}: the Artists list underneath scrolls through the same rows ({A.split_names(m)})')
-    m = A.sect_machine(songs, setting=None, groups=A.LAMBKIN_GROUPS)
+    m = A.sect_machine(songs, setting=b'0\n', groups=A.LAMBKIN_GROUPS)
     m.class_lists[O['CLASS_ARTISTS']].append(A.artist_rec(m, 'graham lambkin', 99))
     fired(m, 'ar_on_fg', count=400000000)
     m = sect_open(m, 'The Shadow Ring')

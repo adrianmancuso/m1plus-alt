@@ -160,7 +160,7 @@ enum {
         113, /* Settings > Library > Scrobbling > Last.fm: a value row (the account's user name) opening the Last.fm page */
     ACT_SCROBPAGE = 139, /* Settings > Library > Scrobbling: a value row (On or Off) opening the Scrobbling page */
     ACT_ASPAGE = 172, /* Settings > Library > Split Artists: a value row (On or Off) opening the Split Artists page */
-    ACT_ASPLIT = 173, /* Split Artists page: the switch, off by default (patch/artsplit.c as_toggle) */
+    ACT_ASPLIT = 173, /* Split Artists page: the switch, on by default (patch/artsplit.c as_toggle) */
     ACT_ASSEP0 = 174, /* ... and the separator switches, one per M1_SPLIT_* bit (as_sep_toggle) */
     ACT_ASSEP1 = 175,
     ACT_ASSEP2 = 176,

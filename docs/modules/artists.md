@@ -228,21 +228,28 @@ with a separator. The photo fallback and every later consumer read this one rule
 
 ### Split index
 
-`patch/artsplit.c`; Artists mode only (not Album Artists, Genres, Composers or Navidrome). **Off by
-default, and then no line of it runs**: the page reads the stock `loadLocalClassList(0xf004)` and an
+`patch/artsplit.c`; Artists mode only (not Album Artists, Genres, Composers or Navidrome). **On by
+default.** Off, no line of it runs: the page reads the stock `loadLocalClassList(0xf004)` and an
 artist's albums and songs are the stock queries.
 
 The setting is `/mnt/data/m1plus/library-artist-split` (`AS_FILE`, read at each build; Settings >
-Library > Split Artists, [settings](settings.md)): missing, `0` or unrecognised off; `1` on with
-`M1_SPLIT_DEFAULT`; `m<decimal>` on with that mask (`m0` splits nothing); `o<decimal>` off but keeps
-the mask for the page. Extra never-split names come from the card file `/mnt/mmc/artist-exceptions.txt`
+Library > Split Artists, [settings](settings.md)): missing, empty or `1` on with `M1_SPLIT_DEFAULT`;
+`m<decimal>` on with that mask (`m0` splits nothing); `0`, `o<decimal>` (the mask kept for the page)
+or anything else off.
+
+**A file's names** (one rule for rows, songs, albums, Search and Look up artist): the track side of
+its [name set](labels.md#name-sets) (`lb_names`, the `ARTISTS` tag), else its `REC_ARTIST` split. A
+side marked `LB_SPLIT` is split with the setting's separators plus comma (the sections' rule); the
+field with the setting's separators. A file with neither is the "Unknown Artist" row. The labels
+table is held (`lb_acquire` / `lb_release`) for each pass, so a name set stays valid while it is read;
+without a table every file falls back to its field. Extra never-split names come from the card file `/mnt/mmc/artist-exceptions.txt`
 (`AS_EXCEPTIONS`): one name per line, trimmed, `#` lines and blanks skipped, at most 64 names and the
 first 4096 bytes, read once per build or tap.
 
-- **Rows** (`as_rows`): one pass over `cc_songs()`; each `REC_ARTIST` is split (at most 8 names a
-  field) and names are merged ASCII case-insensitively in a hash table (linear in the songs).
-  **The first spelling seen** is the row's name. A blank field or one that splits to nothing is the
-  "Unknown Artist" row (id -1, last). Rows are page-owned records (`REC_ID` 1.., type 4, **`REC_CLASS`
+- **Rows** (`as_rows`): one pass over `cc_songs()`, one `lb_names` per song; each file's names (at
+  most 8) are merged ASCII case-insensitively in a hash table (linear in the songs). **The first
+  spelling seen** is the row's name; a name read from a name set is copied into a small arena until
+  the rows are made. A file with no name is the "Unknown Artist" row (id -1, last). Rows are page-owned records (`REC_ID` 1.., type 4, **`REC_CLASS`
   = `AS_MARK`** `0x41535031`, which stock rows leave 0: `as_is_row`), up to `MAX_ARTISTS` names.
   `ar_sort`, sections, rail, Z-A, photos and the card work on them as on stock rows. Without songs or
   memory the page falls back to the stock query.
@@ -253,8 +260,8 @@ first 4096 bytes, read once per build or tap.
   counts as a tile only with 2+ albums or with none (an artist whose songs have no album tag). A
   song with no album tag is in All Songs only. An album tap opens the library album's own page
   (`as_open_album`, class `0xf003`, the whole album).
-- **An artist's songs** (`as_fill`, `as_load`): copies of the library records whose field splits to
-  the name, in library order, handed over as stock hands a class query's rows. `songs_artist_list`
+- **An artist's songs** (`as_fill`, `as_load`): copies of the library records whose names (the rule
+  above, the same equality) include the name, in library order, handed over as stock hands a class query's rows. `songs_artist_list`
   calls `as_load`, which first runs the two stock queries on the name so the browsing record is what
   the stock artist songs page leaves (class `0xff11`). Our Songs page (`sg.split`) reads with
   `as_fill` in place of `loadLocalClassList(0xff11)`, so the stock query never decides which songs
@@ -272,8 +279,8 @@ first 4096 bytes, read once per build or tap.
   same.
 - **Search** (`se_load`): with the setting on (and not Album Artists) the artist list is `as_rows`, so
   a name that occurs only inside another's field is found and a tap opens that name's scoped page.
-- **Look up artist** (`pm_on_lookup_artist`): the artist is the first name of the playing track's
-  field (`as_first_row`) and the scoped page opens on it, never the joined name's empty page. There
+- **Look up artist** (`pm_on_lookup_artist`): the artist is the playing track's first name
+  (`as_first_row(field, path)`, the rule above) and the scoped page opens on it, never the joined name's empty page. There
   is no chooser. The row menu has no artist action.
 - **Photos** (`cc_build_add_artist`, the artist stage of `hc_on_start`): the Home pass opens a
   session (`as_session`) and keys each album by the **first name** of its artist field (`as_lead`):
@@ -295,7 +302,9 @@ first 4096 bytes, read once per build or tap.
   the stock queries and shows no albums for a secondary name; names beyond 20,000 are not listed.
 - **Cost**: at most a 256 KB hash table and 160 KB of name spans while rows are built; peak memory is
   the library records (`cc_songs`) plus the row records. The splitter looks for an exception only
-  where it found a separator, which keeps a 20,000-song build cheap.
+  where it found a separator, which keeps a 20,000-song build cheap. Reading the name sets adds
+  about 15% to `as_rows`; an artist's songs and albums test a file's names for the name's bytes
+  before splitting them.
 
 ### Sections
 

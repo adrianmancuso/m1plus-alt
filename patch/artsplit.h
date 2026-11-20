@@ -2,7 +2,7 @@
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * Off by default (the file below absent or "0"): then nothing here is called and every page runs the stock queries as before. On, the Artists page's rows are built from the library's songs
+ * On by default (the file below absent or empty). Off ("0", "o<n>"), nothing here is called and every page runs the stock queries as before. On, the Artists page's rows are built from the library's songs
  * (as_rows), and an artist row it made (as_is_row) is answered from the songs instead of the stock queries keyed on the whole field: its albums (as_albums), its songs (as_fill, as_load),
  * an album's tap (as_open_album) and its play (patch/songops.c so_play_own).
  */
@@ -10,7 +10,7 @@
 #include "common.h" /* m1_split_opts */
 
 #define AS_FILE \
-    "/mnt/data/m1plus/library-artist-split" /* "0" or missing: off; "1": on with M1_SPLIT_DEFAULT; "m<decimal>": on with that M1_SPLIT_* mask (0: splits nothing); "o<decimal>": off, keeping that mask */
+    "/mnt/data/m1plus/library-artist-split" /* missing, empty or "1": on with M1_SPLIT_DEFAULT; "0": off; "m<decimal>": on with that M1_SPLIT_* mask (0: splits nothing); "o<decimal>": off, keeping that mask */
 #define AS_EXCEPTIONS \
     "/mnt/mmc/artist-exceptions.txt" /* the card's own never-split names, one a line (blank lines and lines starting with # skipped), added to the built-in list */
 #define AS_MARK 0x41535031 /* REC_CLASS of a row as_rows made ("ASP1"): stock rows leave it 0 */
@@ -25,14 +25,16 @@ int as_setting(void);
 int as_toggle(void);
 int as_sep(int k);
 int as_sep_toggle(int k);
-/* The Artists page's rows (a deque of stSongInfo the caller destroys, one per distinct name, the "Unknown Artist" row, id -1, last), or NULL when there are no songs or no memory. */
+/* The Artists page's rows (a deque of stSongInfo the caller destroys, one per distinct name, the "Unknown Artist" row, id -1, last), or NULL when there are no songs or no memory. A file's
+ * names are its name tags' track side (patch/labels.h lb_names), else its artist field split; an artist's songs, albums and Look up artist follow the same rule. */
 void *as_rows(void);
 /* The Home artist photo pass (patch/homecover.c): as_session(1) reads the options once (1 when the setting is on), as_session(0) ends it; as_lead gives, while a session is open, the first name of an
  * artist field (1 when it did). The pass keys an album by that name instead of the whole field. */
 int as_session(int open);
 int as_lead(const char *field, char *out, unsigned n);
-/* A one-row deque (the caller destroys it) holding the row of the first name in an artist field, or NULL when the setting is off or the field has no name. */
-void *as_first_row(const char *field);
+/* A one-row deque (the caller destroys it) holding the row of a file's first name (its name tags' track side, else its artist field: the index's rule), or NULL when the setting is off or the
+ * file has no name. path may be NULL (the field alone). */
+void *as_first_row(const char *field, const char *path);
 /* 1 when the record is a row as_rows made. */
 int as_is_row(void *rec);
 /* The row's name and whether it is the Unknown Artist row. */

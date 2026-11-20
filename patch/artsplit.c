@@ -27,21 +27,20 @@
 
 static int as_fold(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 
-/* The saved setting: on or off and the mask kept for it. "1" on with the default mask, "m<n>" on with mask n, "o<n>" off keeping mask n (so a switch turned off and on again keeps the
- * separators), anything else (missing, "0") off with the default mask. */
+/* The saved setting: on or off and the mask kept for it. Missing or empty (the default) and "1" on with the default mask, "m<n>" on with mask n, "o<n>" off keeping mask n (so a switch
+ * turned off and on again keeps the separators), anything else ("0") off with the default mask. */
 static void as_parse(int *on, unsigned *mask) {
     unsigned n, v = M1_SPLIT_DEFAULT;
     char *s = m1_read_file(AS_FILE, 32, &n), *p = s;
-    *on = 0;
+    *on = 1;
     if (s) {
         while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') ++p;
-        if (*p == '1' && (p[1] == 0 || p[1] == '\n' || p[1] == '\r' || p[1] == ' '))
-            *on = 1;
-        else if (*p == 'm' || *p == 'o') {
+        if (*p == 'm' || *p == 'o') {
             *on = *p == 'm';
             for (v = 0, ++p; *p >= '0' && *p <= '9' && v < 0x100000u; ++p) v = v * 10 + (unsigned)(*p - '0');
             v &= AS_ALL;
-        }
+        } else if (*p && !(*p == '1' && (p[1] == 0 || p[1] == '\n' || p[1] == '\r' || p[1] == ' ')))
+            *on = 0;
         free(s);
     }
     *mask = v;
@@ -182,9 +181,9 @@ static unsigned as_hash(const char *p, unsigned n) {
     return h;
 }
 
-/* 1 when `field` holds `name` somewhere (ASCII case folded): the cheap test before a field is split. */
-static int as_has(const char *field, const char *name, unsigned nn) {
-    unsigned i, n = strlen(field);
+/* 1 when the n bytes at `field` hold `name` somewhere (ASCII case folded): the cheap test before a field is split. */
+static int as_hasn(const char *field, unsigned n, const char *name, unsigned nn) {
+    unsigned i;
     int first, last;
     if (!nn) return 1;
     first = as_fold((unsigned char)name[0]), last = as_fold((unsigned char)name[nn - 1]);
@@ -195,6 +194,100 @@ static int as_has(const char *field, const char *name, unsigned nn) {
         if (i >= nn - 1) return 1;
     }
     return 0;
+}
+
+static int as_has(const char *field, const char *name, unsigned nn) { return as_hasn(field, strlen(field), name, nn); }
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------
+ * A file's names, the one rule of the index (docs/modules/artists.md "Split index"): its name set's track side (patch/labels.h lb_names: ARTISTS), else its artist field. A side's names
+ * are taken as they are; a side of one value (LB_SPLIT) is split as the sections split it (side_o: the separators plus the comma); the field with the Split Artists separators (field_o).
+ */
+
+typedef struct {
+    const char *p; /* the side (n bytes, no NUL at its end) or the field */
+    unsigned n;
+    int side;
+} as_src_t;
+
+/* The source of a file's names (path NULL: the field alone). The side points into the labels table: valid while the caller holds it (lb_acquire). */
+static void as_src(const char *path, const char *field, as_src_t *s) {
+    const char *t = path ? lb_names(path) : (const char *)0;
+    if (t && *t && *t != LB_SEP_SIDE) {
+        for (s->n = 0; t[s->n] && t[s->n] != LB_SEP_SIDE; ++s->n) {
+        }
+        s->p = t, s->side = 1;
+        return;
+    }
+    s->p = field ? field : "", s->n = strlen(s->p), s->side = 0;
+}
+
+/* The source's names into sp (at most AS_PER), each a span into the source or, for a side to split, into buf (LB_NAMES bytes). 0: none (Unknown Artist). */
+static int as_split_src(const as_src_t *s, const m1_split_opts *side_o, const m1_split_opts *field_o, char *buf,
+                        m1_artist_span *sp) {
+    unsigned i = 0, e, n = s->n;
+    int k = 0;
+    if (s->side && *s->p != LB_SPLIT) {
+        while (i < n && k < AS_PER) {
+            for (e = i; e < n && s->p[e] != LB_SEP_NAME; ++e) {
+            }
+            if (e > i) sp[k].p = s->p + i, sp[k].n = e - i, ++k;
+            i = e + 1;
+        }
+        return k;
+    }
+    if (s->side) {
+        if (--n >= LB_NAMES) n = LB_NAMES - 1;
+        memcpy(buf, s->p + 1, n);
+        buf[n] = 0;
+    }
+    if (as_blank(s->side ? buf : s->p)) return 0;
+    k = m1_artist_split(s->side ? buf : s->p, sp, AS_PER, s->side ? side_o : field_o);
+    return k > 0 ? k : 0;
+}
+
+static unsigned as_skey(const char *p, unsigned n);
+
+/* 1 when the file names `name` (nn bytes) by the rule: key 0 compares as as_rows merges (as_eq), else by artist key (ap_key; name is then as_bare's). The cheap test first. Table held. */
+static int as_names_file(void *rec, const char *name, unsigned nn, unsigned key, const m1_split_opts *side_o,
+                         const m1_split_opts *field_o) {
+    as_src_t s;
+    char b[LB_NAMES];
+    m1_artist_span sp[AS_PER];
+    int c, i;
+    as_src(cc_str(rec, REC_PATH), cc_str(rec, REC_ARTIST), &s);
+    if (!as_hasn(s.p, s.n, name, nn)) return 0;
+    c = as_split_src(&s, side_o, field_o, b, sp);
+    for (i = 0; i < c; ++i)
+        if (key ? as_skey(sp[i].p, sp[i].n) == key : as_eq(sp[i].p, sp[i].n, name, nn)) return 1;
+    return 0;
+}
+
+/* Kept copies of names split from a temporary buffer while as_rows runs: blocks freed together. */
+#define AS_BLK 4096
+typedef struct as_blk {
+    struct as_blk *next;
+    unsigned used;
+    char d[AS_BLK];
+} as_blk_t;
+
+static const char *as_keep(as_blk_t **a, const char *p, unsigned n) {
+    if (n > AS_BLK) n = AS_BLK;
+    if (!*a || (*a)->used + n > AS_BLK) {
+        as_blk_t *b = calloc(1, sizeof *b);
+        if (!b) return (const char *)0;
+        b->next = *a, *a = b;
+    }
+    memcpy((*a)->d + (*a)->used, p, n);
+    (*a)->used += n;
+    return (*a)->d + (*a)->used - n;
+}
+
+static void as_keep_free(as_blk_t *a) {
+    while (a) {
+        as_blk_t *n = a->next;
+        free(a);
+        a = n;
+    }
 }
 
 static void *as_new(void) {
@@ -230,40 +323,61 @@ static int as_push_row(void *q, const char *p, unsigned n, int id) {
     return deque_size(q) > before;
 }
 
-/* A one-row deque (the caller destroys it) for the first name of an artist field, as the Artists page's row of that name: Now Playing's "Look up artist". NULL when the setting is off, the field
- * has no name or there is no memory (the caller then keeps the stock behaviour). */
-void *as_first_row(const char *field) {
+/* The rule's two splitters when the setting is on (1; the caller as_opts_free's a): the field's (the setting's) in a->o, a side's (with the comma) in side. 0 when off. */
+static int as_rule(as_opts_t *a, m1_split_opts *side) {
+    if (!as_opts(a)) return 0;
+    *side = a->o, side->mask |= M1_SPLIT_COMMA;
+    return 1;
+}
+
+/* A one-row deque (the caller destroys it) for the first name of a file (its name tags, else its artist field), as the Artists page's row of that name: Now Playing's "Look up artist". NULL
+ * when the setting is off, the file has no name or there is no memory (the caller then keeps the stock behaviour). */
+void *as_first_row(const char *field, const char *path) {
     as_opts_t op;
-    m1_artist_span sp[1];
+    m1_split_opts so;
+    as_src_t s;
+    char b[LB_NAMES];
+    m1_artist_span sp[AS_PER];
     void *q = (void *)0;
-    if (!field || !as_opts(&op)) return (void *)0;
-    if (m1_artist_split(field, sp, 1, &op.o) > 0 && (q = as_new()) && !as_push_row(q, sp[0].p, sp[0].n, 1))
+    if (!as_rule(&op, &so)) return (void *)0;
+    lb_acquire();
+    as_src(path, field, &s);
+    if (as_split_src(&s, &so, &op.o, b, sp) > 0 && (q = as_new()) && !as_push_row(q, sp[0].p, sp[0].n, 1))
         deque_destroy(q), q = (void *)0;
+    lb_release();
     as_opts_free(&op);
     return q;
 }
 
 void *as_rows(void) {
     as_opts_t op;
+    m1_split_opts so;
+    as_src_t s;
+    as_blk_t *kept = (as_blk_t *)0;
+    char b[LB_NAMES];
     void *all, *out = (void *)0;
-    unsigned n, i, k, capn, tsize, nn = 0, unk = 0, *tab = (unsigned *)0;
+    unsigned n, i, k, capn, tsize, nn = 0, unk = 0, bad = 0, *tab = (unsigned *)0;
     m1_artist_span *nm = (m1_artist_span *)0, sp[AS_PER];
-    if (!as_opts(&op)) return (void *)0;
+    if (!as_rule(&op, &so)) return (void *)0;
+    lb_acquire(); /* (the name spans point into the table until the rows are copied) */
     all = cc_songs();
     if (!all) {
+        lb_release();
         as_opts_free(&op);
         return (void *)0;
     }
     n = deque_size(all);
-    capn = n >= AS_MAX / AS_PER ? AS_MAX : n * AS_PER + 1; /* a field names up to AS_PER */
+    capn = n >= AS_MAX / AS_PER ? AS_MAX : n * AS_PER + 1; /* a file names up to AS_PER */
     for (tsize = 64; tsize < capn * 2; tsize <<= 1) {
     }
     tab = calloc(tsize, sizeof *tab);
     nm = calloc(capn, sizeof *nm);
     if (tab && nm) {
-        for (i = 0; i < n; ++i) {
-            const char *f = cc_str(deque_at(all, i), REC_ARTIST);
-            int c = as_blank(f) ? 0 : m1_artist_split(f, sp, AS_PER, &op.o);
+        for (i = 0; i < n && !bad; ++i) {
+            void *rec = deque_at(all, i);
+            int c;
+            as_src(cc_str(rec, REC_PATH), cc_str(rec, REC_ARTIST), &s);
+            c = as_split_src(&s, &so, &op.o, b, sp);
             if (c <= 0) {
                 unk = 1;
                 continue;
@@ -272,11 +386,15 @@ void *as_rows(void) {
                 unsigned j = as_hash(sp[k].p, sp[k].n) & (tsize - 1);
                 while (tab[j] && !as_eq(nm[tab[j] - 1].p, nm[tab[j] - 1].n, sp[k].p, sp[k].n))
                     j = (j + 1) & (tsize - 1);
-                if (!tab[j] && nn < capn && nn < AS_MAX)
-                    nm[nn] = sp[k], tab[j] = ++nn; /* the first spelling seen stays */
+                if (tab[j] || nn >= capn || nn >= AS_MAX) continue; /* the first spelling seen stays */
+                if (sp[k].p >= b && sp[k].p < b + sizeof b && !(sp[k].p = as_keep(&kept, sp[k].p, sp[k].n))) {
+                    bad = 1; /* a split side's name is in b: kept */
+                    break;
+                }
+                nm[nn] = sp[k], tab[j] = ++nn;
             }
         }
-        out = as_new();
+        out = bad ? (void *)0 : as_new();
         for (i = 0; out && i < nn; ++i)
             if (!as_push_row(out, nm[i].p, nm[i].n, (int)i + 1)) break;
         if (out && (deque_size(out) < nn || (unk && !as_push_row(out, "Unknown Artist", 14, -1)))) {
@@ -285,6 +403,8 @@ void *as_rows(void) {
         }
         if (out && !deque_size(out)) deque_destroy(out), out = (void *)0;
     }
+    lb_release();
+    as_keep_free(kept);
     free(tab);
     free(nm);
     deque_destroy(all);
@@ -292,61 +412,44 @@ void *as_rows(void) {
     return out;
 }
 
-/* The artist's songs: copies of the library's records (a deque the caller destroys), or NULL when none or no memory. */
-static int as_keys(const char *side, unsigned n, const char *field, const m1_split_opts *o, unsigned *out);
 static const char *as_bare(const char *s, unsigned *n);
-static int as_in(unsigned k, const unsigned *v, int n);
 
-/* With Split Artists off (only a group's Members record reaches here then: patch/albums.c al_member): a track is his when its artists name him as the sections name a track's
- * artists, the name tags' track side, else the artist field split with the sections' separators. */
-static int as_track_off(void *rec, const char *bare, unsigned bn, unsigned k, const m1_split_opts *o) {
-    unsigned ak[AS_PER], tn = 0;
-    const char *t = lb_names(cc_str(rec, REC_PATH)), *f = cc_str(rec, REC_ARTIST);
-    int c;
-    if (t && *t != LB_SEP_SIDE) {
-        while (t[tn] && t[tn] != LB_SEP_SIDE) ++tn;
-        if (!as_has(t, bare, bn)) return 0;
-        c = as_keys(t, tn, (const char *)0, o, ak);
-    } else {
-        if (as_blank(f) || !as_has(f, bare, bn)) return 0;
-        c = as_keys((const char *)0, 0, f, o, ak);
-    }
-    return as_in(k, ak, c);
-}
-
+/* The artist's songs: copies of the library's records (a deque the caller destroys), or NULL when none or no memory. A song is his when the rule names him (as as_rows, so every row has
+ * songs); Unknown Artist's are those it names no one. With Split Artists off only a group's Members record reaches here (patch/albums.c al_member): the rule then splits with the
+ * sections' separators and compares artist keys, as the sections name a track's artists. */
 static void *as_tracks(const char *name, int unknown) {
     as_opts_t op;
-    void *all, *res;
-    unsigned n, i, k, nn = unknown ? 0 : strlen(name), key = 0, bn = 0, v;
-    const char *bare = name;
+    m1_split_opts so;
+    as_src_t s;
+    char b[LB_NAMES];
     m1_artist_span sp[AS_PER];
+    void *all, *res;
+    unsigned n, i, nn = unknown ? 0 : strlen(name), key = 0, v;
+    const char *bare = name;
     int on;
-    if (!as_opts(&op)) { /* off: a Members record (its name by artist key) */
+    if (!as_rule(&op, &so)) { /* off: a Members record (its name by artist key) */
         if (unknown || !(key = ap_key(name))) return (void *)0;
         as_parse(&on, &v);
         as_opts_mask(&op, v | M1_SPLIT_COMMA);
-        bare = as_bare(name, &bn);
-        lb_acquire();
+        so = op.o;
+        bare = as_bare(name, &nn);
     }
+    lb_acquire();
     all = cc_songs();
     res = all ? as_new() : (void *)0;
     n = all ? deque_size(all) : 0;
     for (i = 0; res && i < n; ++i) {
         void *rec = deque_at(all, i);
-        const char *f = cc_str(rec, REC_ARTIST);
-        int c, hit = 0;
-        if (key)
-            hit = as_track_off(rec, bare, bn, key, &op.o);
-        else if (unknown)
-            hit = as_blank(f) || m1_artist_split(f, sp, AS_PER, &op.o) <= 0;
-        else if (!as_blank(f) && as_has(f, name, nn)) {
-            c = m1_artist_split(f, sp, AS_PER, &op.o);
-            for (k = 0; k < (unsigned)(c > 0 ? c : 0) && !hit; ++k) hit = as_eq(sp[k].p, sp[k].n, name, nn);
-        }
+        int hit;
+        if (unknown) {
+            as_src(cc_str(rec, REC_PATH), cc_str(rec, REC_ARTIST), &s);
+            hit = as_split_src(&s, &so, &op.o, b, sp) <= 0;
+        } else
+            hit = as_names_file(rec, bare, nn, key, &so, &op.o);
         if (hit) _deque_push_back(res, rec);
     }
     if (all) deque_destroy(all);
-    if (key) lb_release();
+    lb_release();
     as_opts_free(&op);
     if (res && !deque_size(res)) deque_destroy(res), res = (void *)0;
     return res;
@@ -486,25 +589,10 @@ static const char *as_bare(const char *s, unsigned *n) {
 static int as_keys(const char *side, unsigned n, const char *field, const m1_split_opts *o, unsigned *out) {
     char b[LB_NAMES];
     m1_artist_span sp[AS_PER];
+    as_src_t s;
     int c, i, k = 0;
-    if (side && *side != LB_SPLIT) {
-        unsigned s = 0, e;
-        while (s < n && k < AS_PER) {
-            for (e = s; e < n && side[e] != LB_SEP_NAME; ++e) {
-            }
-            if (e > s && (out[k] = as_skey(side + s, e - s)) != 0) ++k;
-            s = e + 1;
-        }
-        return k;
-    }
-    if (side) {
-        if (--n >= sizeof b) n = sizeof b - 1;
-        memcpy(b, side + 1, n);
-        b[n] = 0;
-        field = b;
-    }
-    if (as_blank(field)) return 0;
-    c = m1_artist_split(field, sp, AS_PER, o);
+    s.p = side ? side : field, s.n = side ? n : strlen(field), s.side = side != (const char *)0;
+    c = as_split_src(&s, o, o, b, sp);
     for (i = 0; i < c; ++i)
         if ((out[k] = as_skey(sp[i].p, sp[i].n)) != 0) ++k;
     return k;

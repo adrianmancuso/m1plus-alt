@@ -113,7 +113,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
   search, not Podcast Index) with the note
   "Search words go to the chosen directory." Directory and Region are dimmed and take no tap while Discover
   is off. Details: [podcasts](podcasts.md#settings-rows).
-- **Library > Split Artists** (`m1plus_artistsplit`, ACT 172..): the **Split Artists** switch (off by
+- **Library > Split Artists** (`m1plus_artistsplit`, ACT 172..): the **Split Artists** switch (on by
   default), a **Separators** header and ten switch rows `;` `/` `&` `,` `feat.` `vs.` `x` `+` `with` `and`
   (ACT 174 + k for `M1_SPLIT_*` bit k; labels are the separators, untranslated; default on for `;` `/`
   `&` `feat.`), and a wrapping note ("A track tagged A & B or A feat. B appears under each name in
@@ -172,7 +172,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `home-menu` | Main Menu / Extras | item ids in order, optional `-` then the hidden ids; invalid = defaults ([menu](menu.md)) |
 | `home-recent-albums` | Recent Albums | `0` off; missing/other on |
 | `keyboard-pinyin` | Chinese (Pinyin) keyboard | `1` on; missing/other off ([keyboard](keyboard.md)) |
-| `library-artist-split` | Split Artists | `0` or missing: off (the default); `1`: on with the default separators (`;` `/` `&` `feat.`); `m<decimal>`: on with that `M1_SPLIT_*` mask (bit k = the k-th separator of the page; `m0`: on, splits nothing); `o<decimal>`: off, keeping that mask (the page writes `m<mask>` and `o<mask>`, so the separators survive an off / on); anything else off ([artists](artists.md) "Split index") |
+| `library-artist-split` | Split Artists | missing, empty or `1`: on with the default separators (`;` `/` `&` `feat.`) (the default); `0`: off; `m<decimal>`: on with that `M1_SPLIT_*` mask (bit k = the k-th separator of the page; `m0`: on, splits nothing); `o<decimal>`: off, keeping that mask (the page writes `m<mask>` and `o<mask>`, so the separators survive an off / on); anything else off ([artists](artists.md) "Split index") |
 | `lockscreen-layout` | Lock Screen > Player Style | `1` Mini Player; missing/other Large Cover (the default); applies the next time the lock screen opens ([lockscreen](lockscreen.md)) |
 | `nowplaying-idle` | Idle Display | `1` Cassette, `2` Vinyl, `3` Lyrics; missing/other Album Cover (Off is stock's Cover mode byte) ([bigcover](bigcover.md) "Idle view") |
 | `nowplaying-lyrics-size` | Lyrics Text Size | `0` Small (22 px), `1` Medium (26), `2` Large (30); missing/other Large (the default) ([lyrics](lyrics.md) "Text size") |

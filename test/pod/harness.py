@@ -32,6 +32,7 @@ STACK = 0x7ffe0000
 SCRATCH = 0x10000000
 HEAP = 0x40000000
 HEAP_SIZE = 0x4000000
+SPLIT_OFF = ('/mnt/data/m1plus/library-artist-split', b'0\n')   # every machine's Split Artists setting: off, so the stock-row tests keep the stock rows; split tests set or remove it
 
 
 def init(work):
@@ -1628,6 +1629,7 @@ class ListMachine(SelectMachine):
         super().__init__()
         self.wtext, self.measure = {}, lambda t: 8 * len(t)
         self.measure_w = None   # or a function (widget, text) -> width: the font differs per widget (the keyboard's field, pinyin label and candidates)
+        self.fs[SPLIT_OFF[0]] = SPLIT_OFF[1]   # the library pages' tests model the stock rows: Split Artists off unless a test sets or removes it (missing means on)
         self.handlers[pod.SCROLL_DONE] = 'stock_scroll_done'   # the stock scroll end handler (patch/scroll.c's): mocked, it clears wa
         for n in ('widget_get_text', 'widget_measure_text', 'widget_animator_destroy'):
             self.handlers[pod.FUNCTIONS[n][2]] = n

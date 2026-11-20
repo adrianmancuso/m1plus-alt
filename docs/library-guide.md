@@ -98,9 +98,10 @@ artist photos, loaded in the background after a sync.
 
 ## Split Artists
 
-Turn on **Settings → Library → Split Artists** to list a song tagged with multiple artists under
-each name. Search, Look up artist and playback from an artist page use the split names too; Look up
-artist opens the first name.
+**Settings → Library → Split Artists** (on by default) lists a song tagged with multiple artists
+under each name. A file's `ARTISTS` tag (one value per person) is used when present; otherwise its
+artist field is split. Search, Look up artist and playback from an artist page use the same names;
+Look up artist opens the first name. Turn it off for the player's own artist list.
 
 - Choose separators on the same settings page. The defaults are `;`, `/`, `&` and `feat.`; word
   separators need spaces around them.
