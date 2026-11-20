@@ -63,11 +63,15 @@ headings in this order, each only when it has albums: **Members**, **Albums**, *
   are not tappable. The heading keys (`al_sec_keys`) are translated in 13 languages.
 - **Members** (a group's page only): one tile or row per member who has a library Artists row, in
   `groups.txt` order, with the placeholder cover and no second line. A tap swaps the page to that
-  member in place; Back returns to the group. The last `AL_BACK` (4) pages are kept.
+  member in place, from its top; Back returns to the group where it was scrolled. The last `AL_BACK`
+  (4) pages and their scroll offsets are kept.
 - An album tap opens the library album's own page by its library row:
   `cc_open_album(NULL, 0, lrow[row])` (class `0xf003`, the whole album), so an Appears on, Groups
-  or Also known as album plays whole. The rows are found again on foreground, so a moved library row
-  still opens the right album.
+  or Also known as album plays whole.
+- On foreground the sections are made again only when an input changed (`as_sect_stamp` against the
+  stamp `as_sections` left): `groups.txt` or the labels table (size, mtime), `lb_epoch`, the Split
+  Artists setting or the library's albums (count and keys in order). A failed library read
+  (`cc_list_failed`) keeps the page, its rows and their library rows.
 - **Next Album** notes the page's albums in display order past the Members records
   (`order + nmem`), in the library scope (scope 0, no artist row): each album is then resolved by
   its library album name, as it opened. Members and All Songs are never noted. After the last album

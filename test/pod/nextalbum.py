@@ -584,6 +584,52 @@ def scoped_tests(ctx):
     expect(advance(m) == [('mclStop',), ('send', ORDERSTOP)], 'the artist\'s list no longer holds the next album: stock\'s end')
 
 
+def sections_tests(ctx):
+    """An artist's page by sections end to end: the note the page itself makes (test/pod/albums.py: a tap on Solo One on Graham Lambkin's page) followed by the player. The next album is
+    the next in the page's section order, not the library's; never a member or All Songs; the last section's last album ends as stock does."""
+    expect = ctx.expect
+    AL, A = sibling('albums'), sibling('artists')
+    pm = on(snap(A.lambkin_machine()))
+    AL.sect_open(pm, 'Graham Lambkin')
+    pm.noted = None; AL.sect_tap(pm, 'Solo One')
+    n = pm.noted
+    lib = [(pm.read_cstr(pm.word(r + O['REC_ALBUM'])), pm.read_cstr(pm.word(r + O['REC_ARTIST']))) for r in pm.class_lists[O['CLASS_ALBUMS']]]
+    order = [a for _, al in AL.SECT_LAMBKIN for a in al if a != 'All Songs']
+    named = {key(a, r): a for a, r in lib}
+    expect(n and n['scope'] == 0 and [named.get(k) for k in n['keys']] == order, f'the page\'s note: its albums by section, no member, no All Songs, the library scope ({n and [named.get(k) for k in n["keys"]]})')
+    if not n: return
+    libnext = [a for a, _ in lib][[a for a, _ in lib].index('Solo One') + 1]
+    expect(libnext != 'Comma Joint', f'(the library\'s next album after Solo One is {libnext}, not the section order\'s Comma Joint)')
+    # the player: the library's albums and their tracks, the page's note (the same keys in the same order), Solo One's last track playing
+    m = on(EM())
+    rows = [m.record(album=a, artist=r, path=f'/mnt/mmc/m/{i}.flac', rid=i + 1) for i, (a, r) in enumerate(lib)]
+    m.class_lists[O['CLASS_ALBUMS']] = rows
+    for a, _ in lib:
+        if not a: continue
+        m.tracks[('getMusicByAlbum', a, None)] = tracks_of(m, a)
+        m.present.update(m.read_cstr(m.word(r + O['REC_PATH'])) for r in m.tracks[('getMusicByAlbum', a, None)])
+    note(m, m.new_deque([rows[[x for x, _ in lib].index(a)] for a in order]))
+    expect(state(m)['pending']['keys'] == n['keys'], 'the player\'s source is the page\'s note')
+    c(m, 'na_page_open', a0=n['keys'][0]); c(m, 'na_arm'); c(m, 'na_on_load')
+
+    def playing(album):
+        q = []
+        for r in tracks_of(m, album):
+            cp = m.alloc(REC_SIZE); m.u.mem_write(cp, bytes(m.u.mem_read(r, REC_SIZE))); m.setword(cp + O['REC_CLASS'], ALBUM_CLS); q.append(cp)
+        m.present.update(m.read_cstr(m.word(r + O['REC_PATH'])) for r in q)
+        m.play(q, 2); m.play_pos = 2
+        m.setword(POSW, 2); m.setword(MODEW, 0); m.setword(CLSW, ALBUM_CLS); m.setword(SOCKW, 5); m.mode = 0
+        m.u.mem_write(GAPW, bytes([1])); m.setword(PREW, 0)
+    playing('Solo One')
+    for was, nxt in (('Solo One', 'Comma Joint'), ('Comma Joint', 'Duo Record')):
+        if was != 'Solo One': c(m, 'na_set_cur', a0=n['keys'][order.index(was)]); playing(was)
+        got = advance(m)
+        expect(got == [('mclStartPlayer', 3, f'/mnt/mmc/{nxt}/1.flac')] and c(m, 'na_cur') == n['keys'][order.index(nxt)], f'{was} ends: {nxt} plays, the next in the page\'s sections ({got})')
+    c(m, 'na_set_cur', a0=n['keys'][-1]); playing(order[-1])
+    got = advance(m)
+    expect(got == [('mclStop',), ('send', ORDERSTOP)], f'the last section\'s last album ({order[-1]}) ends as stock does: no All Songs, no member ({got})')
+
+
 def refusal_tests(ctx):
     """Every condition that is not met, and every failure, gives exactly stock's end: same calls, same queue, same position; nothing asked of the database where it need not be."""
     expect = ctx.expect
@@ -702,4 +748,4 @@ def pin_tests(ctx):
            {'getAlbumByAlbumArtist', 'getAlbumByArtist', 'getAlbumByComposer', 'getMusicByAlbum', 'getMusicByAlbumAndAlbumSonger', 'getMusicByAlbumAndSonger', 'getMusicByAlbumAndComposer'}, 'every stock getter na_end calls has its prologue pinned')
 
 
-SECTIONS = [setting_tests, row_tests, note_tests, page_tests, arm_tests, next_tests, load_tests, end_tests, chain_tests, scoped_tests, refusal_tests, folder_tests, gapless_tests, pin_tests]
+SECTIONS = [setting_tests, row_tests, note_tests, page_tests, arm_tests, next_tests, load_tests, end_tests, chain_tests, scoped_tests, sections_tests, refusal_tests, folder_tests, gapless_tests, pin_tests]

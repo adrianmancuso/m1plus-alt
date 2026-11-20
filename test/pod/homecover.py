@@ -1428,7 +1428,11 @@ def label_names_pass_tests(ctx):
         return jobs
 
     m = machine()
+    m.calls = []
     jobs = run(m)
+    big = [c for c in m.calls if c[0] == 'calloc' and c[1] and c[1] % LB.ADD == 0]
+    expect(jobs == 3 and not big and [c for c in m.calls if c[0] == 'calloc' and c[1] == 3 * 16],
+           f'the save takes the worker\'s reads one at a time: no copy of them (no calloc of a multiple of lb_add_t, {LB.ADD} bytes: {big}), the {3 * 16}-byte entry array alone')
     ents = LB.parse(m.fs[LABELS], sets=True)
     want = {}
     for p, data in zip(paths, tagged):

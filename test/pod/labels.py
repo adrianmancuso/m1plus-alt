@@ -623,6 +623,26 @@ def names_table_tests(ctx):
            'the 16385th set is none, its label kept')
     fn(m, 'lb_release'); fn(m, 'lb_acquire')
     expect(set_of(m, rows[16383][0]) == 'A16383' + SIDE and set_of(m, rows[-1][0]) is None, 'and the full table reads back (its sum checks)')
+    expect(t and t[key(rows[-1][0])] == (n, 'L', ''), 'the 16385th entry is stored as read with no set (not read again until its size changes)')
+    fn(m, 'lb_release')
+
+    # past LB_SET_POOL (1 MB) bytes a new set is none, stored empty with its label; a set that still fits is kept; the file is valid and reads back
+    m = Machine()
+    fn(m, 'lb_acquire')
+    big = lambda i: f'{i:05d}' + 'a' * 122 + NAME + 'b' * 127 + NAME + 'c' * 126 + SIDE   # 383 bytes, 384 with its NUL
+    full = (1 << 20) // 384   # 2730 fit, 256 bytes left
+    rows = [(f'/p/{i:05d}.flac', i + 1, 'P', big(i)) for i in range(full + 1)] + [('/p/small.flac', 7, 'P', 'S' * 200 + SIDE)]
+    ok = all(merge(m, rows[j:min(j + 1024, full)], count=2_000_000_000) == 0 for j in range(0, full, 1024))   # (the over-limit set and the small one then, alone)
+    ok = ok and merge(m, rows[full:full + 1], count=2_000_000_000) == 0 and merge(m, rows[full + 1:], count=2_000_000_000) == 0
+    t = parse(m.fs[LBF], sets=True)
+    hdr = struct.unpack_from('<7I', m.fs[LBF])
+    expect(ok and t is not None and len(t) == len(rows) and hdr[4] == full + 1 and hdr[5] == full * 384 + 202, f'the pool full: {full} large sets and the small one, every entry (sets {hdr[4]}, {hdr[5]} bytes)')
+    over = rows[full]
+    expect(t and t[key(over[0])] == (over[1], 'P', '') and set_of(m, over[0]) is None and lookup(m, over[0], over[1]) == 'P',
+           'the set past the pool is stored empty, its label kept (not read again until its size changes)')
+    expect(set_of(m, '/p/small.flac') == 'S' * 200 + SIDE and set_of(m, rows[full - 1][0]) == big(full - 1), 'a set that still fits is kept, the last large one too')
+    fn(m, 'lb_release'); fn(m, 'lb_acquire')
+    expect(set_of(m, rows[0][0]) == big(0) and set_of(m, over[0]) is None and set_of(m, '/p/small.flac') == 'S' * 200 + SIDE, 'and the full pool reads back (its sum checks)')
     fn(m, 'lb_release')
 
 

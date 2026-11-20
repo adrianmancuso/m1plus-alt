@@ -339,21 +339,18 @@ static void hc_free_scan(void) {
     hc.astage = 0;
 }
 
-/* The labels the worker finished since the last save go into their table. */
-static void hc_lbl_save(int done) {
-    int i;
-    unsigned n = 0;
+/* The worker's label read lsaved + i as a table entry (0: none). */
+static int hc_lbl_at(void *ctx, unsigned i, lb_add_t *e) {
     const char *l, *nm;
-    lb_add_t *e = calloc((unsigned)(done - (int)hc.lsaved), sizeof *e);
-    if (!e) {
-        hc.lerr = 1;
-        return;
-    }
-    for (i = (int)hc.lsaved; i < done; i++)
-        if (cc_build_lbl(i, &e[n].key, &e[n].size, &l, &nm))
-            snprintf(e[n].label, sizeof e[n].label, "%s", l), snprintf(e[n].names, sizeof e[n].names, "%s", nm), n++;
-    if (lb_merge(e, n)) hc.lerr = 1;
-    free(e);
+    (void)ctx;
+    if (!cc_build_lbl((int)(hc.lsaved + i), &e->key, &e->size, &l, &nm)) return 0;
+    snprintf(e->label, sizeof e->label, "%s", l), snprintf(e->names, sizeof e->names, "%s", nm);
+    return 1;
+}
+
+/* The labels the worker finished since the last save go into their table (one entry at a time: the worker's slot is not copied whole). */
+static void hc_lbl_save(int done) {
+    if (lb_merge_by((unsigned)(done - (int)hc.lsaved), hc_lbl_at, (void *)0)) hc.lerr = 1;
     hc.lsaved = (unsigned)done;
 }
 

@@ -48,6 +48,7 @@ int as_open_album(void *row, int index);
 
 /* The artist page's sections, in display order (an album is placed by the first match of Albums, Collaborations, Groups, Also known as, Appears on). */
 enum { AS_SEC_MEMBERS, AS_SEC_ALBUMS, AS_SEC_COLLAB, AS_SEC_APPEARS, AS_SEC_GROUPS, AS_SEC_AKA, AS_SEC_ALL, AS_NSEC };
+#define AS_STAMP 11 /* as_sect_stamp's words */
 typedef struct {
     void *
         albums; /* a deque of n stSongInfo copies: the Members records, then each section's library album rows in cc_albums order, then the All Songs record */
@@ -60,7 +61,11 @@ typedef struct {
     char **
         members; /* a group's members with a library artist row, in groups.txt order (at most GR_PER): the library's spelling of each */
     unsigned nmem;
+    unsigned stamp[AS_STAMP]; /* what it was made from (as_sect_stamp) */
 } as_sect_t;
+/* The inputs of as_sections now, cheaply (no song list): groups.txt's and the labels table's size and mtime, the labels' clears, the Split Artists setting and the library's album rows
+ * (their count and cover keys in order). Equal stamps make equal sections for one name. 0 when the album list could not be read (cc_list_failed). */
+int as_sect_stamp(unsigned st[AS_STAMP]);
 /* The artist `name`'s page by sections, built from the library's album rows, its songs and the per-file name tags (patch/labels.h lb_names), whatever the Split Artists setting. A Members
  * record is an artist row as as_rows makes it (REC_CLASS AS_MARK, REC_ID 1 + its index, the name as REC_TITLE and REC_ARTIST). n, or -1 for a blank name (Unknown Artist), no memory or a
  * failed list: *out is then empty and the caller keeps the flat coverflow_artist_albums. */

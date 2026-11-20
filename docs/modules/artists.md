@@ -320,8 +320,12 @@ the page then keeps the flat `coverflow_artist_albums`.
   with Split Artists on, a split row; off, a stock `loadLocalClassList(0xf004)` row. Each record is an
   artist row as `as_rows` makes it (`REC_CLASS` `AS_MARK`, `REC_ID` 1 + index), with the library's
   spelling. At most `GR_PER` (16).
+- `stamp` (`AS_STAMP` words) records the inputs: `groups.txt` and the labels table (size, mtime),
+  `lb_epoch`, the Split Artists setting and the library albums (count, a hash of their keys in
+  order). `as_sect_stamp(st)` computes the same without building, 0 when the list fails; the
+  Albums page compares the two on foreground.
 - `as_sect_order(order, sec, n)` partitions a sorted display order by section, stably (Members
-  first, All Songs last). `as_sectioned(rec, scope)` decides whether a page is by sections. The
+  first, All Songs last; with no memory an in-place insertion sort gives the same order). `as_sectioned(rec, scope)` decides whether a page is by sections. The
   Albums page and Cover Flow share both, so Cover Flow and Next Album follow the page's order.
 - **Cost**: one pass over the library albums and two over `cc_songs()`, with an open-addressed table
   of album names and a 256-bit filter on the placed albums for the year pass.
@@ -329,7 +333,8 @@ the page then keeps the flat `coverflow_artist_albums`.
 ### groups.txt
 
 `/mnt/mmc/groups.txt` (`GR_FILE`, `patch/groups.c`): plain UTF-8, one rule a line, `#` comments
-and blank lines skipped, a BOM and CRs stripped. The first `:` or `=` on a line decides its kind:
+and blank lines skipped, a BOM stripped; LF, CRLF or a bare CR ends a line. The first `:` or `=`
+on a line decides its kind, so a name cannot contain either:
 
 ```
 The Shadow Ring: Graham Lambkin; Tim Goss; Darren Harris

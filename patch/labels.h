@@ -53,6 +53,8 @@ const char *lb_file(const char *path, unsigned size);
 const char *lb_song(void *rec, unsigned *size);
 /* The entries merged in (a key already there replaced, the last of equal keys wins) and the file written; 0, or -1 when it could not be written. */
 int lb_merge(const lb_add_t *add, unsigned n);
+/* lb_merge of the entries get gives for i = 0 .. n-1 (0: no entry at i), asked one at a time into one lb_add_t: the caller need not hold them all. */
+int lb_merge_by(unsigned n, int (*get)(void *ctx, unsigned i, lb_add_t *e), void *ctx);
 /* A pass over the library, as dur_pass_*: the entries nobody named dropped (nothing when no song was named). */
 void lb_pass_begin(void);
 void lb_pass_seen(const char *path);

@@ -823,10 +823,18 @@ static int lb_write(void) {
     return r;
 }
 
-int lb_merge(const lb_add_t *add, unsigned n) {
+static int lb_add_at(void *ctx, unsigned i, lb_add_t *e) {
+    *e = ((const lb_add_t *)ctx)[i];
+    return 1;
+}
+
+int lb_merge(const lb_add_t *add, unsigned n) { return add ? lb_merge_by(n, lb_add_at, (void *)add) : 0; }
+
+int lb_merge_by(unsigned n, int (*get)(void *ctx, unsigned i, lb_add_t *e), void *ctx) {
     lb_ent_t *a, *out;
-    unsigned i = 0, j = 0, k = 0;
-    if (!lb.users || !add || !n) return 0;
+    lb_add_t e1; /* (one entry at a time: the caller's n entries are never all held) */
+    unsigned i = 0, j = 0, k = 0, m = 0;
+    if (!lb.users || !get || !n) return 0;
     a = calloc(n, sizeof *a);
     out = calloc(lb.n + n + 1, sizeof *out);
     if (!a || !out) {
@@ -834,9 +842,18 @@ int lb_merge(const lb_add_t *add, unsigned n) {
         free(out);
         return -1;
     }
-    for (i = 0; i < n; ++i)
-        a[i].key = add[i].key, a[i].size = add[i].size, a[i].lab = lb_intern(add[i].label),
-        a[i].set = lb_sintern(add[i].names);
+    for (i = 0; i < n; ++i) {
+        memset(&e1, 0, sizeof e1);
+        if (!get(ctx, i, &e1)) continue;
+        e1.label[sizeof e1.label - 1] = 0, e1.names[sizeof e1.names - 1] = 0;
+        a[m].key = e1.key, a[m].size = e1.size, a[m].lab = lb_intern(e1.label), a[m].set = lb_sintern(e1.names), ++m;
+    }
+    if (!m) {
+        free(a);
+        free(out);
+        return 0;
+    }
+    n = m;
     /* (an insertion order sort keeps equal keys in order: the last of them wins below) */
     for (i = 1; i < n; ++i) {
         lb_ent_t t = a[i];

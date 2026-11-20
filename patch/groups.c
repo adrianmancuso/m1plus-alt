@@ -95,6 +95,12 @@ int gr_load(void) {
     while (gr.text && (unsigned)got < cap && (c = read(fd, gr.text + got, cap - (unsigned)got)) > 0) got += c;
     close(fd);
     if (!gr.text) return 0;
+    for (i = 0; i < (unsigned)got; ++i)
+        if (gr.text[i] == '\r')
+            gr.text[i] =
+                i + 1 < (unsigned)got && gr.text[i + 1] == '\n'
+                    ? ' '
+                    : '\n'; /* CRLF: a space, trimmed with the spaces around it; a bare CR (classic Mac) ends the line */
     if ((unsigned)got == GR_MAX_BYTES && st[0x30 / 4] > GR_MAX_BYTES)
         while (got && gr.text[got - 1] != '\n') --got; /* the first 64 KB, whole lines */
     gr.text[got] = 0;
@@ -107,8 +113,6 @@ int gr_load(void) {
     gr.have = 1, gr.size = st[0x30 / 4], gr.mt = st[0x40 / 4], gr.ns = st[0x44 / 4];
     t = gr.text;
     if ((unsigned char)t[0] == 0xef && (unsigned char)t[1] == 0xbb && (unsigned char)t[2] == 0xbf) t += 3;
-    for (i = 0; t + i < gr.text + got; ++i)
-        if (t[i] == '\r') t[i] = ' '; /* (a CR is trimmed with the spaces around it) */
     while (*t) {
         char *nl = t;
         while (*nl && *nl != '\n') ++nl;

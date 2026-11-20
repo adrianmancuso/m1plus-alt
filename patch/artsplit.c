@@ -536,9 +536,15 @@ void as_sect_free(as_sect_t *s) {
 void as_sect_order(unsigned *order, const unsigned char *sec, unsigned n) {
     unsigned *tmp = n ? (unsigned *)calloc(n, sizeof *tmp) : (unsigned *)0, i, j, k = 0, r;
     int s;
-    if (!tmp) { /* no memory: a stable insertion sort by the same key, in place */
+    if (!tmp) { /* no memory: a stable insertion sort by the same key (the section, then the row for the Members and All Songs records), in place */
         for (i = 1; i < n; ++i) {
-            for (r = order[i], j = i; j && sec[order[j - 1]] > sec[r]; --j) order[j] = order[j - 1];
+            for (r = order[i], j = i; j; --j) {
+                k = order[j - 1];
+                if (sec[k] < sec[r] ||
+                    (sec[k] == sec[r] && (!(sec[r] == AS_SEC_MEMBERS || sec[r] == AS_SEC_ALL) || k < r)))
+                    break;
+                order[j] = k;
+            }
             order[j] = r;
         }
         return;
@@ -556,6 +562,31 @@ void as_sect_order(unsigned *order, const unsigned char *sec, unsigned n) {
 
 int as_sectioned(void *rec, unsigned scope) {
     return scope == CLASS_ARTISTS && *(volatile int *)ARTIST_TYPE != 1 && rec && I(rec, REC_ID) != -1;
+}
+
+/* The stamp's words: groups.txt's and the labels table's size, mtime and nanoseconds (0 when absent; struct stat, MIPS o32: st_size at +0x30, st_mtime at +0x40, nanoseconds at +0x44), the
+ * labels' clears, the setting (on, mask), the library's album rows (count, cover keys hashed in order: lrow stays good). */
+static void as_stamp_of(void *lib, int on, unsigned mask, unsigned *st) {
+    static const char *const path[2] = {GR_FILE, LB_FILE};
+    unsigned s[40], i, n = lib ? deque_size(lib) : 0, h = 0;
+    for (i = 0; i < 2; ++i) {
+        memset(s, 0, sizeof s);
+        if (__xstat(3, path[i], s) != 0) memset(s, 0, sizeof s);
+        st[3 * i] = s[0x30 / 4], st[3 * i + 1] = s[0x40 / 4], st[3 * i + 2] = s[0x44 / 4];
+    }
+    for (i = 0; i < n; ++i) h = h * 31 + cc_album_key(deque_at(lib, i));
+    st[6] = lb_epoch(), st[7] = (unsigned)on, st[8] = mask, st[9] = n, st[10] = h;
+}
+
+int as_sect_stamp(unsigned st[AS_STAMP]) {
+    int on;
+    unsigned v;
+    void *lib = cc_albums();
+    if (!lib && cc_list_failed()) return 0;
+    as_parse(&on, &v);
+    as_stamp_of(lib, on, v, st);
+    if (lib) deque_destroy(lib);
+    return 1;
 }
 
 int as_sections(const char *name, as_sect_t *out) {
@@ -600,6 +631,7 @@ int as_sections(const char *name, as_sect_t *out) {
     lib = bad ? (void *)0 : cc_albums();
     if (bad || (!lib && cc_list_failed())) goto done;
     nl = lib ? deque_size(lib) : 0;
+    as_stamp_of(lib, on, v, out->stamp);
     for (tsize = 16; tsize < nl * 2; tsize <<= 1) {
     }
     tab = calloc(tsize, sizeof *tab);

@@ -2,7 +2,8 @@
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * One rule a line, `#` comments and blank lines skipped, a UTF-8 BOM and CRs stripped. A line's first `:` or `=` decides its kind:
+ * One rule a line (LF, CRLF or a bare CR ends it), `#` comments and blank lines skipped, a UTF-8 BOM stripped. A line's first `:` or `=` decides its kind, so a
+ * name cannot hold either:
  *   The Shadow Ring: Graham Lambkin; Tim Goss; Darren Harris      (a group and its members)
  *   Graham Lambkin = Kye                                          (a name and its aliases)
  * A line with neither is ignored. Every name is compared by its artist key (patch/artistphoto.c ap_key: trimmed, ASCII case folded, a leading

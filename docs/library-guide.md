@@ -142,5 +142,6 @@ Graham Lambkin = Kye
   returns to the group.
 - Only members with music in your library are shown. Names match without regard to case or a
   leading "The".
+- A name cannot contain `:` or `=` (they mark the line's kind).
 - Blank lines and lines starting with `#` are ignored. The file is read again when it changes.
   The first 64 KB, 512 rules and 16 names a rule are used.

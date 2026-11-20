@@ -2630,6 +2630,7 @@ def split_lookup_tests(ctx):
 
 GR_FILE, LB_TABLE = '/mnt/mmc/groups.txt', '/mnt/mmc/.m1plus/labels'
 SEC_NAMES = ['members', 'albums', 'collab', 'appears', 'groups', 'aka', 'all']   # patch/artsplit.h AS_SEC_*, display order
+AS_STAMP = 11   # patch/artsplit.h: as_sect_stamp's words
 
 
 def set_groups(m, text, mtime=1, size=None):
@@ -2678,8 +2679,8 @@ def sect_machine(songs, setting=b'1\n', album_artists=None, names=None, groups=N
 
 def sections(m, name, count=400000000, cost=None):
     """as_sections(name): None on -1, else ([(section, album, lrow, key, year)], [members], the record list)."""
-    out = m.alloc(32)
-    m.u.mem_write(out, bytes(32))
+    out = m.alloc(4 * (8 + AS_STAMP))   # (as_sect_t: eight words, then the stamp)
+    m.u.mem_write(out, bytes(4 * (8 + AS_STAMP)))
     n = m.call(PSYMS['as_sections'], a0=m.cstr(name), a1=out, count=count)
     if cost is not None: cost.append(m.icount)
     if n >= 1 << 31: return None
@@ -2721,6 +2722,10 @@ def groups_parse_tests(ctx):
     set_groups(m, b'\xef\xbb\xbfThe Shadow Ring: Graham Lambkin; Tim Goss\r\nGraham Lambkin = Kye\r\n')
     expect(load(m) == 2 and gr_query(m, 'gr_groups_of', 'Graham Lambkin') == [ring] and gr_query(m, 'gr_members_of', 'Shadow Ring') == ['Graham Lambkin', 'Tim Goss']
            and gr_query(m, 'gr_aliases_of', 'Graham Lambkin') == [ap_key('Kye')], 'a UTF-8 BOM and CRLF line ends are stripped')
+    m = split_machine()
+    set_groups(m, b'The Shadow Ring: Graham Lambkin; Tim Goss\rGraham Lambkin = Kye\r\rA: B\r\nC: D')
+    expect(load(m) == 4 and gr_query(m, 'gr_members_of', 'Shadow Ring') == ['Graham Lambkin', 'Tim Goss'] and gr_query(m, 'gr_aliases_of', 'Graham Lambkin') == [ap_key('Kye')]
+           and gr_query(m, 'gr_groups_of', 'B') == [ap_key('A')] and gr_query(m, 'gr_groups_of', 'D') == [ap_key('C')], 'a bare CR (classic Mac) ends a line; CRLF in the same file too')
     m = split_machine()
     set_groups(m, b'no separator here\n: no head\nX:\nY = ;  ; \nZ: Z; z; The Z\nName = alias: x\nG: m; ; M ; n\nSigur R\xc3\xb3s: J\xc3\xb3nsi\n')
     expect(load(m) == 3, f'malformed lines are not rules (no separator, no name, no member, only itself): {load(m)}')
@@ -2789,6 +2794,25 @@ LAMBKIN_GROUPS = b'The Shadow Ring: Graham Lambkin; Tim Goss; Darren Harris\nGra
 
 def lambkin_machine(setting=b'1\n', names=True, groups=True):
     return sect_machine(LAMBKIN_SONGS, setting, LAMBKIN_ALBUM_ARTISTS, LAMBKIN_NAMES if names else None, LAMBKIN_GROUPS if groups else None)
+
+
+def sect_order_tests(ctx):
+    """as_sect_order: the rows by section in display order, the given (sort) order inside each, the Members and All Songs records in their own row order; with no memory for its buffer
+    the in-place fallback gives the same order."""
+    expect = ctx.expect
+    sec = [6, 0, 2, 1, 0, 2, 3, 1, 0, 5, 4, 2]   # AS_SEC_* by row: Members at rows 1, 4, 8, All Songs at 0
+    sort = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]   # the sort's order: rows backwards
+    n = len(sec)
+    want = [1, 4, 8] + [r for s in range(1, 6) for r in sort if sec[r] == s] + [0]
+    for fail in (False, True):
+        m = split_machine()
+        o, s = m.alloc(4 * n), m.alloc(n)
+        m.u.mem_write(o, b''.join(struct.pack('<I', r) for r in sort)); m.u.mem_write(s, bytes(sec))
+        m.calloc_fail_size = 4 * n if fail else 0
+        m.calls = []; m.call(PSYMS['as_sect_order'], a0=o, a1=s, a2=n, count=4000000)
+        got = list(struct.unpack(f'<{n}I', bytes(m.u.mem_read(o, 4 * n))))
+        refused = any(c[0] == 'calloc' and c[-1] == 0 for c in m.calls)
+        expect(got == want and refused == fail, f'{"no memory (the in-place fallback)" if fail else "the buffer"}: Members in row order, the sections in the sort\'s order, All Songs last ({got}, {want})')
 
 
 def sections_classify_tests(ctx):
@@ -3037,4 +3061,4 @@ def label_page_tests(ctx):
     expect(said[-1:] == ['No labels'] and shown(m) == [], f'no labels read yet: the page says No labels ({said})')
 
 
-SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, photo_rows_tests, scoped_head_tests, scoped_plain_tests, reread_tests, find_photo_tests, split_tests, split_lookup_tests, groups_parse_tests, sections_classify_tests, sections_scope_tests, sections_members_tests, sections_perf_tests, label_page_tests]
+SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, photo_rows_tests, scoped_head_tests, scoped_plain_tests, reread_tests, find_photo_tests, split_tests, split_lookup_tests, groups_parse_tests, sect_order_tests, sections_classify_tests, sections_scope_tests, sections_members_tests, sections_perf_tests, label_page_tests]

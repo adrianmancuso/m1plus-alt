@@ -183,8 +183,12 @@ static struct {
     unsigned char *sec;
     unsigned nmem;
     void *back[AL_BACK];
+    int boff[AL_BACK]; /* each back page's scroll offset when the member was tapped */
     int nback;
     int moved; /* (al_scoped_reload for al_reload_with) the sections or the library rows changed: the tiles are made again */
+    unsigned stamp
+        [AS_STAMP]; /* what the sections shown were made from (as_sect_stamp; stamped 0: none): a foreground with the same inputs keeps them */
+    int stamped;
 } al __attribute__((section(".scratch")));
 
 /* The room of the circle, when the artist page has none (no photo): everything under it is this much higher. */
@@ -759,7 +763,7 @@ static void al_build_later(void) {
 }
 
 static void al_reload_with(void *albums, unsigned n, unsigned *keys, unsigned *years);
-static void al_scoped_reload(void);
+static void al_scoped_reload(int fg);
 static int al_same_u(const unsigned *a, const unsigned *b, unsigned n);
 
 /* A label's albums: the library Albums rows (cc_albums) whose first track's file has the label (labels.h lb_path, ASCII case aside; an album's label is its first track's), copied in the
@@ -796,7 +800,7 @@ static int al_on_fg(void *ctx, void *e) {
      * whatever the stock query makes of the stale row. The unscoped list is read again (same list: the records swap, nothing redraws). */
     if (al.started && !al.src) {
         if (al.artist_row)
-            al_scoped_reload();
+            al_scoped_reload(1);
         else if (al.label) { /* a label's: its rows found again (the new row numbers with them) */
             unsigned *rows;
             void *fresh = al_label_list(&rows);
@@ -861,8 +865,9 @@ static int al_item_of(void *e) {
 
 static void al_stop_scroll(void);
 
-/* The page onto the artist row `row` (a one-row deque the page now owns; the caller keeps the one it showed): its name, header and sections, from the top. */
-static void al_goto(void *row) {
+/* The page onto the artist row `row` (a one-row deque the page now owns; the caller keeps the one it showed): its name, header and sections, scrolled to `off` (clamped). */
+static void al_goto(void *row, int off) {
+    int max;
     const char *name = cc_str(deque_at(row, 0), REC_TITLE);
     al_stop_scroll();
     m1_timer_stop(&al.more_timer);
@@ -874,9 +879,11 @@ static void al_goto(void *row) {
     if (al.head) az_fit(al.name_lbl, name);
     if (al.hdr) bitmap_destroy(al.hdr);
     al.hdr = (void *)0, al.hdr_done = 0;
-    al_scoped_reload();
+    al.stamped = 0; /* (another artist: made again) */
+    al_scoped_reload(0);
     if (al.head && al.scope == CLASS_ARTISTS) al_layout(al_has_photo()); /* (the circle as this artist's cache says) */
-    widget_set_prop_int(al.sv, "yoffset", 0);
+    max = al_max_scroll();
+    widget_set_prop_int(al.sv, "yoffset", off < 0 ? 0 : off > max ? max : off);
     al.seen = al_off();
     al_fade();
     al_redraw();
@@ -904,18 +911,20 @@ static void al_member(void *rec) {
     if (al.nback == AL_BACK) {
         unsigned i;
         deque_destroy(al.back[0]);
-        for (i = 1; i < AL_BACK; ++i) al.back[i - 1] = al.back[i];
+        for (i = 1; i < AL_BACK; ++i) al.back[i - 1] = al.back[i], al.boff[i - 1] = al.boff[i];
         --al.nback;
     }
+    al.boff[al.nback] = al_off();
     al.back[al.nback++] = al.artist_row;
-    al_goto(d);
+    al_goto(d, 0);
 }
 
-/* Back: the artist a Members tap left, else the page closes. */
+/* Back: the artist a Members tap left (where it was scrolled), else the page closes. */
 static int al_on_back(void *ctx, void *e) {
     if (al.view && al.nback) {
         void *cur = al.artist_row;
-        al_goto(al.back[--al.nback]);
+        --al.nback;
+        al_goto(al.back[al.nback], al.boff[al.nback]);
         al.back[al.nback] = (void *)0;
         deque_destroy(cur);
         return RET_OK;
@@ -1445,21 +1454,29 @@ static void al_src_reload(void) {
 
 /* The scoped local list again (an artist's, a composer's): the albums, their cache keys and the years, as al_open reads them. */
 /* The scoped local list (an artist's, a composer's) as al_open reads it: the albums, their cache keys and years by stock row, the count shown. A library artist's page (al.sect) by sections
- * (as_sections: *sec, *lrow and *nmem with them, the All Songs record kept with two albums or more or none, as the stock rule); where those cannot be made, the flat list (sect 0). */
+ * (as_sections: *sec, *lrow and *nmem with them, the All Songs record kept with two albums or more or none, as the stock rule); where those cannot be made, the flat list (sect 0).
+ * A foreground's read (fg) of sections whose inputs did not change (al.stamp), or that could not read the library (cc_list_failed): AL_KEEP, the page keeps what it shows. */
+#define AL_KEEP ((unsigned)-1)
 static unsigned al_scoped_read(void **albums, unsigned **keys, unsigned **years, unsigned char **sec, unsigned **lrow,
-                               unsigned *nmem) {
+                               unsigned *nmem, int fg) {
     as_sect_t s;
     void *songs;
+    unsigned now[AS_STAMP];
     int n;
     *albums = (void *)0, *keys = *years = *lrow = (unsigned *)0, *sec = (unsigned char *)0, *nmem = 0;
+    if (al.sect && fg && al.stamped) {
+        if (!as_sect_stamp(now) || al_same_u(now, al.stamp, AS_STAMP)) return AL_KEEP;
+    }
     if (al.sect && as_sections(cc_str(deque_at(al.artist_row, 0), REC_TITLE), &s) >= 0) {
         n = (int)s.n - (s.n - s.nmem - 1 == 1); /* (one album: no All Songs tile, it stays past the count) */
         *albums = s.albums, *keys = s.keys, *years = s.years, *sec = s.sec, *lrow = s.lrow, *nmem = s.nmem;
+        memcpy(al.stamp, s.stamp, sizeof al.stamp), al.stamped = 1;
         s.albums = (void *)0, s.keys = s.years = s.lrow = (unsigned *)0, s.sec = (unsigned char *)0;
         as_sect_free(&s); /* (the members' names) */
         return (unsigned)n;
     }
-    al.sect = 0;
+    if (al.sect && fg && cc_list_failed()) return AL_KEEP; /* (a failed read keeps the page, as a label's) */
+    al.sect = 0, al.stamped = 0;
     n = coverflow_artist_albums(al.artist_row, al.scope, 1, albums, keys);
     if (n < 0) n = 0;
     if (n && (songs = songs_artist_list(deque_at(al.artist_row, 0), al.scope)) != (void *)0)
@@ -1467,12 +1484,15 @@ static unsigned al_scoped_read(void **albums, unsigned **keys, unsigned **years,
     return (unsigned)n;
 }
 
-static void al_scoped_reload(void) {
+/* The scoped list again: at a foreground (fg) only when the sections' inputs changed (a flat page is read again each time, as before). */
+static void al_scoped_reload(int fg) {
     void *albums;
-    unsigned *keys, *years, *lrow, *olrow = al.lrow, n, i;
+    unsigned *keys, *years, *lrow, *olrow = al.lrow, n, i, nmem;
     unsigned char *sec, *osec = al.sec;
     int was = al.sect;
-    n = al_scoped_read(&albums, &keys, &years, &sec, &lrow, &al.nmem);
+    n = al_scoped_read(&albums, &keys, &years, &sec, &lrow, &nmem, fg);
+    if (n == AL_KEEP) return;
+    al.nmem = nmem;
     al.sec = sec, al.lrow = lrow; /* (al_order partitions by the new sections) */
     al.moved = was != al.sect || (al.sect && (!osec || al.count != n || !al_same_u(olrow, lrow, n)));
     for (i = 0; al.sect && !al.moved && i < n; ++i) al.moved = osec[i] != sec[i];
@@ -1653,7 +1673,7 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
                 --al.count;
         } else { /* a library artist's page (not a composer's, nor in the Album Artists view) by sections, else the flat list; the years: one read of the artist's (composer's) songs (the stock queries of the Songs page's artist list) */
             al.sect = as_sectioned(deque_at(artist_row, 0), scope);
-            al.count = al_scoped_read(&al.albums, &al.keys, &al.years, &al.sec, &al.lrow, &al.nmem);
+            al.count = al_scoped_read(&al.albums, &al.keys, &al.years, &al.sec, &al.lrow, &al.nmem, 0);
         }
         al.order = al_order(); /* the chosen order (Artist as Title); the keys and years stay by stock row */
         az_fit(al.big,

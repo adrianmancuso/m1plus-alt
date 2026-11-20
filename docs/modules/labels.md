@@ -76,13 +76,17 @@ A file fails validation and is rebuilt when any of these hold:
 Labels are deduplicated: first by exact match, then case-insensitively, so the first spelling seen is
 kept. There are at most `LB_MAX_LABELS` distinct labels; a new label past that limit reads as none.
 Sets are shared by exact match, at most `LB_MAX_SETS` (16384) and `LB_SET_POOL` (1 MB); a new set
-past either reads as none and keeps its label.
+past either reads as none and keeps its label. Either way (an over-limit side, a set past the
+caps) the entry is stored as read with that side or set empty, so the file is not read again until
+its size changes.
 
 - `lb_file(path, size)` / `lb_song(rec, &size)`: the label, `""` when the file has none, or NULL
   when the file is not read yet or its size changed.
 - `lb_names(path)`: the name set of the file's entry of any size; NULL when it has none or no entry.
 - `lb_merge` replaces entries with equal keys (the last one wins), drops unused labels and sets and
-  writes the file.
+  writes the file. `lb_merge_by(n, get, ctx)` is the same with the entries asked for one at a time
+  into one `lb_add_t`, so the Home pass's save holds no array of them (its transient is the
+  interned 16-byte entries, not `n` 520-byte ones).
 - `lb_pass_begin` / `lb_pass_seen` / `lb_pass_end` prune as the durations table does. An empty pass
   prunes nothing.
 - `lb_count` / `lb_name(i)` list the distinct labels.
