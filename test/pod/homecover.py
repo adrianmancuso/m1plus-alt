@@ -39,7 +39,7 @@ def home_machine(n=8, missing=(), empty=(), rebuild=False, stamp='stale', start=
     m.fs[SORT_FILE] = b'0\n'
     if stamp == 'stale': stamp = stamp_text(n, h=hash_of(n) ^ 0x10)
     if stamp is not None: m.fs[STAMP] = stamp.encode()
-    if labels: m.fs[LABELS] = struct.pack('<5I', 0x324c314d, 0, 0, 0, O['FNV_SEED'])   # an empty record labels table (patch/labels.c): its absence makes the tracks line stale
+    if labels: m.fs[LABELS] = struct.pack('<7I', 0x334c314d, 0, 0, 0, 0, 0, O['FNV_SEED'])   # an empty record labels table (patch/labels.c): its absence, or an older format's, makes the tracks line stale
     m.dirs.add('/mnt/mmc/.m1plus')
     m.db = {DB: [100, 0, 4096]}
     if rebuild: m.fs[REQ] = b'1\n'   # Settings > Library > Rebuild Covers was confirmed
@@ -1021,6 +1021,13 @@ def check_tests(ctx):
     expect('tracks' not in m.fs[STAMP].decode() and not pill_up(m), 'no songs although there are albums: a failed read, no tracks line, the pill hides')
     m = home_machine(3, stamp=stamp_text(3, tracks=False), songs=True); m.deque_fail = False; scan(m); fired(m, 'hc_on_dscan'); fired(m, 'hc_on_dscan')   # (the durations, then the labels)
     expect(m.fs[STAMP].decode() == stamp_text(3), 'songs read: the tracks line is written')
+    songs_read = {}
+    for what, old in (('this format', False), ('M1L2', True)):   # (an M1L2 table is from before name sets: lb_current says no)
+        m = home_machine(3, stamp=stamp_text(3), songs=True)
+        if old: m.fs[LABELS] = struct.pack('<5I', 0x324c314d, 0, 0, 0, O['FNV_SEED'])
+        new = scan(m); new += fired(m, 'hc_on_dscan'); new += fired(m, 'hc_on_dscan')
+        songs_read[what] = bool([c for c in new if '1.cue' in str(c)]) and m.fs[STAMP].decode() == stamp_text(3)
+    expect(songs_read == {'this format': False, 'M1L2': True}, f'a matching stamp: the songs are read again only when the labels table is an older format ({songs_read})')
 
     # 7d. A chain of chunks resumes from a cursor: 4002 albums missing, the first 4000 tracks gone (the worker leaves no file): the second chunk queues the other two, then the line is written, no third pass.
     m = home_machine(cap + 2, missing=range(cap + 2))   # (the default stamp is of another library: it has a covers line)

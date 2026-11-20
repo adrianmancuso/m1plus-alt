@@ -153,11 +153,12 @@ n/m` while the worker measures the songs the durations table lacks ([album-page]
 
 ## Record labels
 
-After the durations the same pill shows `Reading labels n/m` while the worker reads the label tag of
-the songs the labels table lacks ([labels](labels.md)). The stage runs as the durations one
+After the durations the same pill shows `Reading labels n/m` while the worker reads the label and artist
+name tags of the songs the labels table lacks ([labels](labels.md)). The stage runs as the durations one
 (`hc_len_begin(1)`, a `CC_LABELS` set of up to `CC_MAX_LBL_JOBS` 4000, the same batching, saving,
 prune and resume); CUE images are read once like any file. The tracks line is written only when both
-stages find every song in their tables, and a missing `/mnt/mmc/.m1plus/labels` makes it stale.
+stages find every song in their tables, and a missing `/mnt/mmc/.m1plus/labels` or one of an older
+format (`lb_current`) makes it stale.
 
 ## Rebuild Covers
 

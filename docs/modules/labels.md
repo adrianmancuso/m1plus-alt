@@ -10,8 +10,11 @@ shared worker during the Home pass ([homecover](homecover.md#record-labels)) and
 
 ## Reader
 
-`lb_probe(path, out, size)` uses only `open`, `read`, `lseek` and `close`, reads at most `LB_READ`
-(64 KB) of one block, packet or frame and seeks past the rest (pictures).
+`lb_probe(path, label, lsize, names, nsize)` uses only `open`, `read`, `lseek` and `close`, reads at
+most `LB_READ` (64 KB) of one block, packet or frame and seeks past the rest (pictures). ID3 frames
+and the MP4 item list are read through a window of at least `LB_WIN` (4 KB), so small frames cost one
+read. The label and the name set come from the same visit; asking for names (`names` non-NULL)
+does not change the file's opens, reads or seeks.
 
 | Format | Tags, best first |
 |---|---|
@@ -24,17 +27,41 @@ shared worker during the Home pass ([homecover](homecover.md#record-labels)) and
 Tag names compare case-insensitively. ID3 text in encodings 0–3 becomes UTF-8. Compressed,
 encrypted or unsynchronised frames are skipped, and a frame the file cuts short is not taken. The
 value is trimmed, control characters become spaces, and it is cut to `LB_MAX - 1` (127) bytes at a
-character boundary. DSF, RF64 and WAV `LIST`/`INFO` tags are not read (no label). An MP4 box past 4 GB and a
+character boundary. DSF, RF64 and WAV `LIST`/`INFO` tags are not read (no label, no names). An MP4 box past 4 GB and a
 WAV or AIFF chunk past 2 GB stop the walk.
+
+### Name sets
+
+The same reader collects two sides of artist names:
+
+| Side | Tags, best first |
+|---|---|
+| Track | `ARTISTS` (multi-value) |
+| Album | `ALBUMARTISTS` / `ALBUM ARTISTS` (multi-value), then the single `ALBUMARTIST` / `ALBUM ARTIST` (ID3 `TPE2` / `TP2`, MP4 `aART`) |
+
+A multi-value tag is repeated Vorbis fields, one ID3 `TXXX` of NUL-separated values, or one MP4
+`----` item of several `data` boxes. A better source replaces a worse one in any order; sources of
+equal rank append, exact repeats once. A single-value source takes its first value only.
+
+The set string is `track \x1e album`, names in a side joined by `\x1f`. A leading `\x1d` (`LB_SPLIT`)
+marks a side read from a single source or from one value, for the page to split later. An empty side
+is no tag; with both empty the set is `""`. Values are trimmed, empty ones skipped and control
+characters become spaces. A side is stored empty (never a cut name) when it has more than `LB_PER`
+(8) values, a name over `LB_NAME` (127) UTF-8 bytes, or does not fit the set; a field `LB_READ` cuts
+gives no name. When both sides do not fit `nsize` (`LB_NAMES`, 384) the longer is dropped, then both.
 
 ## Table
 
 `/mnt/mmc/.m1plus/labels` (`LB_FILE`, written through `LB_TMP` and renamed):
 
-- A 20-byte header: magic `M1L2`, entry count, label count, pool bytes, FNV-1a of the body.
-- Entries `{key, size, lab}`, sorted by `key = lb_key(path)` (FNV-1a). `lab` 0 means read with no
-  label; otherwise it is 1 + the label's index.
-- The pool: the label names, NUL-terminated. Every name is used by some entry.
+- A 28-byte header: magic `M1L3` (`LB_MAGIC`), entry count, label count, label pool bytes, set count,
+  set pool bytes, FNV-1a of the body.
+- Entries `{key, size, lab, set}`, sorted by `key = lb_key(path)` (FNV-1a). `lab` 0 means read with no
+  label; otherwise it is 1 + the label's index. `set` is the same for the name set.
+- The label pool, then the set pool: NUL-terminated, each string distinct and used by some entry.
+
+An older `M1L2` table fails validation; `lb_current()` (the file's magic is this format's) makes the
+Home pass read the songs again.
 
 A file fails validation and is rebuilt when any of these hold:
 
@@ -46,10 +73,14 @@ A file fails validation and is rebuilt when any of these hold:
 
 Labels are deduplicated: first by exact match, then case-insensitively, so the first spelling seen is
 kept. There are at most `LB_MAX_LABELS` distinct labels; a new label past that limit reads as none.
+Sets are shared by exact match, at most `LB_MAX_SETS` (16384) and `LB_SET_POOL` (1 MB); a new set
+past either reads as none and keeps its label.
 
 - `lb_file(path, size)` / `lb_song(rec, &size)`: the label, `""` when the file has none, or NULL
   when the file is not read yet or its size changed.
-- `lb_merge` replaces entries with equal keys (the last one wins), drops unused labels and writes the file.
+- `lb_names(path)`: the name set of the file's entry of any size; NULL when it has none or no entry.
+- `lb_merge` replaces entries with equal keys (the last one wins), drops unused labels and sets and
+  writes the file.
 - `lb_pass_begin` / `lb_pass_seen` / `lb_pass_end` prune as the durations table does. An empty pass
   prunes nothing.
 - `lb_count` / `lb_name(i)` list the distinct labels.

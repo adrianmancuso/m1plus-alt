@@ -190,9 +190,9 @@ static void hc_lib_of(void *list) {
 /* What is out of date by the stamp against lib: bit 1 covers, bit 2 track lengths, bit 8 artist photos (4 is hc_expect's probe). */
 static int hc_stale(void) {
     return (st.c && st.cn == lib.n && st.ch == lib.h ? 0 : 1) |
-           (st.t && st.tn == lib.n && st.th == lib.h && !access(LB_FILE, F_OK)
+           (st.t && st.tn == lib.n && st.th == lib.h && lb_current()
                 ? 0
-                : 2) | /* (no labels table: a stamp from before labels) */
+                : 2) | /* (no labels table of this format: a stamp from before labels or name sets) */
            (st.a && st.an == lib.n && st.ah == lib.h ? 0 : 8);
 }
 
@@ -343,14 +343,15 @@ static void hc_free_scan(void) {
 static void hc_lbl_save(int done) {
     int i;
     unsigned n = 0;
-    const char *l;
+    const char *l, *nm;
     lb_add_t *e = calloc((unsigned)(done - (int)hc.lsaved), sizeof *e);
     if (!e) {
         hc.lerr = 1;
         return;
     }
     for (i = (int)hc.lsaved; i < done; i++)
-        if (cc_build_lbl(i, &e[n].key, &e[n].size, &l)) snprintf(e[n].label, sizeof e[n].label, "%s", l), n++;
+        if (cc_build_lbl(i, &e[n].key, &e[n].size, &l, &nm))
+            snprintf(e[n].label, sizeof e[n].label, "%s", l), snprintf(e[n].names, sizeof e[n].names, "%s", nm), n++;
     if (lb_merge(e, n)) hc.lerr = 1;
     free(e);
     hc.lsaved = (unsigned)done;

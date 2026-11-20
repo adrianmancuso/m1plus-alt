@@ -189,12 +189,12 @@ int cc_build_dur(
 #define CC_MAX_JOBS 4000 /* the job array is bounded (Cover Flow's MAX_ALBUMS) */
 #define CC_MAX_LEN_JOBS \
     30000 /* a CC_DURATIONS set's bound (a job is 16 bytes and a path copy); a longer library is measured in more passes */
-/* CC_LABELS is a set like CC_DURATIONS (cc_build_add_dur queues a file, nothing is written to the card), but the worker reads each file's record label (patch/labels.c lb_probe):
- * the owner merges what finished (cc_build_lbl, i < cc_build_done) into the labels table. */
-int cc_build_lbl(int i, unsigned *key, unsigned *size,
-                 const char **label); /* the finished job i: 1 (label "" = none), or 0 */
+/* CC_LABELS is a set like CC_DURATIONS (cc_build_add_dur queues a file, nothing is written to the card), but the worker reads each file's record label and name set (patch/labels.c
+ * lb_probe): the owner merges what finished (cc_build_lbl, i < cc_build_done) into the labels table. */
+int cc_build_lbl(int i, unsigned *key, unsigned *size, const char **label,
+                 const char **names); /* the finished job i: 1 (label, names "" = none), or 0 */
 #define CC_MAX_LBL_JOBS \
-    4000 /* a CC_LABELS set's bound (each job holds a label of LB_MAX bytes: 512 KB); a longer library is read in more passes */
+    4000 /* a CC_LABELS set's bound (each job holds a label of LB_MAX bytes and a name set of LB_NAMES: 2 MB); a longer library is read in more passes */
 int cc_build_open(unsigned capacity, int mode); /* 1: an empty job set held; 0: another set is held, or no memory */
 int cc_build_add(const char *track,
                  unsigned key); /* 1 added; 0 skipped (CC_MISSING and the file exists); -1 full or no memory */

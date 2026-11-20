@@ -2,9 +2,10 @@
  *
  * The stock database has no label column, so the label is read from the file itself on the shared worker: FLAC and Ogg (Vorbis, Opus)
  * Vorbis comments LABEL, ORGANIZATION, PUBLISHER; MP3 ID3v2.2-2.4 TXXX:LABEL, TPUB (TPB); MP4 (M4A)
- * ----:com.apple.iTunes:LABEL, ORGANIZATION, PUBLISHER. The reader uses only open, read, lseek and close,
+ * ----:com.apple.iTunes:LABEL, ORGANIZATION, PUBLISHER. In the same visit it reads the artist names (ARTISTS, ALBUMARTISTS, ALBUM ARTISTS; the
+ * single-value ALBUMARTIST, ALBUM ARTIST, TPE2 and aART below them) as a name set. The reader uses only open, read, lseek and close,
  * reads at most LB_READ bytes of one block or frame and skips the rest (pictures) by seeking. The table follows the durations table
- * (patch/durations.h): entries {key, size, label} sorted by key, a changed size read again, a pass that drops the files nobody named.
+ * (patch/durations.h): entries {key, size, label, set} sorted by key, a changed size read again, a pass that drops the files nobody named.
  */
 #pragma once
 #include "covercache.h"
@@ -18,16 +19,31 @@
     "/mnt/mmc/Labels" /* a label's own folder: LB_DIR/<label>/logo.jpg|jpeg|png and about.txt (names ASCII case aside) */
 #define LB_ABOUT 1024 /* the about text's bytes read */
 #define LB_MAX_LABELS 8192 /* distinct labels; a file with a new label past this reads as none */
+#define LB_MAGIC 0x334c314du /* "M1L3": the table with name sets ("M1L2" and older tables are rebuilt) */
+/* A file's name set: the track side (ARTISTS) and the album side (ALBUMARTISTS, ...), "track\x1ealbum", a side's names joined by \x1f. An empty
+ * side has no tag. A side with a leading \x1d is one value to split at page time (a single-value tag, or a multi-value tag with one value). */
+#define LB_NAMES 384 /* a set string's bytes with its NUL */
+#define LB_NAME 127 /* the longest name; a side with a longer one is stored empty */
+#define LB_PER 8 /* names per side; a side with more is stored empty */
+#define LB_MAX_SETS 16384 /* distinct sets; a file with a new set past this (or past LB_SET_POOL bytes) has none */
+#define LB_SET_POOL (1u << 20)
+#define LB_SEP_SIDE '\x1e'
+#define LB_SEP_NAME '\x1f'
+#define LB_SPLIT '\x1d'
 
 typedef struct {
     unsigned key; /* lb_key(path) */
     unsigned size; /* the file's size when read */
     char label[LB_MAX]; /* "" = read, no label (not read again until the size changes) */
+    char names[LB_NAMES]; /* the name set, "" = none */
 } lb_add_t;
 
 unsigned lb_key(const char *path);
-/* The worker's read: path's label into out (trimmed, at most size - 1 bytes, UTF-8); its length, 0 when it has none or cannot be read. */
-int lb_probe(const char *path, char *out, unsigned size);
+/* The worker's read: path's label into label (trimmed, at most lsize - 1 bytes, UTF-8), its name set into names ("" when none; nsize 0: not
+ * written); the label's length, 0 when it has none or cannot be read. The file's reads do not depend on names. */
+int lb_probe(const char *path, char *label, unsigned lsize, char *names, unsigned nsize);
+/* The table on the card is of this build's format (a missing or older one: the Home pass reads the library again). */
+int lb_current(void);
 /* The table is read on the first acquire and freed on the last release. */
 void lb_acquire(void);
 void lb_release(void);
@@ -47,6 +63,8 @@ unsigned lb_count(void);
 const char *lb_name(unsigned i);
 /* path's label (acquired), any size; NULL when it has none or no entry. */
 const char *lb_path(const char *path);
+/* path's name set (acquired), any size; NULL when it has none or no entry. */
+const char *lb_names(const char *path);
 /* The two labels are one (ASCII case aside): the Labels page lists them once and a label's albums take either. */
 int lb_same(const char *a, const char *b);
 /* The labels (acquired) as a new deque of class rows (REC_TYPE 4, REC_ID -3 - i, REC_TITLE lb_name(i), copied): the Labels page's rows and Search's. NULL when there is none,

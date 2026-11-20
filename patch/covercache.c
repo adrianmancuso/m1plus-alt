@@ -1172,6 +1172,7 @@ typedef struct {
     char path[CR_PATH];
 } img_t;
 
+#define CB_LBL (LB_MAX + LB_NAMES) /* a CC_LABELS job's slot: its label, then its name set */
 #define CC_ARTIST_JOB 1 /* job_t sec of an artist photo job (a cover job never sets it) */
 #define CC_RECHECK_JOB 2 /* ... of the re-check of one artist: track holds the albums' first tracks, one per line */
 
@@ -1214,7 +1215,7 @@ static struct {
     volatile int
         truncated; /* cc_build_near_step could not queue an album (the set was full, or no memory): cc_build_truncated, kept like stalled */
     char *
-        labels; /* CC_LABELS: cap labels of LB_MAX bytes, job i's at i * LB_MAX (written by the worker before done advances) */
+        labels; /* CC_LABELS: cap slots of CB_LBL bytes, job i's label at i * CB_LBL and its name set LB_MAX after it (written by the worker before done advances) */
 } cb __attribute__((section(".scratch")));
 
 /* Ours, zero-filled like stock's parse_cover_mutex (a default mutex): serialises a job's start (cur, began, seq) with build_watch's claim of a stalled job. Never held over extraction or file I/O. */
@@ -1688,7 +1689,8 @@ static void *cc_worker(void *unused) {
         if (cb.mode == CC_DURATIONS)
             cb.jobs[cb.done].sec = (unsigned)dur_probe(cb.jobs[cb.done].track);
         else if (cb.mode == CC_LABELS)
-            lb_probe(cb.jobs[cb.done].track, cb.labels + (unsigned)cb.done * LB_MAX, LB_MAX);
+            lb_probe(cb.jobs[cb.done].track, cb.labels + (unsigned)cb.done * CB_LBL, LB_MAX,
+                     cb.labels + (unsigned)cb.done * CB_LBL + LB_MAX, LB_NAMES);
         else
             build_art(&cb.jobs[cb.done]);
         ++cb.done;
@@ -1727,7 +1729,7 @@ int cc_build_open(unsigned capacity, int mode) {
         if (capacity > max) capacity = max;
     }
     cb.jobs = calloc(capacity ? capacity : 1, sizeof(job_t));
-    cb.labels = mode == CC_LABELS && cb.jobs ? calloc(capacity ? capacity : 1, LB_MAX) : (char *)0;
+    cb.labels = mode == CC_LABELS && cb.jobs ? calloc(capacity ? capacity : 1, CB_LBL) : (char *)0;
     if (!cb.jobs || (mode == CC_LABELS && !cb.labels)) {
         free(cb.jobs);
         cb.jobs = (job_t *)0;
@@ -1815,9 +1817,10 @@ int cc_build_dur(int i, unsigned *key, unsigned *size, unsigned *sec) {
     return 1;
 }
 
-int cc_build_lbl(int i, unsigned *key, unsigned *size, const char **label) {
+int cc_build_lbl(int i, unsigned *key, unsigned *size, const char **label, const char **names) {
     if (!cb.jobs || cb.mode != CC_LABELS || i < 0 || i >= cb.done) return 0;
-    *key = cb.jobs[i].key, *size = cb.jobs[i].size, *label = cb.labels + (unsigned)i * LB_MAX;
+    *key = cb.jobs[i].key, *size = cb.jobs[i].size, *label = cb.labels + (unsigned)i * CB_LBL;
+    *names = *label + LB_MAX;
     return 1;
 }
 

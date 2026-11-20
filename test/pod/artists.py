@@ -2619,10 +2619,10 @@ def split_lookup_tests(ctx):
 
 def label_table(rows, names):
     """The record labels' table file (patch/labels.c, as test/pod/labels.py builds it) for [(path, size, label index)] and the pool's names."""
-    ents = sorted(((fnv(O['FNV_SEED'], p) or 1), z, l) for p, z, l in rows)
+    ents = sorted(((fnv(O['FNV_SEED'], p) or 1), z, l, 0) for p, z, l in rows)
     pool = b''.join(n.encode() + b'\0' for n in names)
-    body = b''.join(struct.pack('<III', *e) for e in ents) + pool
-    return struct.pack('<5I', 0x324c314d, len(ents), len(names), len(pool), fnv_plain(body)) + body
+    body = b''.join(struct.pack('<4I', *e) for e in ents) + pool
+    return struct.pack('<7I', 0x334c314d, len(ents), len(names), len(pool), 0, 0, fnv_plain(body)) + body
 
 
 def label_page_tests(ctx):
