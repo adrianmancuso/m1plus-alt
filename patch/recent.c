@@ -563,18 +563,21 @@ static void rc_resolve(unsigned i) {
  * rows gets the shelf's albums as indices into albums, most recent first (the build queues them first); returns their count. */
 int recent_rekey(void *albums, unsigned *rows) {
     unsigned i, changed = 0;
-    int n = 0;
+    int n = 0, ready;
     if (!albums) return 0;
     if (!rc.loaded) rc_load();
     if (rc.n) lb_acquire(); /* the albums' artists */
+    ready = rc.n && lb_ready(); /* a table that cannot be read keeps the stored artists of entries it would not move */
     for (i = 0; i < rc.n; ++i) {
         ent_t *e = &rc.ent[i];
         int at = rc_find(albums, e, 0);
         void *row = at >= 0 ? deque_at(albums, (unsigned)at) : (void *)0;
+        int same;
         if (!row) continue;
         if (rows && i < SH_TILES) rows[n++] = (unsigned)at;
-        changed |= rc_artist(e, row); /* (a name the labels scan read since is taken too) */
-        if (e->res && e->ckey == cc_album_key(row)) continue;
+        same = e->res && e->ckey == cc_album_key(row);
+        if (ready || !same) changed |= rc_artist(e, row); /* (a name the labels scan read since is taken too) */
+        if (same) continue;
         e->ckey = cc_album_key(row);
         e->res = 1;
         changed = 1;

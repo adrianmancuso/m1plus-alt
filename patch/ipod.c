@@ -168,7 +168,7 @@ static struct {
     unsigned pc_img[32]; /* bitmap_t is 0x48 bytes */
     int pc_img_ok, pc_any;
     unsigned sig[5]; /* the last painted values of the timer's look: battery, play state, track, position, queue */
-    int lbheld; /* an album list is in front: the labels table is held for its rows' album artists (labels.h lb_album_artist) */
+    int lbheld; /* an album list is in the stack: the labels table is held for its rows' album artists (labels.h lb_album_artist) */
 } ip __attribute__((section(".scratch")));
 
 /* ---------------------------------------------------------------------------
@@ -478,7 +478,9 @@ static int ip_run(int d) {
 static void ip_load(void) {
     struct lvl *l = ip_top();
     void *list;
-    int albums = l->kind == K_ALBUMS || l->kind == K_ARTIST_ALBUMS;
+    int albums = 0, k;
+    for (k = 1; k <= ip.depth; ++k) albums |= ip.st[k].kind == K_ALBUMS || ip.st[k].kind == K_ARTIST_ALBUMS;
+    /* held while an album list is in the stack: its album and back read it once */
     if (albums && !ip.lbheld) lb_acquire();
     if (!albums && ip.lbheld) lb_release();
     ip.lbheld = albums;

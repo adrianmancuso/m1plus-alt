@@ -40,6 +40,7 @@ class AM(SG.SongsMachine):
     na_at_open = None     # Continue with Next Album's state as Now Playing opened (the load happens there)
     load_on_open = False  # run the payload's na_on_load for the queue load the open makes (mclLoadPlayList's hook)
     scoped = ARTIST       # the artist an artist's / composer's album page was reached through (loadAlbumList left it in the record)
+    artist_rows = None    # the names albums_show_artist finds a row for (-1 for the others); None: every name
 
     def tracks_of(self, album): return list((self.album_tracks or {}).get(album, []))
 
@@ -86,6 +87,7 @@ class AM(SG.SongsMachine):
             self.calls.append(('albums_show_label', self.read_cstr(a0), a1))
         elif name == 'albums_show_artist':   # the artist's Albums page (patch/albums.c; mocked by label_machine and artist_machine): the name it was asked for and the window it is to close
             self.calls.append(('albums_show_artist', utf(self.read_cstr(a0)), a1))
+            if self.artist_rows is not None and utf(self.read_cstr(a0)) not in self.artist_rows: ret = -1   # no row: nothing changed
         else:
             return super()._hook(u, address, size, _)
         u.reg_write(UC_MIPS_REG_V0, ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
@@ -1537,15 +1539,29 @@ def album_artist_tests(ctx):
     expect(at(m, tx) == 'Gentle Fire' and at(m, tx + tw - 1) == 'Gentle Fire', f'Split Artists on: the line opens Gentle Fire ({at(m, tx)})')
     m = artist_machine('Christian Wolff', names='Christian Wolff\x1eGentle Fire', atype=1)
     expect(at(m, tx) == 'Gentle Fire', f'the Album Artists view: the line opens Gentle Fire ({at(m, tx)})')
-    for last, want in (('Christian Wolff', None), ('Gentle Fire', 'Gentle Fire')):
+    # several album artists in the Album Artists view: the first name's row, else the field's (never the joined text)
+    for rows, want in ((None, 'Anna'), ({'Anna; Ben'}, ['Anna', 'Anna; Ben'])):
+        m = artist_machine('Anna; Ben', names='Anna; Ben\x1eAnna\x1fBen', atype=1)
+        m.artist_rows = rows
+        expect(line(m) == 'Anna & Ben' and at(m, tx) == want, f'the Album Artists view, "Anna & Ben", rows {rows}: tries {want} ({at(m, tx)})')
+    # Split off in the Artists view: the album artist's row when it has one, else the field's when a track carries it
+    for last, rows, want in (('Christian Wolff', None, 'Gentle Fire'), ('Christian Wolff', {'Christian Wolff'}, ['Gentle Fire', 'Christian Wolff']),
+                             ('Gentle Fire', {'Gentle Fire'}, 'Gentle Fire')):
         m = album_machine(artist='Christian Wolff')
         m.setword(m.songs[-1] + O['REC_ARTIST'], m.cstr(last))
         m.fs[SPLIT_OFF[0]] = b'0\n'; m.setword(pod.DATA['ARTIST_TYPE'][0], 0)
         m.fs[LBF] = sibling('labels').table([('/mnt/mmc/m/0.flac', 10, 0, 1)], [], sets=['Christian Wolff\x1eGentle Fire'])
         m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
+        m.artist_rows = rows
         assert open_album(m)[0] == 0
-        expect(line(m) == 'Gentle Fire' and at(m, tx) == want,
-               f'Split off, the Artists view, the last track by {last}: {"Gentle Fire" if want else "no target (no Artists row)"} ({at(m, tx)})')
+        expect(line(m) == 'Gentle Fire' and at(m, tx) == want, f'Split off, the Artists view, the last track by {last}, rows {rows}: tries {want} ({at(m, tx)})')
+    # the line is the album row's first track's (the grid's), not the first listed track's
+    m = album_machine(artist='Anna')
+    m.setword(m.row + O['REC_PATH'], m.cstr('/mnt/mmc/m/3.flac'))
+    m.fs[LBF] = sibling('labels').table([('/mnt/mmc/m/0.flac', 10, 0, 1), ('/mnt/mmc/m/3.flac', 10, 0, 2)], [], sets=['Anna\x1eWrong', 'Anna\x1eRight'])
+    m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
+    assert open_album(m)[0] == 0
+    expect(line(m) == 'Right', f"the line follows the album row's first track, not the list's first ({line(m)!r})")
     # the table is held for the page's life and released with it
     m = artist_machine('Christian Wolff', names='Christian Wolff\x1eGentle Fire')
     held = lambda: m.call(PSYMS['lb_names'], a0=m.cstr('/mnt/mmc/m/0.flac'), count=400000) != 0

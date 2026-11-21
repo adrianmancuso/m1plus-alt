@@ -219,9 +219,10 @@ int covlist_open(int kind, const unsigned short *idx, unsigned n) {
         for (i = 0; cv.idx && i < setfiles_old_n(); ++i)
             if (setfiles_old_present(i)) cv.idx[cv.n++] = (unsigned short)i;
     } else {
+        /* the rows' album artists and the Artist order's (one read), released with the page */
+        lb_acquire(), cv.lbheld = 1;
         cv.albums = cc_albums();
         cv.order = cc_album_order(cv.albums);
-        lb_acquire(), cv.lbheld = 1; /* the rows' album artists, released with the page */
         m = cv.albums ? deque_size(cv.albums) : 0;
         cv.idx = n ? calloc(n, sizeof *cv.idx) : (unsigned short *)0;
         for (i = 0; cv.idx && i < n; ++i)

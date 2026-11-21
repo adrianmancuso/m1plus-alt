@@ -908,11 +908,33 @@ static int so_tkey_cmp(unsigned a, unsigned b) {
     return d ? (so_rev ? -d : d) : a < b ? -1 : a > b;
 }
 
-/* The key texts of the albums being sorted: even i the artist of row i / 2 (a library row's first track's album side, labels.h lb_album_side, the table held by so_order; else its
- * REC_ARTIST), odd i its title. */
+/* so_order's album artists of a library sort: row i's as shown (lb_album_join of its first track's album side), NULL for a row without one; one block after the pointers. */
+static const char **so_aa __attribute__((section(".scratch")));
+
+static const char **so_artists(unsigned n) {
+    unsigned i, pool = 0;
+    const char **a, *s;
+    char *p;
+    if (!lb_ready()) return (const char **)0; /* (no table: no lookups) */
+    for (i = 0; i < n; ++i)
+        if ((s = lb_album_side(cc_str(so_rec[i], REC_PATH))) != (const char *)0) pool += lb_album_len(s) + 1;
+    if (!pool || !(a = calloc(1, n * sizeof *a + pool))) return (const char **)0;
+    for (i = 0, p = (char *)(a + n); i < n; ++i)
+        if ((s = lb_album_side(cc_str(so_rec[i], REC_PATH))) != (const char *)0) {
+            unsigned l = lb_album_len(s) + 1;
+            a[i] = lb_album_join(s, p, l), p += l;
+        }
+    return a;
+}
+
+/* The key texts of the albums being sorted: even i the artist of row i / 2 (a library row's album artist as shown, so_aa, the table held by so_order; with no memory for them its raw
+ * album side; else its REC_ARTIST), odd i its title. */
 static const char *so_text(const void *ctx, unsigned i) {
     void *r = ((void *const *)ctx)[i / 2];
-    const char *s = i & 1 || so_src ? (const char *)0 : lb_album_side(cc_str(r, REC_PATH));
+    const char *s = i & 1 || so_src ? (const char *)0
+                    : so_aa         ? so_aa[i / 2]
+                    : lb_ready()    ? lb_album_side(cc_str(r, REC_PATH))
+                                    : (const char *)0;
     return s ? s : cc_str(r, i & 1 ? REC_ALBUM : REC_ARTIST);
 }
 
@@ -1106,7 +1128,10 @@ static unsigned *so_order(void *albums, int mode, int rev, int src, unsigned **y
     if (v && so_rec) {
         for (i = 0; i < n; ++i) v[i] = i, so_rec[i] = deque_at(albums, i);
         if (mode == CC_SORT_ARTIST) {
-            if (!src) lb_acquire(), held = 1; /* the album sides (the keys point into the table until they are freed) */
+            if (!src) { /* the album artists (the keys point into them until they are freed) */
+                lb_acquire(), held = 1;
+                so_aa = so_artists(n);
+            }
             so_key = cc_name_keys(2 * n, so_text, so_rec);
         } else if (mode == CC_SORT_TITLE)
             so_key = cc_name_keys(n, so_title, so_rec);
@@ -1127,6 +1152,8 @@ static unsigned *so_order(void *albums, int mode, int rev, int src, unsigned **y
                                              : so_year_cmp);
     free(so_rec);
     if (mode == CC_SORT_ARTIST || mode == CC_SORT_TITLE) free((void *)so_key);
+    free((void *)so_aa);
+    so_aa = (const char **)0;
     if (held) lb_release();
     free(so_rank);
     if (ykeep && v && mode == CC_SORT_YEAR && so_year)

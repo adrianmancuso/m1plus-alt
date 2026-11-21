@@ -48,6 +48,8 @@ int lb_current(void);
  * and taken back by the next first acquire while the file's state is the same and nothing changed it in memory (lb_version); anything else reads the file. */
 void lb_acquire(void);
 void lb_release(void);
+/* The table is held and has entries (a missing, empty or unreadable file has none): a NULL lookup then means the path has no entry. */
+int lb_ready(void);
 /* path's label when its entry has this size ("" = it has none); NULL when there is no entry or the size differs (it must be read). */
 const char *lb_file(const char *path, unsigned size);
 /* A track record's label: as lb_file for its file's size; NULL when not read yet (*size, when given, the size to read it with). */
@@ -69,13 +71,16 @@ const char *lb_path(const char *path);
 /* path's name set (acquired), any size; NULL when it has none or no entry. */
 const char *lb_names(const char *path);
 /* path's album side (acquired): the text after LB_SEP_SIDE (a leading LB_SPLIT skipped), its names joined by LB_SEP_NAME, NUL-ended, valid while the table is held; NULL when it has
- * none. The Artist order's key. */
+ * none. */
 const char *lb_album_side(const char *path);
 /* lb_album_artist's out: a side of LB_PER names with ", " and " & " between them */
 #define LB_ALBUM_ARTIST (LB_NAMES + 2 * LB_PER)
-/* The artist an album row (a local library row: REC_PATH its first track) shows (docs/modules/labels.md "Album artist"): its first track's album side (acquired), the names joined
- * "A", "A & B", "A, B & C" (a side of one value as it is) into out (cut at a character boundary to size - 1 bytes); else (no entry, no album side, a table not held) the row's
- * REC_ARTIST. Returns out or that field. */
+/* An album side (lb_album_side) as shown: the names joined "A", "A & B", "A, B & C" (a side of one value as it is) into out, cut to size - 1 bytes at a character boundary and never
+ * inside a separator; strlen of the whole join is lb_album_len(side). Returns out. */
+const char *lb_album_join(const char *side, char *out, unsigned size);
+unsigned lb_album_len(const char *side);
+/* The artist an album row (a local library row: REC_PATH its first track) shows (docs/modules/labels.md "Album artist"): its first track's album side (acquired), joined by
+ * lb_album_join into out; else (no entry, no album side, a table not held) the row's REC_ARTIST. Returns out or that field. */
 const char *lb_album_artist(void *rec, char *out, unsigned size);
 /* The two labels are one (ASCII case aside): the Labels page lists them once and a label's albums take either. */
 int lb_same(const char *a, const char *b);

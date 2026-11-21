@@ -56,10 +56,13 @@ A file with no set falls back to its stock artist field. The artist page's secti
 
 A local album row's artist is its first track's (`REC_PATH`) album side, not the row's `REC_ARTIST`
 (the first track's artist). `lb_album_side(path)` returns the side, with a leading `LB_SPLIT`
-skipped, or NULL. `lb_album_artist(rec, out, size)` joins its names as `A`, `A & B` or
-`A, B & C` into `out` (`LB_ALBUM_ARTIST` bytes; a cut ends at a character boundary). A split single
-value is shown as it is. With no entry, no album side or the table not held, it returns the row's
-`REC_ARTIST`. The stock SQL and the Navidrome source are unchanged.
+skipped, or NULL. `lb_album_join(side, out, size)` joins its names as `A`, `A & B` or
+`A, B & C` (`LB_ALBUM_ARTIST` bytes hold any side; a cut ends at a character boundary, never inside
+a separator, and drops a separator with nothing after it; `lb_album_len` is the whole length).
+`lb_album_artist(rec, out, size)` is that join of the row's side. A split single value is shown as
+it is. With no entry, no album side or the table not held, it returns the row's `REC_ARTIST`.
+`lb_ready()` says the table is held and has entries, so a NULL lookup means "no entry" rather than
+"no table". The stock SQL and the Navidrome source are unchanged.
 
 Callers hold the table while they show rows: the Albums grid and list and the Artist sort
 ([albums](albums.md)), the album page's artist line ([album page](album-page.md)), Cover Flow,

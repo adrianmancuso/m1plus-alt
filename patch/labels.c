@@ -760,6 +760,8 @@ void lb_acquire(void) {
     if (ok) memcpy(lb.st, st, sizeof st), lb.sver = lb_ver, lb.sok = 1;
 }
 
+int lb_ready(void) { return lb.users && lb.n; }
+
 void lb_release(void) {
     if (!lb.users || --lb.users) return;
     free(lb.seen);
@@ -840,9 +842,9 @@ const char *lb_album_side(const char *path) {
     return *t ? t : (const char *)0;
 }
 
-/* n bytes of s after out's used bytes, as many as fit before size - 1 (not inside a character); 0 when it did not all fit. */
-static int lb_join(char *out, unsigned size, unsigned *used, const char *s, unsigned n) {
-    unsigned room = size - 1 - *used, k = n < room ? n : room;
+/* n bytes of s after out's used bytes, as many as fit before size - 1 (not inside a character; whole: all or none); 0 when it did not all fit. */
+static int lb_join(char *out, unsigned size, unsigned *used, const char *s, unsigned n, int whole) {
+    unsigned room = size - 1 - *used, k = n < room ? n : whole ? 0 : room;
     if (k < n)
         while (k && ((unsigned char)s[k] & 0xc0) == 0x80) --k;
     memcpy(out + *used, s, k);
@@ -851,19 +853,38 @@ static int lb_join(char *out, unsigned size, unsigned *used, const char *s, unsi
     return k == n;
 }
 
-const char *lb_album_artist(void *rec, char *out, unsigned size) {
-    const char *s = rec ? lb_album_side(cc_str(rec, REC_PATH)) : (const char *)0, *p, *e;
+unsigned lb_album_len(const char *side) {
+    unsigned n = 0, seps = 0;
+    for (; side && side[n]; ++n) seps += side[n] == LB_SEP_NAME;
+    return n + seps + (seps ? 1 : 0); /* each separator ", " (one byte more), the last " & " (two) */
+}
+
+const char *lb_album_join(const char *s, char *out, unsigned size) {
+    const char *p, *e;
     unsigned used = 0, names = 1, k = 0;
-    if (!s || !out || size < 2) return rec ? cc_str(rec, REC_ARTIST) : "";
-    for (p = s; *p; ++p) names += *p == LB_SEP_NAME;
+    if (!out || !size) return out;
     out[0] = 0;
+    if (!s || size < 2) return out;
+    for (p = s; *p; ++p) names += *p == LB_SEP_NAME;
     for (p = s;; p = e + 1, ++k) {
+        unsigned was = used;
         for (e = p; *e && *e != LB_SEP_NAME; ++e) {
         }
-        if (k && !lb_join(out, size, &used, k + 1 == names ? " & " : ", ", k + 1 == names ? 3 : 2)) break;
-        if (!lb_join(out, size, &used, p, (unsigned)(e - p)) || !*e) break;
+        if (k && !lb_join(out, size, &used, k + 1 == names ? " & " : ", ", k + 1 == names ? 3 : 2, 1)) break;
+        if (!lb_join(out, size, &used, p, (unsigned)(e - p), 0)) {
+            /* (no byte of the name fits: no separator either) */
+            if (k && used == was + (k + 1 == names ? 3 : 2)) out[used = was] = 0;
+            break;
+        }
+        if (!*e) break;
     }
     return out;
+}
+
+const char *lb_album_artist(void *rec, char *out, unsigned size) {
+    const char *s = rec ? lb_album_side(cc_str(rec, REC_PATH)) : (const char *)0;
+    if (!s || !out || size < 2) return rec ? cc_str(rec, REC_ARTIST) : "";
+    return lb_album_join(s, out, size);
 }
 
 int lb_current(void) {

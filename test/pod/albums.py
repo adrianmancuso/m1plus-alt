@@ -3037,6 +3037,10 @@ def album_artist_tests(ctx):
     m = sort_machine(AA_LIB, [], **{SORT_FILE: b'1\n', '/mnt/mmc/.m1plus/labels': table})
     open_grid(m)
     expect(shown(m) == AA_ARTIST_ORDER, f'the Artist order sorts by the album\'s artist ({shown(m)})')
+    # on the text shown: "Alpha, Beta & Cara" after "Alpha!" ('!' before ','), where the names joined by \x1f would come first
+    m = sort_machine([('Omega', 'X'), ('Zeta', 'Alpha!')], [], **{SORT_FILE: b'1\n', '/mnt/mmc/.m1plus/labels': A.names_table({'/mnt/mmc/m/0/1.flac': 'X\x1eAlpha\x1fBeta\x1fCara'})})
+    open_grid(m)
+    expect(shown(m) == ['Zeta', 'Omega'], f'the Artist order sorts on the joined text shown ({shown(m)})')
     m = sort_machine(AA_LIB, [], **{SORT_FILE: b'1\n'})
     open_grid(m)
     expect(shown(m) == ['Explorations', 'Spectra Vol. 2', 'Kind of Blue', 'Spectra Vol. 1', 'Trio'],

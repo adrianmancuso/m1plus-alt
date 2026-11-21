@@ -1321,6 +1321,13 @@ def refresh_and_fallback_tests(ctx):
     m.calls = []; m.call(PSYMS['recent_rekey'], a0=rows, a1=0, count=40000000)
     expect('rename' not in m.names(), 'keys that already match: nothing written')
     m.call(PSYMS['recent_rekey'], a0=0, a1=0, count=400000)
+    # no labels table to read: a resolved entry whose key matches keeps the artist it stored (an album artist read earlier), nothing written
+    kept = [(e[0], album_key('Various Artists', ALBUMS[i][1]), 1, e[3], 'Gentle Fire') + e[5:] for i, e in enumerate(ents(3))]
+    m = row_machine(); m.fs[RECENT] = pod_recent.dump(kept); m.start(); m.first(); m.decode_all()
+    rows = m.new_deque(m.showlist); m.calls = []
+    m.call(PSYMS['recent_rekey'], a0=rows, a1=0, count=40000000)
+    got = pod_recent.parse(m.fs[RECENT])
+    expect(all(e[4] == 'Gentle Fire' for e in got) and 'rename' not in m.names(), f'no labels table: the stored artists are kept, nothing written ({[e[4] for e in got]})')
     # an album the library does not list: asked once, not again
     m = row_machine(); library(m, rows=[('Other', 'Y', '/o/1.flac')]); m.start(); m.clock = 1000 + O['RC_RESOLVE_MS']
     ls = []

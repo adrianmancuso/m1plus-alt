@@ -262,11 +262,11 @@ Title and Artist A-Z, Recently Added and Year newest first.
   by value, symbols and scripts with no initial first under "#"; ties keep the stock position; with no memory for the keys, the stock list, backwards for Z-A).
   Stock's own title comparator puts symbol-led titles after Z and kana after Latin, which no section
   labelling can show.
-- **Artist**: the album's artist (a local row's first-track album side, `lb_album_side`, else the
-  row's artist; [labels](labels.md#album-artist)), then title, each by the name order
+- **Artist**: the album's artist as shown (a local row's first-track album side joined by
+  `lb_album_join`, else the row's artist; [labels](labels.md#album-artist)), then title, each by the name order
   ([artists](artists.md) "Order and the album Artist rule"). Unknown Album (id -1) is last. The
-  sort holds the labels table while it builds its keys; 4,000 albums cost about 37.9M payload
-  instructions with an album side each, against 34.6M without a table.
+  sort holds the labels table while it builds its keys; 4,000 albums cost about 39.8M payload
+  instructions with an album side each, against 32.8M without a table.
 - **Recently Added** ranks each album by its newest song (`time_create`), **Year** by the earliest
   year tag (1000..2999) among its tracks, newest first, albums with no year last. Both read the
   library song list once (`loadLocalClassList(0xf001)` under `sort_flag` 3; the flag and browsing

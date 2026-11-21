@@ -46,6 +46,7 @@
 
 #define ROW LIST_ROW_H
 #define AB_NAMES 8 /* the artist line's names (as_album_names gives at most 8) */
+#define AB_PATH 512 /* the album row's path kept for its album artist */
 #define AB_AW 256 /* the artist text's characters measured (the browsing record's field is 0x100 bytes) */
 #define AB_OPEN 32000 /* the outer targets' open ends */
 
@@ -121,6 +122,10 @@ static struct {
         cp; /* src: the shared cover poll (patch/libsrc.c ls_cover_poll): asks for the header cover again and turns its spinner */
     grid_t hg; /* the cover: one tile, AH_ART px with AH_CORNER px corners cut in the alpha */
     grid_t g; /* the tracks' texts: the ring (a tile holds a title cut to its width; no cover) */
+    /* the album row's REC_PATH (the track the Albums grid reads its artist from); "" when it did not fit: the first listed track's */
+    char apath[AB_PATH];
+    /* the whole line's second try (ab.an offset + 1; 0 none): the field's row when the album artist's has none */
+    unsigned short alt;
 } ab __attribute__((section(".scratch")));
 
 static int ab_on_stale(const void *unused);
@@ -639,11 +644,28 @@ static const char *ab_artist(void) {
     return (const char *)ab.ci + (ab.cls == CLASS_14 ? CLASSINFO_ARTIST_14 : CLASSINFO_ARTIST);
 }
 
-/* The artist line of the stock library's page: the album's artist (its first track's album side, labels.h lb_album_artist) when it has one, else the field; a composer's album keeps
- * the field. */
+/* The track the album's artist is read from: the album row's (as the Albums grid reads it), else the first listed track's. */
+static const char *ab_path(void) {
+    return ab.apath[0] ? ab.apath : ab.count && ab.list ? cc_str(deque_at(ab.list, 0), REC_PATH) : "";
+}
+
+/* The album side of the stock library's page (labels.h lb_album_side), NULL for none; a composer's album has none. */
+static const char *ab_side(void) {
+    return ab.lbheld && ab.cls != CLASS_14 ? lb_album_side(ab_path()) : (const char *)0;
+}
+
+/* The artist line of the stock library's page: the album's artist (its album side joined, labels.h lb_album_join) when it has one, else the field. */
 static const char *ab_line(void) {
-    void *t = ab.lbheld && ab.cls != CLASS_14 && ab.count && ab.list ? deque_at(ab.list, 0) : (void *)0;
-    return t && lb_album_side(cc_str(t, REC_PATH)) ? lb_album_artist(t, ab.aa, sizeof ab.aa) : ab_artist();
+    const char *s = ab_side();
+    return s ? lb_album_join(s, ab.aa, sizeof ab.aa) : ab_artist();
+}
+
+/* A track of the album carries name as its artist: the Artists view has its row. */
+static int ab_carried(const char *name) {
+    unsigned i;
+    for (i = 0; i < ab.count; ++i)
+        if (!cc_nocase(cc_str(deque_at(ab.list, i), REC_ARTIST), name)) return 1;
+    return 0;
 }
 
 /* "1959 . 8 tracks" when a track carries a year (the first that does), else "8 tracks". */
@@ -748,14 +770,14 @@ static int ab_prefix_w(unsigned *w, int n) {
 
 /* The artist line's targets (the line's text set): Split Artists on (and not the Album Artists view) one per name of the album (as_album_names: its first track's album artists, else its
  * artists, else the field split as the sections split it), each found in the text and measured; the boundary between two the middle of the gap between them, the outer ones open. A name
- * the text does not hold has no target; none found, the whole line is the first name's. Else the whole line is the field's (the stock Artists row of it; in the Artists view only when a
- * track carries the field). None on a source's page, a composer's album or while the tracks are not read. */
+ * the text does not hold has no target; none found, the whole line is the first name's. Else the whole line opens the album artist's row (its first name), else the field's (see the
+ * branch). None on a source's page, a composer's album or while the tracks are not read. */
 static void ab_artist_ranges(void) {
     const char *field = ab_line(), *p;
     const unsigned *t;
     unsigned w[AB_AW + 1], i;
     int n = 0, k, j, s[AB_NAMES], e[AB_NAMES], x0[AB_NAMES], x1[AB_NAMES], off[AB_NAMES], m = 0;
-    ab.nar = 0, ab.atw = 0;
+    ab.nar = 0, ab.atw = 0, ab.alt = 0;
     if (ab.src || ab.cls == CLASS_14 || ab.wait || !ab.count || !ab.list || !*field) return;
     t = widget_get_text(ab.hartist);
     if (!t || !*t) return;
@@ -763,17 +785,25 @@ static void ab_artist_ranges(void) {
     w[i] = 0;
     ab.atw = m1_text_w(ab.hartist, w);
     if (*(volatile int *)ARTIST_TYPE != 1 && as_mask()) {
-        n = as_album_names(field, cc_str(deque_at(ab.list, 0), REC_PATH), ab.an, sizeof ab.an);
+        n = as_album_names(field, ab_path(), ab.an, sizeof ab.an);
         if (n <= 0) return;
     } else {
-        /* the Artists view's rows are the library's distinct track artists: a track here carrying the field is its row (none: no target, as albums_show_artist would find none). The
-         * Album Artists view's rows cannot be known without a query that replaces the page's list: the line stays the field's. */
-        if (*(volatile int *)ARTIST_TYPE != 1) {
-            i = 0;
-            while (i < ab.count && cc_nocase(cc_str(deque_at(ab.list, i), REC_ARTIST), field)) ++i;
-            if (i == ab.count) return;
+        /* The whole line opens the album artist's row (the album side's first name; no side: the field), else the field's (ab.alt; the tap tries them in turn). The Artists view's
+         * rows are the library's distinct track artists: a track here carrying a name is its row; the album artist with no such track is tried only before a field that has one (none
+         * of either: no target). The Album Artists view's rows cannot be known without a query that replaces the page's list: both stay targets (no row: nothing). */
+        const char *s = ab_side(), *f = ab_artist();
+        int aa = *(volatile int *)ARTIST_TYPE == 1, fc;
+        unsigned a;
+        for (a = 0; s && s[a] && s[a] != LB_SEP_NAME; ++a) {
         }
-        snprintf(ab.an, sizeof ab.an, "%s", field);
+        if (s && a && a < sizeof ab.an)
+            memcpy(ab.an, s, a), ab.an[a] = 0;
+        else
+            snprintf(ab.an, sizeof ab.an, "%s", f);
+        a = strlen(ab.an) + 1;
+        fc = cc_nocase(ab.an, f) && *f && strlen(f) < sizeof ab.an - a && (aa || ab_carried(f));
+        if (!fc && !aa && !ab_carried(ab.an)) return;
+        if (fc) memcpy(ab.an + a, f, strlen(f) + 1), ab.alt = (unsigned short)(a + 1);
     }
     for (k = 0, p = ab.an; k < n; ++k, p += strlen(p) + 1) { /* each name found, left to right in the text */
         int b = ab_find(field, p, s, e, m);
@@ -1142,9 +1172,10 @@ static int ab_on_up(void *ctx, void *e) {
         return RET_OK;
     }
     if (ar && e && ab.view && m1_tap_near(&ab.tap, e) && ab_on_artist(e) == ar) {
-        albums_show_artist(
-            ab.an + ab.ar[ar - 1].off,
-            ab.win); /* (the artist's page over this one, or our open Albums page swaps to it and this page closes) */
+        /* (the artist's page over this one, or our open Albums page swaps to it and this page closes; no row: the field's) */
+        unsigned alt = ab.alt;
+        void *win = ab.win;
+        if (albums_show_artist(ab.an + ab.ar[ar - 1].off, win) == -1 && alt) albums_show_artist(ab.an + alt - 1, win);
         return RET_OK;
     }
     if (a < 0 || !e || !ab.view) return RET_OK;
@@ -1258,15 +1289,21 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
     unsigned key;
     int fresh;
     void *copy = (void *)0;
+    char apath[AB_PATH];
     if (ab.win || !row || (!src && I(row, REC_ID) == ID_ALL_SONGS))
         return -1; /* (a source's synthetic ids reach -2 too) */
     key = cc_album_key(row);
     if (src) { /* the page keeps its own copy of the row: it is the scope of every read of the tracks */
         copy = so_row_deque(row);
         if (!copy) return -1;
-    } else
+    } else { /* (the row's path first: the query replaces the list the row is in) */
+        const char *p = cc_str(row, REC_PATH);
+        apath[0] = 0;
+        if (strlen(p) < sizeof apath) memcpy(apath, p, strlen(p) + 1);
         loadAlbumdetailList((int)cls, row);
+    }
     memset(&ab, 0, sizeof ab);
+    if (!src) memcpy(ab.apath, apath, sizeof apath);
     ab.cover_key = key;
     if (src) {
         ab.src = src, ab.srow_d = copy;

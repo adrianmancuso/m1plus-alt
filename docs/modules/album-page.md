@@ -51,9 +51,10 @@ the label, comes to the top and this page closes; Back there returns to the Albu
 view ([albums](albums.md#by-sections)). A drag scrolls,
 and select mode, no label or the title line open nothing.
 
-The artist line of a library page is the album's artist (`ab_line`: the first track's album side
-joined by [labels](labels.md#album-artist) `lb_album_artist`), else the class row's artist field; a
-composer's album and a source's page keep the field. The taps below read the line as shown.
+The artist line of a library page is the album's artist (`ab_line`: the album side of the album
+row's first track, `REC_PATH`, copied before the track list replaces the row, so the line matches
+the grid; joined by [labels](labels.md#album-artist) `lb_album_join`), else the class row's artist
+field; a composer's album and a source's page keep the field. The taps below read the line as shown.
 
 A tap on the artist line (content y 246..265, x 17..303; the line stays grey) opens that artist's
 albums (`albums_show_artist(name, ab.win)`), with Back as for the label. With Split Artists on (not
@@ -62,10 +63,12 @@ album side, else its track side, else the field split as the sections split it, 
 found in the text (whole words, case aside) owns its own width. The boundary between two names is the
 middle of the separator gap, and the outer space belongs to the first and last name. A line wider
 than 286 px uses the label's scroll offset (`xoffset`). One name, or none found, makes the whole
-line open the first name. Split off or Album Artists: the whole line opens the library row of the
-field. In the Artists view the line is a target only when a track of the album carries the field
-as its artist (that track's Artists row exists); in Album Artists the rows are not known without a
-query that would replace the page's list, so the line stays a target (no row: nothing). A source's page, a composer's album (`CLASS_14`), select mode, loading and a
+line open the first name. Split off or Album Artists: the whole line opens the first album artist's
+row (the album side's first name), and when that has none (`albums_show_artist` -1) the field's
+row, so a joined "A & B" is never the target. In the Artists view a name is tried only when a
+track of the album carries it as its artist (that track's Artists row exists), and the line is no
+target when neither is carried; in Album Artists the rows are not known without a query that would
+replace the page's list, so both are tried (no row: nothing). A source's page, a composer's album (`CLASS_14`), select mode, loading and a
 drag open nothing. Preview: `tools/preview/preview_albumartist.py`. A library page holds the labels
 table (`lb_acquire` / `lb_release`) while it is open, with or without the label widget. Reading it when nothing else holds it adds
 about 0.4M payload instructions to the open's 7.3M with 2,000 files and 300 labels; a table kept

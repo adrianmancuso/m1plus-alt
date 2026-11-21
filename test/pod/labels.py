@@ -586,7 +586,21 @@ def names_table_tests(ctx):
     expect(struct.unpack_from('<7I', m.fs[LBF])[4] == 2 and set_of(m, '/e.flac') == S3, 'a set already there is found again after the prune')
     fn(m, 'lb_pass_begin'); fn(m, 'lb_pass_seen', m.cstr('/b.flac')); fn(m, 'lb_pass_end')
     expect(parse(m.fs[LBF], sets=True) == {key('/b.flac'): (20, '', S2)}, 'a pass drops the files nobody named, and their sets')
+    expect(fn(m, 'lb_ready') == 1, 'held with entries: ready')
     fn(m, 'lb_release')
+    expect(fn(m, 'lb_ready') == 0, 'released: not ready')
+    m2 = Machine(); fn(m2, 'lb_acquire')
+    expect(fn(m2, 'lb_ready') == 0, 'held, no table on the card: not ready (a NULL lookup says nothing)')
+
+    # an album side as shown (lb_album_join): a cut never ends inside a separator or a character
+    out = m.malloc(64)
+    join = lambda side, size: utf8(m, fn(m, 'lb_album_join', m.cstr(side), out, size))
+    three = 'Anna' + NAME + 'Ben' + NAME + 'Cara'
+    got = [join(three, s) for s in (64, 17, 16, 8, 7, 6, 5)]
+    expect(got == ['Anna, Ben & Cara', 'Anna, Ben & Cara', 'Anna, Ben & Car', 'Anna, B', 'Anna', 'Anna', 'Anna'] and fn(m, 'lb_album_len', m.cstr(three)) == 16,
+           f'cut at sizes 64 .. 5: whole separators, a name cut, a separator with nothing after it dropped ({got})')
+    got = [join('ÜÜ', 4), join('Ab' + NAME + 'ÜÜ', 8)]
+    expect(got == ['Ü', 'Ab & Ü'], f'a cut inside a two-byte character drops it ({got})')
 
     # an M1L2 table is ignored and rebuilt
     m = Machine(); m.fs[LBF] = old_table([('/a.flac', 10, 1)], ['A'])
