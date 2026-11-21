@@ -285,9 +285,11 @@ nanoseconds, inode) is the same; a toggle forgets the parsed setting.
 
 `as_state` (`patch/artsplit.c`) takes, before a query, what the split's answers depend on
 (`AS_SIG` words): the state (size, mtime, nanoseconds, inode) of `/mnt/data/database.db`, its
-`-wal` and its `-journal`; the labels table file; `artist-exceptions.txt`; `lb_version()` (the
-labels' clears, merges and pruning passes in memory); the setting (on, mask). Nothing is kept when
-`database.db` does not stat.
+`-wal` and its `-journal`; the labels table file; `artist-exceptions.txt` plus a count of its
+failed reads; `lb_version()` (the labels' clears, merges and pruning passes in memory); the
+setting (on, mask). Nothing is kept when `database.db` does not stat. The parsed exceptions file is
+kept by its state only after a successful read (or for an empty file); a file that stats but fails
+to read is read again next time, and answers made without it are rebuilt.
 
 - **Rows** (`as_rows_sig`, `ar.sig`): the state plus the songs' count and a hash of their paths
   and artist fields. On foreground `as_rows_same` keeps the rows when the state is the same. A

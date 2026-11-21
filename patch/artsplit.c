@@ -150,9 +150,10 @@ typedef struct {
     int held; /* the names are the kept file's (ase): one of its users */
 } as_opts_t;
 
-/* The exceptions file as last read and split into names, kept while its state is the same; not replaced while options point into it (users). */
+/* The exceptions file as last read and split into names, kept while its state is the same; not replaced while options point into it (users). A read that fails (a file that stats but cannot
+ * be read: the card busy) is not kept: ok stays 0 so the next options read it again, and bad counts the failures so answers made without the names are not kept either (as_state). */
 static struct {
-    unsigned st[4], n, users;
+    unsigned st[4], n, users, bad;
     int ok;
     char *buf;
     const char *ex[AS_EXC_MAX];
@@ -197,12 +198,14 @@ static void as_opts_mask(as_opts_t *a, unsigned mask) {
             ase.buf = m1_read_file(AS_EXCEPTIONS, AS_EXC_BYTES, &n);
             ase.n = as_exc_parse(ase.buf, n, ase.ex, AS_EXC_MAX);
             memcpy(ase.st, st, sizeof st);
-            ase.ok = 1;
+            ase.ok = ase.buf || !st[0]; /* (read, or an empty file: m1_read_file has nothing to return) */
+            if (!ase.ok) ++ase.bad;
         }
         for (i = 0; i < ase.n; ++i) a->ex[ne++] = ase.ex[i];
         a->held = 1, ++ase.users;
     } else { /* no state (absent, or the card's file cannot be stat'ed), or a new copy while the old one is in use: read for these options alone */
         a->buf = m1_read_file(AS_EXCEPTIONS, AS_EXC_BYTES, &n);
+        if (!a->buf && st[0]) ++ase.bad; /* (a file that stats with bytes in it but cannot be read) */
         ne += as_exc_parse(a->buf, n, a->ex + ne, AS_EXC_MAX);
     }
     a->o.except = a->ex;
@@ -218,7 +221,7 @@ static int as_opts(as_opts_t *a) {
 }
 
 /* What the answers are made from (patch/artsplit.h AS_SIG), taken before a query: the library database's files (words 0..11), whether database.db stats (12; the return value: only then is
- * an answer kept), the labels table file (13..16), the exceptions file (17..20), the labels' changes in memory (21, lb_version), the setting (22, 23). */
+ * an answer kept), the labels table file (13..16), the exceptions file (17..20; 20 also counts its failed reads, ase.bad), the labels' changes in memory (21, lb_version), the setting (22, 23). */
 static int as_state(unsigned *st) {
     unsigned v;
     int on;
@@ -227,6 +230,7 @@ static int as_state(unsigned *st) {
     as_fstat(AS_DB "-journal", st + 8);
     as_fstat(LB_FILE, st + 13);
     as_fstat(AS_EXCEPTIONS, st + 17);
+    st[20] += ase.bad;
     as_parse(&on, &v);
     st[21] = lb_version(), st[22] = (unsigned)on, st[23] = v;
     return (int)st[12];
