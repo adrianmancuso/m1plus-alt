@@ -95,9 +95,11 @@ its size changes.
   The read refuses a pool with a label twice, ASCII case aside (a written file never has one),
   checked through a hash of the folded names rather than pairwise. A table that is the file
   (its size, mtime, nanoseconds and inode taken before the read or after a write) is kept unseen
-  after the last release, for a file of at most `LB_KEEP_MAX` (2 MB). The next first acquire takes
-  it back while the file's state and `lb_version()` are the same; otherwise it is freed and the file
-  read. `lb_version()` counts clears, merges and pruning passes.
+  after the last release, for a file of at most `LB_KEEP_MAX` (512 KiB, about 27k tracks and
+  0.65 MB parsed). The next first acquire takes it back while the file's state and `lb_version()`
+  are the same; otherwise it is freed and the file read. A larger table is freed at the last
+  release and read again on the next first acquire. `lb_version()` counts clears, merges and
+  pruning passes.
 - `lb_path(path)`: the label of the file's entry of any size; NULL when it has none or no entry.
   `lb_same(a, b)`: ASCII case-insensitive equality (0 when either is NULL).
 

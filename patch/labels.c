@@ -22,7 +22,9 @@ typedef struct {
     unsigned key, size, lab, set;
 } lb_ent_t;
 
-#define LB_KEEP_MAX (2u << 20) /* a table kept between acquires comes from a file of at most this size */
+/* A table kept between acquires comes from a file of at most this size: about 27k tracks, about 0.65 MB resident once parsed (the entries, the names, the set pool and its hash). A larger
+ * table is read on each first acquire (about 10 instructions a byte) and freed at the last release, so nothing that size stays in the player process while no page holds it. */
+#define LB_KEEP_MAX (512u << 10)
 
 typedef struct {
     lb_ent_t *tab;

@@ -701,6 +701,14 @@ def kept_tests(ctx):
     fn(m, 'lb_acquire'); fn(m, 'lb_release'); fn(m, 'lb_acquire')
     expect(opened(m) == 1 and lookup(m, '/a.flac', 10) == 'A', 'a file that does not stat: read each time')
     fn(m, 'lb_release')
+    # the kept table is capped (LB_KEEP_MAX, 512 KiB of file: about 27k tracks): a file at the cap is kept, a larger one is read each time and nothing stays resident
+    for n, want in ((32000, 0), (33000, 1)):
+        data = table([(f'/a{i}.flac', 10, 1) for i in range(n)], pool)
+        m = Machine(); m.fs[LBF] = data; st(m, 5)
+        fn(m, 'lb_acquire', count=400000000); fn(m, 'lb_release'); fn(m, 'lb_acquire', count=400000000)
+        expect((len(data) <= 512 << 10) == (want == 0) and opened(m) == want and lookup(m, '/a7.flac', 10) == 'A',
+               f'a file of {len(data)} bytes: the second acquire opens it {want} time(s) ({opened(m)})')
+        fn(m, 'lb_release')
     # nested holds: kept only at the last release
     m = Machine(); m.fs[LBF] = table(rows, pool); st(m, 5)
     fn(m, 'lb_acquire'); fn(m, 'lb_acquire'); fn(m, 'lb_release')
