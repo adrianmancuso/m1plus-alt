@@ -984,15 +984,16 @@ static int np_on_info_touch(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* One row y of the view (0 its top) painted in the page's colour with alpha a: the window's tone under np_scrim (the scrim's alpha at that row, the model's scrim_alpha) and under the black gradient (m1_shade). */
-static void np_fade_row(void *canvas, int y, unsigned a) {
+/* One row y of the view (0 its top) painted in the page's colour with alpha a: the window's tone (ink: mapped) under np_scrim (the scrim's alpha at that row, the model's scrim_alpha)
+ * and under the black gradient, both black fades the palette shows as u (m1_under): darkened toward u (m1_mix_under, m1_shade_under), set as it is. */
+static void np_fade_row(void *canvas, int y, unsigned a, unsigned ink, unsigned u) {
     int row = NPI_TOP + y, sy = row - NP_SCRIM_Y, d = sy < NP_SCRIM_H - 1 - sy ? sy : NP_SCRIM_H - 1 - sy;
     unsigned sa = d <= 0               ? 0
                   : d >= NP_SCRIM_EDGE ? NP_SCRIM_ALPHA
                                        : (unsigned)(NP_SCRIM_ALPHA * d / NP_SCRIM_EDGE),
-             keep = 255 - sa, c = np.color;
-    c = (c & 255) * keep / 255 | (c >> 8 & 255) * keep / 255 << 8 | (c >> 16 & 255) * keep / 255 << 16;
-    ui_fill_color(canvas, m1_shade(c, (unsigned)row, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H) | a << 24);
+             c = m1_mix_under(ink, u, 255 - sa);
+    canvas_set_fill_color(canvas,
+                          m1_shade_under(c, u, (unsigned)row, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H) | a << 24);
     canvas_fill_rect(canvas, 0, y, NPI_X + NPI_R, 1);
 }
 
@@ -1001,12 +1002,14 @@ static void np_fade_row(void *canvas, int y, unsigned a) {
 static int np_on_info_fade(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
     int k, top = np.ioff > 0, bot = np.ioff < np.ih - NPI_VIEW_H;
+    unsigned ink, u;
     (void)ctx;
     if (!canvas || !np.win || (!top && !bot)) return RET_OK;
+    ink = ui_ink(0xff000000u | np.color) & 0xffffffu, u = m1_under();
     for (k = 0; k < NPI_FADE; ++k) {
         unsigned a = 255u * (unsigned)(2 * (NPI_FADE - k) - 1) / (2 * NPI_FADE);
-        if (top) np_fade_row(canvas, k, a);
-        if (bot) np_fade_row(canvas, NPI_VIEW_H - 1 - k, a);
+        if (top) np_fade_row(canvas, k, a, ink, u);
+        if (bot) np_fade_row(canvas, NPI_VIEW_H - 1 - k, a, ink, u);
     }
     return RET_OK;
 }

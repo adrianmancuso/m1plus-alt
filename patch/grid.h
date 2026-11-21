@@ -81,8 +81,8 @@ void grid_shape(grid_t *g, int side, int round, int blend);
 void grid_free(grid_t *g);
 void grid_drop(grid_t *g); /* every tile and the placeholder dropped (the cover size changes) */
 void grid_placeholder(grid_t *g); /* the placeholder bitmap: the theme's disc reduced like a cover, else flat grey */
-/* The rounded bitmaps (finished tiles and the placeholder) re-blended into the page's colour when it changed (a background, scheme or Light Auto flip); grid_blit and every new
- * bitmap call it first. Nothing for a grid that cuts its corners in the alpha or has none. */
+/* The rounded bitmaps (finished tiles and the placeholder) re-blended into the page's colour when it changed (a background, scheme or Light Auto flip); grid_blit, every new
+ * bitmap and, once per paint, grid_paint_base and grid_list_paint call it first. Nothing for a grid that cuts its corners in the alpha or has none. */
 void grid_under(grid_t *g);
 
 /* Round artist pictures (a source's Artists rows and artist header, docs/modules/artists.md "Source artists"). */

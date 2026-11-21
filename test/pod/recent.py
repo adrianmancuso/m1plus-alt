@@ -1429,11 +1429,11 @@ def under_tests(ctx):
     m.wall += 60; m.calls = []
     m.call(tick[0], a0=0, count=4000000); m.paint()
     got = corner(m)[0]
-    expect(all(abs(a - b) <= 1 for g, w_ in zip(got, want((0, 0, 0))) for a, b in zip(g, w_)) and got[0] == (0, 0, 0) and got[-1] == rgb,
-           f'at 19:00 the corners are black again (within 1 of a fresh blend) at the next paint ({got[:2]})')
+    expect(got == want((0, 0, 0)) and got[0] == (0, 0, 0) and got[-1] == rgb,
+           f'at 19:00 the corners are black again (a fresh blend, to the byte) at the next paint ({got[:2]})')
     expect(not [c for c in m.calls if c[0] in ('widget_load_image', 'bitmap_create_ex')], 'with no decode and no new bitmap')
     m.wall += 12 * 3600; m.call(tick[0], a0=0, count=4000000); m.paint()
-    expect(all(abs(a - b) <= 1 for g, w_ in zip(corner(m)[0], want(paper)) for a, b in zip(g, w_)), 'and at 7:00 paper again')
+    expect(corner(m)[0] == want(paper), 'and at 7:00 paper again, to the byte')
 
 
 SECTIONS = [file_and_layout_tests, grid_and_tap_tests, refresh_and_fallback_tests, under_tests]   # tools/check.py runs each as its own task

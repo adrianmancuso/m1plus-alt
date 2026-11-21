@@ -477,11 +477,10 @@ void grid_wave_draw(void *canvas, void *wave, int x, int top, int view_h) {
     canvas_draw_image(canvas, wave, src, dst);
 }
 
-void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h) {
-    void *bmp;
+/* grid_blit after the grid's grid_under (a painter of many tiles moves the corners once per paint). */
+static void grid_blit_tile(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h) {
+    void *bmp = t->art == 1 ? t->bmp : g->placeholder;
     int src[4], dst[4];
-    grid_under(g);
-    bmp = t->art == 1 ? t->bmp : g->placeholder;
     grid_blit_from(canvas, bmp, 0, 0, g->side, g->side, x, y, view_h);
     if (bmp && t->load && t->art != 1 &&
         g->spin
@@ -493,6 +492,11 @@ void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h
         dst[0] = x + (g->side - px) / 2, dst[1] = sy + st, dst[2] = px, dst[3] = sb - st;
         canvas_draw_image(canvas, g->spin[g->spin_n & 7], src, dst);
     }
+}
+
+void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h) {
+    grid_under(g);
+    grid_blit_tile(canvas, g, t, x, y, view_h);
 }
 
 void grid_text(void *canvas, grid_tile_t *t, int pass, int x, int y, int w, int h, int view_h) {
@@ -507,8 +511,9 @@ void grid_text(void *canvas, grid_tile_t *t, int pass, int x, int y, int w, int 
 void grid_paint_base(void *canvas, grid_t *g, int first, int last, int base, int origin_y, int view_h,
                      grid_tile_t *(*tile_of)(void *, int), void *ctx) {
     int a, pass;
+    grid_under(g);
     for (a = first; a < last; ++a)
-        grid_blit(canvas, g, tile_of(ctx, a), grid_cell_x(a - base), grid_cell_y(a - base, origin_y), view_h);
+        grid_blit_tile(canvas, g, tile_of(ctx, a), grid_cell_x(a - base), grid_cell_y(a - base, origin_y), view_h);
     for (
         pass = 0; pass < 2;
         ++pass) { /* albums, then artists: one text style at a time, cut at the view's edges by the scroll_view's clip */
@@ -545,11 +550,12 @@ void grid_list_paint(void *canvas, grid_t *g, void *st_title, void *st_sub, int 
                 ? az_inset((const az_t *)g->az)
                 : 0; /* the A-Z rail's footprint (patch/azlist.c): hairline end, chevron and text end move left by it */
     if (chev && !g->chev) g->chev = m1_make_chevron();
+    grid_under(g);
     for (r = r0; r <= r1; ++r) {
         grid_tile_t *t = tile_of(ctx, r);
         int y = grid_row_y(g, r) - off;
         if (press == t->album) grid_fill(canvas, 0, GRID_LIST_W, y, y + LIST_ROW_H - 1, LIST_PRESS, view_h);
-        grid_blit(canvas, g, t, LIST_ART_X + shift, y + LIST_ART_Y, view_h);
+        grid_blit_tile(canvas, g, t, LIST_ART_X + shift, y + LIST_ART_Y, view_h);
         grid_fill(canvas, LIST_TEXT_X + shift, LIST_HAIR_END - inset, y + LIST_ROW_H - 1, y + LIST_ROW_H, LIST_HAIR,
                   view_h);
         if (chev && !t->nochev && g->chev) { /* centred on the row above its hairline, cut to the window by hand */

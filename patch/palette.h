@@ -66,5 +66,8 @@ unsigned pal_tone(unsigned tone);
 /* A colour derived from a cover (a tone, a shade of it, the status bar's colour) that is a role colour (a pressed row, the progress fill) moved one LSB off it; any other as it is. */
 unsigned pal_not_role(unsigned c);
 
+/* Black as a page shows it (0x..BBGGRR): pal_map's, or 0 while the palette is off or Greyscale alone, and on a window the style hooks exempt (they leave its black alone). */
+unsigned pal_under(void);
+
 /* Set a canvas fill from the payload's own palette. */
 #define ui_fill_color(canvas, c) canvas_set_fill_color(canvas, ui_ink(c))

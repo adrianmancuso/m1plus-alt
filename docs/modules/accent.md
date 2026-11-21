@@ -279,8 +279,10 @@ One UI-thread timer (`LIGHT_TICK_MS`, a minute) exists while the background is n
 accent is not Neutral. Each tick re-evaluates Auto's hour, the kill switch and the bad-boot note.
 A change goes through `pal_apply`: cached images dropped, open tinted pages relit, the window
 manager repainted. Opaque rounded covers (the grids' tiles, the Daily Mix card) and the Now Playing
-corners are blended into `m1_under()`, the page colour (`pal_map` of black). A page's own paint
-re-blends its kept bitmaps in place when that colour changes; Black gives the old bytes. Nothing runs per paint but a flag test. This is the payload's one global timer.
+corners are blended into `m1_under()`, the page colour (`pal_map` of black; black on an exempt
+window). A page's own paint re-blends its kept bitmaps in place when that colour changes, exactly
+as a fresh blend. Fades painted over a tinted page (Now Playing's info edges, the Show page's list
+top) darken the mapped tone toward that colour too (`m1_shade_under`); Black gives the old bytes. Nothing runs per paint but a flag test. This is the payload's one global timer.
 
 ## Safety
 

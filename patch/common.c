@@ -575,17 +575,21 @@ __attribute__((noinline)) void m1_corner_fill(unsigned char *tab, unsigned r) {
         }
 }
 
-unsigned m1_under(void) { return pal_map(0xff000000u) & 0xffffffu; }
+unsigned m1_under(void) { return pal_under(); }
 
-/* Each channel c * keep / 255 + u * (255 - keep) / 255 (truncated as one sum); u 0 gives m1_shade's numbers. */
-static unsigned m1_mix_under(unsigned c, unsigned u, unsigned keep) {
+unsigned m1_mix_under(unsigned c, unsigned u, unsigned keep) {
     unsigned out = 0, s;
     for (s = 0; s < 24; s += 8) out |= ((c >> s & 255) * keep + (u >> s & 255) * (255 - keep)) / 255 << s;
     return out;
 }
 
-/* The page under the corners is the window's colour, mapped, under the gradient's black, mapped (a fade the image hook turns into the paper): the colour is mapped first and then
- * darkened toward the mapped black, and set without ui_ink (it is the painter's colour already). With the palette off that is m1_shade's colour, as before. */
+__attribute__((noinline)) unsigned m1_shade_under(unsigned ink, unsigned u, unsigned y, unsigned a_top, unsigned a_bot,
+                                                  unsigned rows) {
+    return pal_not_role(m1_mix_under(ink, u, 255 - m1_alpha(y, a_top, a_bot, rows)));
+}
+
+/* The page under the corners is the window's colour, mapped, under the gradient's black, mapped (a fade the image hook turns into the paper): m1_shade_under. With the palette off
+ * that is m1_shade's colour, as before. */
 __attribute__((noinline)) void m1_corners(void *canvas, const unsigned char *tab, unsigned r, unsigned side,
                                           unsigned color, int row0, unsigned a_top, unsigned a_bot, unsigned rows) {
     unsigned k, x, y, ink = ui_ink(0xff000000u | color) & 0xffffffu, u = m1_under();
@@ -593,8 +597,7 @@ __attribute__((noinline)) void m1_corners(void *canvas, const unsigned char *tab
         for (y = 0; y < r; ++y) {
             unsigned ly = k & 2 ? side - 1 - y : y;
             int row = row0 + (int)ly;
-            unsigned keep = 255 - m1_alpha(row < 0 ? 0 : (unsigned)row, a_top, a_bot, rows),
-                     shade = pal_not_role(m1_mix_under(ink, u, keep));
+            unsigned shade = m1_shade_under(ink, u, row < 0 ? 0 : (unsigned)row, a_top, a_bot, rows);
             for (x = 0; x < r; ++x) {
                 unsigned a = tab[y * r + x];
                 if (!a) continue;
@@ -636,8 +639,8 @@ void m1_round_move(unsigned *px, unsigned w, unsigned h, const unsigned char *ta
                 if (!out) continue;
                 p = m1_corner_px(px, w, h, k, x, y), v = 0xff000000u;
                 for (s = 0; s < 24; s += 8) {
-                    int d = ((int)(to >> s & 255) - (int)(from >> s & 255)) * out;
-                    c = (int)(*p >> s & 255) + (d < 0 ? -((-d + 127) / 255) : (d + 127) / 255);
+                    c = (int)(*p >> s & 255) - (int)M1_DIV255((from >> s & 255) * (unsigned)out) +
+                        (int)M1_DIV255((to >> s & 255) * (unsigned)out);
                     v |= (unsigned)(c < 0 ? 0 : c > 255 ? 255 : c) << s;
                 }
                 *p = v;

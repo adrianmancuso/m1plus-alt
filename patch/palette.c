@@ -481,6 +481,8 @@ static int pal_styled(void) {
            !pal_exempt(); /* the remap, Tinted or an accent (not Greyscale alone: the image hook only) */
 }
 
+unsigned pal_under(void) { return pal_styled() ? pal_map(0xff000000u) & 0xffffffu : 0; }
+
 unsigned *m1plus_style_color(unsigned *color, void *style, const char *name, unsigned fallback) {
     ++pal.depth;
     stock_style_color_trampoline(color, style, name, fallback);

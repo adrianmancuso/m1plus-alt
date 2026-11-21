@@ -1246,6 +1246,61 @@ def findings_tests(ctx):
         u = word(tuple(under) + (0,))
         got = grad_corners(tone, day, bg, scheme)
         expect(got == [mix(tone, u)] * 4, f'{name}: a cover tone\'s corner under the scrim is blended into the page\'s colour {tuple(under)} ({got[0] if got else None:#x})')
+        # the fades (Now Playing's info edges, the Show page's list top) share the colour: m1_shade_under(ink, m1_under(), ...) on the same machine
+        c = LM(bg, scheme=scheme, hook=True)
+        if not day: c.wall = NIGHT
+        c.on_top('playing_page')
+        cu = c.call(PSYMS['m1_under'], count=200000)
+        c.setword(STACK + 16, 128); c.setword(STACK + 20, 100)
+        sh = c.call(PSYMS['m1_shade_under'], a0=tone, a1=cu, a2=7, a3=128, count=200000)
+        expect(cu == u and sh == mix(tone, u) & 0xffffff, f'{name}: m1_under is {cu:#x} and a fade row darkens the tone toward it ({sh:#x})')
+    # palette off: m1_shade_under(colour, 0, ...) is m1_shade's colour to the byte, every channel value and row
+    c = LM(hook=True)
+    for col in (0x000000, 0xffffff, 0x343333, 0x2a40a0, 0x01fe80, 0x7f7f7f):
+        for y, at, ab, rows in ((0, 0, 0, 100), (5, 30, 200, 64), (63, 30, 200, 64), (99, 255, 10, 100)):
+            c.setword(STACK + 16, ab); c.setword(STACK + 20, rows)
+            new = c.call(PSYMS['m1_shade_under'], a0=col, a1=0, a2=y, a3=at, count=200000)
+            c.setword(STACK + 16, rows)
+            old = c.call(PSYMS['m1_shade'], a0=col, a1=y, a2=at, a3=ab, count=200000)
+            expect(new == old, f'palette off: m1_shade_under({col:#08x}, 0, row {y}) == m1_shade ({new:#x} {old:#x})')
+    # an exempt window keeps its black (the style hooks leave it alone): m1_under is 0 there, paper elsewhere
+    for bg, scheme in ((b'2\n', None), (None, b'1\n')):
+        c = LM(bg, scheme=scheme, hook=True)
+        for nm in L.EXEMPT:
+            c.on_top(nm)
+            expect(c.call(PSYMS['m1_under'], count=200000) == 0, f'{bg or scheme!r}: m1_under on the exempt {nm} is black, as pal_map leaves it there')
+        c.on_top('home_page')
+        expect(c.call(PSYMS['m1_under'], count=200000) != 0, f'{bg or scheme!r}: m1_under on home_page is the paper')
+    expect(LM(hook=True).call(PSYMS['m1_under'], count=200000) == 0, 'palette off: m1_under is black')
+
+
+def round_move_tests(ctx):
+    """m1_round_move is a fresh m1_round_into to the byte, after any number of moves through any colours (no drift on A -> B -> C -> A cycles)."""
+    expect = ctx.expect
+    m = LM()
+    r, w = 4, 8
+    cov = bytes([255, 254, 200, 129, 128, 127, 77, 64, 33, 17, 9, 3, 2, 1, 0, 190])
+    tab = m.alloc(16); m.u.mem_write(tab, cov)
+    px = m.alloc(w * w * 4)
+    pic = b''.join(struct.pack('<I', 0xff000000 | (37 * i + 11) % 256 | (91 * i + 200) % 256 << 8 | (13 * i + 99) % 256 << 16) for i in range(w * w))
+    def into(u):
+        m.u.mem_write(px, pic); m.setword(STACK + 16, r); m.setword(STACK + 20, u)
+        m.call(PSYMS['m1_round_into'], a0=px, a1=w, a2=w, a3=tab, count=2000000)
+        return bytes(m.u.mem_read(px, w * w * 4))
+    def move(frm, to):
+        m.setword(STACK + 16, r); m.setword(STACK + 20, frm); m.setword(STACK + 24, to)
+        m.call(PSYMS['m1_round_move'], a0=px, a1=w, a2=w, a3=tab, count=2000000)
+        return bytes(m.u.mem_read(px, w * w * 4))
+    cols = (0x000000, 0xeaf1f4, 0x3a2416, 0xffffff, 0x1c1c1e, 0x7f4080)
+    fresh = {u: into(u) for u in cols}
+    cycles = [(a, b, c) for a in cols for b in cols for c in cols if len({a, b, c}) == 3]
+    bad = []
+    for a, b, c in cycles:
+        into(a)
+        for _ in range(3):
+            if move(a, b) != fresh[b] or move(b, c) != fresh[c] or move(c, a) != fresh[a]:
+                bad.append((a, b, c)); break
+    expect(not bad and fresh[0] != fresh[0xffffff], f'{len(cycles)} three-colour cycles A -> B -> C -> A, three times each: every move is a fresh blend to the byte and the pixels come back ({bad[:3]})')
 
 
 def press_tests(ctx):
@@ -1609,4 +1664,4 @@ def grey_tests(ctx):
             expect({p[:3] for p in LM(mode, acc=acc).image('pod_ic_dltile', 4, 4, sq)} == {L.TILE}, f'Classic (background {mode}, accent {acc}): the tile square stays #1C1C1E')
 
 
-SECTIONS = [hooks_tests, flip_tests, style_tests, image_tests, model_tests, setting_tests, settings_tests, accent_map_tests, accent_image_tests, accent_setting_tests, accent_picker_tests, scheme_picker_tests, roles_tests, press_tests, own_roles_tests, tinted_tests, findings_tests, rest_glyph_tests, scheme_map_tests, scheme_setting_tests, scheme_image_tests, scheme_light_tests, grey_tests]
+SECTIONS = [hooks_tests, flip_tests, style_tests, image_tests, model_tests, setting_tests, settings_tests, accent_map_tests, accent_image_tests, accent_setting_tests, accent_picker_tests, scheme_picker_tests, roles_tests, press_tests, own_roles_tests, tinted_tests, findings_tests, round_move_tests, rest_glyph_tests, scheme_map_tests, scheme_setting_tests, scheme_image_tests, scheme_light_tests, grey_tests]

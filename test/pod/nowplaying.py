@@ -1063,6 +1063,24 @@ def run(ctx):
         m.call(PSYMS['np_info_scroll'], a0=top)
         expect(sorted(fades(m)[0]) == list(range(16)), 'at the end only the top 16 rows')
         expect(fades(m)[0][0][0] & 0xffffff == mn.fade_color(tint_rgb, 0), 'the fade is the page colour at that row')
+    # under a riso scheme by night the scrim and the gradient are fades the image hook shows as the night paper: the rows darken toward the paper, not toward black (then mapped)
+    paper = O['SCH1_NIGHT']; paper = (paper >> 16 & 255, paper >> 8 & 255, paper & 255)   # offsets.inc 0xRRGGBB
+    bgr = lambda t: t[0] | t[1] << 8 | t[2] << 16
+    m = NowMachine(); m.fs['/mnt/data/m1plus/appearance-scheme'] = b'1\n'; m.wall = 1800000000 + 12 * 3600
+    m.page(); m.src(2); m.jpeg(P2, pix=half, size=(4, 4))
+    m.info_page(stock_en); m.play([m.record(**REC)], 0); m.init()
+    for _ in range(mn.I_RELAY): m.tick()
+    m.call(PSYMS['np_info_scroll'], a0=1); got, n = fades(m)
+    ink = m.call(PSYMS['pal_map'], a0=0xff000000 | bgr(mn.tone(*avg)), count=200000)
+    ink = (ink & 255, ink >> 8 & 255, ink >> 16 & 255)
+    def night(y):
+        row = mn.I_TOP + y; sy = row - mn.SCRIM[1]
+        ks = 255 - mn.scrim_alpha(sy) if 0 < sy < mn.SCRIM[3] else 255; kg = 255 - mn.tint_alpha(row, 450)
+        t = [(c * ks + p * (255 - ks)) // 255 for c, p in zip(ink, paper)]
+        return bgr(tuple((c * kg + p * (255 - kg)) // 255 for c, p in zip(t, paper)))
+    rows = sorted(got)
+    expect(n == 32 and paper != (0, 0, 0) and all(got[y][0] & 0xffffff in (night(y), night(y) - 0x10000) for y in rows) and got[0][0] & 0xffffff != mn.fade_color(mn.tone(*avg), 0),
+           f'Navy & Coral by night: each fade row is the tone darkened toward the night paper {paper} ({got[rows[0]][0]:#x}, want {night(rows[0]):#x})')
     m = info({'label_info': 'FLAC|44.1kHz|16bit|950kbps'}, rec=REC)
     expect(fades(m) == ({}, 0), 'content that fits has no fades')
     m = info(stock_en, rec=REC); m.fills = []; m.call(PSYMS['np_on_info_fade'], a0=0, a1=0, count=100000)
