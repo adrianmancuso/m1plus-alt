@@ -3,19 +3,18 @@
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
  * The file is read with open/read/close into one heap block that the rules point into (the names as written, cut in place), held until the
- * file's size or mtime changes. Every name is keyed with ap_key when it is read; the queries compare keys only.
+ * file's size or mtime changes. Every name is keyed with m1_artist_key when it is read; the queries compare keys only.
  */
 #include "offsets.inc"
 #include "stock.h"
 #include "common.h"
-#include "artistphoto.h"
 #include "groups.h"
 
 #define GR_GROUP 1 /* "Group: member; member" */
 #define GR_ALIAS 2 /* "Name = alias; alias" */
 
 typedef struct {
-    unsigned key; /* ap_key of the rule's name */
+    unsigned key; /* m1_artist_key of the rule's name */
     unsigned short kind, n;
     unsigned keys[GR_PER];
     const char *names[GR_PER];
@@ -57,14 +56,14 @@ static void gr_line(char *s) {
     memset(r, 0, sizeof *r);
     r->kind = *sep == ':' ? GR_GROUP : GR_ALIAS;
     head = gr_trim(s, sep);
-    if (!head || !(r->key = ap_key(head))) return;
+    if (!head || !(r->key = m1_artist_key(head))) return;
     for (p = sep + 1; p < e;) {
         char *q = p, *name;
         unsigned k, i;
         while (q < e && *q != ';') ++q;
         name = gr_trim(p, q);
         p = q + 1;
-        if (!name || !(k = ap_key(name)) || k == r->key || r->n >= GR_PER)
+        if (!name || !(k = m1_artist_key(name)) || k == r->key || r->n >= GR_PER)
             continue; /* blank, itself, or past the cap */
         for (i = 0; i < r->n && r->keys[i] != k; ++i) {
         }

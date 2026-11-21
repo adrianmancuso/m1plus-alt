@@ -230,7 +230,7 @@ decides both, whatever their files hold. Classic goes through the paths above, b
 ## Greyscale covers
 
 The Greyscale scheme (`appearance-scheme` 8) is Black + Neutral with only the image hook on: every
-decoded image named by a path or URL (`/` or `:`: covers, artist photos, podcast and radio covers) comes back
+decoded image named by a path or URL (`/` or `:`: covers, source artists' pictures, podcast and radio covers) comes back
 with every pixel its Rec. 601 luma, alpha kept (`grey_rule`, model `grey_pixel`). Premultiplied
 pixels grey as stored, since luma is linear. Theme images, the style hook and lock screen wallpapers
 (`/mnt/mmc/lockscreenimage/`, excluded) stay as they are.

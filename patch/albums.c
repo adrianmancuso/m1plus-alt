@@ -44,10 +44,9 @@
  *              SC_DRAG_PX (the scroll_view's own drag threshold) to the press on both axes, on the same cell or row, opens the stock album
  *              page as Cover Flow does (cc_open_album). Coordinates go through widget_to_local, which includes the scroll offset.
  *
- * An artist's or composer's page opens with the header instead of the large title: the artist's circle (an artist's only; a composer's header never has one) (AL_PHOTO_D px, made by the loader's first tick, patch/artistphoto.c), the
- * name under it (al_name) and the pills under that; al_top() is where the rows start (docs/modules/albums.md "Scoped to an artist"). An artist with no photo in the cache has the same header without the circle
- * (no placeholder): the name and the pills PH_SHIFT higher, the rows with them. When the page opens it asks the cover worker to look at this artist again (al_recheck, after the page's own cover build); a photo
- * found or removed switches the circle in place (al_layout). A source's artist has the circle when the picture file of its coverArt id is cached, or when it arrives while the page is up (the shared cover poll, al_cp_ask).
+ * An artist's or composer's page opens with the header instead of the large title: the name (al_name) and the pills under it; al_top() is where the rows start (docs/modules/albums.md "Scoped to an artist").
+ * A source's artist has a circle above the name (AL_PHOTO_D px, made by the loader's first tick) when the picture file of its coverArt id is cached, or when it arrives while the page is up (the shared cover
+ * poll, al_cp_ask): the name and the pills are then PH_SHIFT lower, switched in place (al_layout). Every other header has no circle (no placeholder).
  *
  * The navbar is Cover Flow, "..." and Now Playing; the "..." card (patch/viewsort.c) searches (Search Albums; not on a scoped page), sorts (Title, Artist, Recently Added, Year: cc_album_order, saved in
  * ALBUMS_SORT_FILE) and switches the mode. The switch is in place (no window opens or closes): the tiles are dropped, the
@@ -72,7 +71,6 @@
 #include "albums.h"
 #include "labels.h"
 #include "nextalbum.h"
-#include "artistphoto.h"
 #include "coverflow.h"
 #include "entries.h"
 #include "pcdetail.h"
@@ -152,7 +150,7 @@ static struct {
     unsigned *years;
     unsigned *
         ykey; /* the library page in the Year order: the earliest year tag by stock row (0 none; the same pass as the order), the list's sections and rail; else NULL */
-    /* an artist's or composer's page with the name header (head: pills, and the asset's al_name label; a composer never has a photo): the circle (hdr: the photo, else the placeholder; made by the loader, hdr_done once tried)
+    /* an artist's or composer's page with the name header (head: pills, and the asset's al_name label): a source artist's circle (hdr: its picture; made by the loader, hdr_done once tried)
      * and the name under it (name_lbl) replace the large title (al_title hidden) */
     int head, hdr_done;
     void *name_lbl, *hdr;
@@ -168,11 +166,9 @@ static struct {
     const lib_src_t *src;
     unsigned gen, rows, gen_timer; /* the source's gen and gen_rows at the last read, and the timer that watches them */
     int started;
-    /* circ: the artist has a photo in the cache, so the circle is drawn and the name and pills are PH_SHIFT lower; without it the same header (name, pills, rows) is PH_SHIFT higher (the circle's room is gone, nothing else differs).
-     * rk: the re-check of this artist (patch/artistphoto.c ap_recheck) 0 not made, 1 running on the page's set, 2 done (a source's page: 2 = the server has no picture for the artist); rk_ep: ap_epoch() when it started */
-    int circ, rk;
-    unsigned rk_ep;
-    int finding; /* Find Artist Photo is open over this page (the "..." card's row): al_on_fg looks at the photo again when it comes back */
+    /* circ: a source's artist has its picture, so the circle is drawn and the name and pills are PH_SHIFT lower; without it the same header (name, pills, rows) is PH_SHIFT higher (the circle's room is gone, nothing else differs).
+     * nopic: the server has no picture for the artist (the poll does not ask again) */
+    int circ, nopic;
     ls_cpoll_t
         cp; /* the shared cover poll (patch/libsrc.c ls_cover_poll): asks again and turns the cover spinners while a tile's cover is on its way */
     grid_t
@@ -456,7 +452,7 @@ static void al_label_head(void) {
     pd_t *d;
     int n = 0;
     lb_extras(al.label, url, sizeof url, about, about ? LB_ABOUT : 0);
-    if (url[0] && (al.lb_logo = ap_bitmap(AL_LB_LOGO, &px)) != (void *)0) {
+    if (url[0] && (al.lb_logo = grid_rgba(AL_LB_LOGO, &px)) != (void *)0) {
         int ok = cc_decode_fit(al.win, url, 1, AL_LB_LOGO, 0, px);
         bitmap_unlock_buffer(al.lb_logo);
         if (!ok) bitmap_destroy(al.lb_logo), al.lb_logo = (void *)0;
@@ -523,27 +519,16 @@ _Static_assert(PH_SHIFT == AL_PHOTO_Y + AL_PHOTO_D && AL_HEAD_END - PH_SHIFT == 
 
 static void al_pic_wait(void);
 
-/* The artist's picture file as "file://<path>" in url (80 bytes), 1 when there is one: a library artist's non-empty -168 file of its key (or of the lead artist's); a source's artist: the file the source keeps for
- * the artist's coverArt id, asked for when it is missing (0 while it is on its way: the shared cover poll looks again, al_pic_wait; -1 none, the empty marker too). */
+/* The artist's picture file as "file://<path>" in url (80 bytes), 1 when there is one: a source's artist: the file the source keeps for the artist's coverArt id, asked for when it is missing (0 while it is
+ * on its way: the shared cover poll looks again, al_pic_wait; -1 none, the empty marker too). A library artist has none. */
 static int al_head_url(char *url) {
     int st;
-    if (al.src) {
-        memcpy(url, "file://", 8);
-        st = al.src->cover(al.src, deque_at(al.artist_row, 0), 0, url + 7, 80 - 7);
-        if (st == 0) al_pic_wait();
-        if (st < 0) al.rk = 2; /* (a source's page: the server has no picture, the poll does not ask again) */
-        return st == 1;
-    }
-    st = ap_lookup(cc_str(deque_at(al.artist_row, 0), REC_TITLE), AP_HEAD, url);
-    return st == AP_PHOTO || st == AP_LEAD;
-}
-
-/* An artist's page of the library (not a composer's, a source's or Unknown Artist's): the "..." card has Find Artist Photo. */
-static int al_can_find(void) {
-    const char *name;
-    if (!al.head || al.src || al.scope != CLASS_ARTISTS || !al.artist_row) return 0;
-    name = cc_str(deque_at(al.artist_row, 0), REC_TITLE);
-    return I(deque_at(al.artist_row, 0), REC_ID) != -1 && ap_key(name) && ap_key(name) != ap_key("Unknown Artist");
+    if (!al.src) return 0;
+    memcpy(url, "file://", 8);
+    st = al.src->cover(al.src, deque_at(al.artist_row, 0), 0, url + 7, 80 - 7);
+    if (st == 0) al_pic_wait();
+    if (st < 0) al.nopic = 1; /* (the server has no picture, the poll does not ask again) */
+    return st == 1;
 }
 
 /* Is there a photo for this artist now? */
@@ -552,18 +537,17 @@ static int al_has_photo(void) {
     return al_head_url(url);
 }
 
-/* The header's circle, once: the artist's -168 photo (or the lead artist's, ap_lookup; a source's picture file) cut to a circle, a portrait file from its top third (cc_decode box 2, as pv_square cuts it). A photo that
- * does not decode leaves the plain page. */
+/* The header's circle, once: a source's picture file cut to a circle, a portrait file from its top third (cc_decode box 2). A picture that does not decode leaves the plain page. */
 static void al_head_load(void) {
     char url[80];
     unsigned *px;
     void *b;
     al.hdr_done = 1;
     if (al_head_url(url)) {
-        b = ap_bitmap(AL_PHOTO_D, &px);
+        b = grid_rgba(AL_PHOTO_D, &px);
         if (b) {
             int ok = cc_decode(al.win, url, 1, AL_PHOTO_D, 2, px);
-            if (ok) ap_circle(px, AL_PHOTO_D);
+            if (ok) grid_circle(px, AL_PHOTO_D);
             bitmap_unlock_buffer(b);
             if (ok) {
                 al.hdr = b;
@@ -666,8 +650,6 @@ static void al_retry(void) {
 }
 
 static int al_on_build(const void *unused);
-static void al_recheck(void);
-static void al_recheck_done(void);
 
 /* A source's covers on the shared poll (patch/libsrc.c ls_cover_poll): a cover the source is fetching (cover() returned 0) is asked for again every LS_COVER_MS while the page is on top, as every tile
  * without a picture is (a tile the source has none for answers -1 again at once); the tiles with load set (patch/grid.c grid_spin_*) show the spinner meanwhile, turned and redrawn by the same tick,
@@ -675,7 +657,7 @@ static void al_recheck_done(void);
 static void al_cp_ask(void) {
     int i;
     if (!al.view || !al.src) return;
-    if (al.head && al.scope == CLASS_ARTISTS && !al.circ && al.rk != 2 && al_has_photo())
+    if (al.head && al.scope == CLASS_ARTISTS && !al.circ && !al.nopic && al_has_photo())
         al_layout(
             1); /* the artist's picture has arrived: the circle appears in place (still on its way: al_has_photo keeps the poll) */
     for (i = 0; al.g.tiles && i < GRID_TILES; ++i)
@@ -707,7 +689,6 @@ static void al_build_end(void) {
     if (al.own) cc_build_stop();
     al.own = 0;
     al.scanning = 0;
-    if (al.rk == 1) al.rk = 0; /* (a re-check cut short is asked for again) */
 }
 
 static int al_on_build(const void *unused) {
@@ -718,12 +699,7 @@ static int al_on_build(const void *unused) {
     done = cc_build_done();
     if (done != al.done) al.done = done, al_retry();
     if (done >= cc_build_total()) {
-        int rk = al.rk == 1;
         al_build_end();
-        if (rk)
-            al.rk = 2, al_recheck_done();
-        else
-            al_recheck(); /* the cover build is over: this artist's photo is looked at */
         return RET_OK;
     }
     al.build_timer = timer_add(al_on_build, (void *)0, AL_BUILD_MS);
@@ -758,7 +734,6 @@ static int al_on_build_start(const void *unused) {
         al.scanned = 1; /* everything has its file or marker: no more scans until the page is opened again */
     if (!cc_build_start()) { /* nothing missing, no card, no space, no thread: the set is already freed */
         al.own = 0;
-        al_recheck();
         return RET_OK;
     }
     al.done = 0;
@@ -832,10 +807,6 @@ static int al_on_fg(void *ctx, void *e) {
                                (unsigned *)0); /* (a failed read keeps the grid) */
         }
     }
-    if (al.finding) { /* back from Find Artist Photo: a photo that was picked shows at once */
-        al.finding = 0;
-        if (ap_epoch() != al.rk_ep) al_recheck_done();
-    }
     al_kick();
     al_build_later();
     return RET_OK;
@@ -887,11 +858,11 @@ static void al_pills(void);
  * again and made anew, scrolled to `off` (clamped). */
 static void al_show(void *row, char *label, unsigned scope, int sect, int off) {
     const char *name = row ? cc_str(deque_at(row, 0), REC_TITLE) : label ? label : TR("Albums");
-    int max, find;
+    int max;
     al_stop_scroll();
     m1_timer_stop(&al.more_timer);
-    al_build_end(); /* (the cover scan and the photo re-check were for the other page) */
-    al.scanned = 0, al.rk = 0;
+    al_build_end(); /* (the cover scan was for the other page) */
+    al.scanned = 0, al.nopic = 0;
     if (al.vs.on) vs_menu(&al.vs, 0, al.sort, al.rev, al.list);
     if (al.hdr) bitmap_destroy(al.hdr);
     al.hdr = (void *)0, al.hdr_done = 0;
@@ -928,12 +899,8 @@ static void al_show(void *row, char *label, unsigned scope, int sect, int off) {
     }
     m1_show(al.name_lbl, al.head);
     m1_show(al.big, !al.head);
-    find = row && al_can_find();
     vs_offer(&al.vs, (row ? VS_ALL_SORTS & ~(1u << CC_SORT_ARTIST) : VS_ALL_SORTS) | VS_WITH_VIEWS |
-                         (find || (!row && !label && ls_caps(al.src) & LS_CAP_SEARCH) ? VS_WITH_SEARCH : 0));
-    widget_set_tr_text(al.vs.label[VS_SEARCH], find ? "Find Artist Photo" : "Search Albums");
-    if (al.vs.glyph[VS_SEARCH - VS_SORTS])
-        image_base_set_image(al.vs.glyph[VS_SEARCH - VS_SORTS], find ? "pod_ic_vsphoto" : "pod_ic_vssearch");
+                         (!row && !label && ls_caps(al.src) & LS_CAP_SEARCH ? VS_WITH_SEARCH : 0));
     al.sort = row ? cc_scoped_sort() : cc_sort_mode();
     al.rev = cc_sort_rev();
     al.az.top = al.gz.top = al_top();
@@ -1317,53 +1284,6 @@ static void al_layout(int circ) {
     al_kick();
 }
 
-/* The artist's photo is looked at again by the cover worker (never the UI thread): once, after the page's own cover build, and only when the worker is free (otherwise Home's pass covers it). The albums' first
- * tracks are what the page has. The page's build timer polls it as it does the cover build. */
-#define AL_RC_BUF 4096
-static void al_recheck(void) {
-    char *buf;
-    unsigned i, n = 0;
-    if (!al.view || !al.head || al.src || al.scope != CLASS_ARTISTS || al.rk || al.own || al.build_timer || !al.albums)
-        return;
-    al.rk = 2; /* (asked once per open) */
-    buf = calloc(1, AL_RC_BUF);
-    if (!buf) return;
-    for (i = 0; i < (unsigned)deque_size(al.albums); ++i) {
-        void *r = deque_at(al.albums, i);
-        const char *path = r && I(r, REC_ID) != ID_ALL_SONGS ? cc_str(r, REC_PATH) : "";
-        unsigned len = 0;
-        while (path[len]) ++len;
-        if (!len) continue;
-        if (n + len + 2 > AL_RC_BUF) break;
-        memcpy(buf + n, path, len);
-        n += len;
-        buf[n++] = '\n';
-    }
-    buf[n] = 0;
-    al.rk_ep = ap_epoch();
-    if (n && ap_recheck(cc_str(deque_at(al.artist_row, 0), REC_TITLE), buf)) {
-        al.own = 1, al.rk = 1, al.done = 0;
-        al.build_timer = timer_add(al_on_build, (void *)0, AL_BUILD_MS);
-        if (!al.build_timer) al_build_end(), al.rk = 2;
-    }
-    free(buf);
-}
-
-/* The re-check is over: if a photo appeared or went, the header switches; a replaced one is read again. */
-static void al_recheck_done(void) {
-    int want;
-    if (!al.view || !al.head || al.src || al.scope != CLASS_ARTISTS) return;
-    want = al_has_photo();
-    if (want != al.circ)
-        al_layout(want);
-    else if (want && ap_epoch() != al.rk_ep) {
-        if (al.hdr) bitmap_destroy(al.hdr);
-        al.hdr = (void *)0, al.hdr_done = 0;
-        al_redraw();
-        al_kick();
-    }
-}
-
 /* Switches the mode in place: nothing opens or closes. The first album in view stays at the top. */
 static void al_set_mode(int list) {
     int first = al_first(), max;
@@ -1420,10 +1340,7 @@ static int al_on_item(void *ctx, void *e) {
     (void)e;
     if (!al.view) return RET_OK;
     vs_menu(&al.vs, 0, al.sort, al.rev, al.list);
-    if (k == VS_SEARCH && al_can_find()) {
-        al.rk_ep = ap_epoch(); /* (what the page shows now: al_on_fg looks again when the Find page closes) */
-        al.finding = onlineart_open_artist(cc_str(deque_at(al.artist_row, 0), REC_TITLE)) == 0;
-    } else if (k == VS_SEARCH) {
+    if (k == VS_SEARCH) {
         if (al.src)
             search_open_src_in(al.src, SEARCH_ALBUMS); /* the server's search, not the card's */
         else if (search_open_in(SEARCH_ALBUMS) < 0)
@@ -1711,7 +1628,7 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
     al.head = al.pills && al.name_lbl;
     al.circ =
         al.head && scope == CLASS_ARTISTS &&
-        al_has_photo(); /* (the cache says: a photo, else the header has no circle; a composer: none; a source's artist: its picture file, the circle appears when it arrives) */
+        al_has_photo(); /* (a source's artist: its picture file, the circle appears when it arrives; every other header has none) */
     al.fade = widget_lookup(al.win, "img_nb_fade", 1); /* optional */
     al.st_title = widget_lookup(al.win, "label_row_title", 1);
     al.st_sub = widget_lookup(al.win, "label_row_sub", 1);
@@ -1724,16 +1641,11 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
     if (vs_bind(
             &al.vs, al.win, al_on_item, al_on_scrim,
             (artist_row ? VS_ALL_SORTS & ~(1u << CC_SORT_ARTIST) : VS_ALL_SORTS) | VS_WITH_VIEWS |
-                ((artist_row ? al_can_find() : !al.label && ls_caps(al.src) & LS_CAP_SEARCH)
+                (!artist_row && !al.label && ls_caps(al.src) & LS_CAP_SEARCH
                      ? VS_WITH_SEARCH
-                     : 0))) { /* (one artist's albums: no Artist row, and no Search row: it searched the whole library's albums; a source without Search: no row. A library artist's page has Find Artist Photo in the Search row's slot) */
+                     : 0))) { /* (one artist's albums: no Artist row, and no Search row: it searched the whole library's albums; a source without Search: no row) */
         navigator_back(); /* an asset that is not ours */
         return -2;
-    }
-    if (artist_row && al_can_find()) { /* the slot's own text and glyph */
-        widget_set_tr_text(al.vs.label[VS_SEARCH], "Find Artist Photo");
-        if (al.vs.glyph[VS_SEARCH - VS_SORTS])
-            image_base_set_image(al.vs.glyph[VS_SEARCH - VS_SORTS], "pod_ic_vsphoto");
     }
     al.sort = artist_row ? cc_scoped_sort() : cc_sort_mode();
     al.rev = cc_sort_rev();

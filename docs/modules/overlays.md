@@ -46,7 +46,7 @@ horizontal divider at y 130.
 
 ## Confirm dialog
 
-Our yes/no questions (Rebuild Covers, Rebuild Artist Photos, Clear Cover Cache, Reset All Settings
+Our yes/no questions (Rebuild Covers, Clear Cover Cache, Reset All Settings
 and others) use the stock `dialog/confirminfo_dialog`, opened with `navigator_to_with_context`.
 
 - The context is `{kind, ms, text[0x200], text2[0x200]}`; the text starts at +8.

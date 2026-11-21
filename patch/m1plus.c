@@ -145,8 +145,6 @@ enum {
     ACT_XFEED = 146, /* Playback Settings: Crossfeed, a value row opening its picker */
     ACT_XFEEDSET = 147, /* the Crossfeed picker's rows (arg = the level: 0 off, 1 low, 2 medium, 3 high) */
     ACT_BOOTMEM = 128, /* the Default Volume page: Volume Memory, a switch row, stock's own byte */
-    ACT_AREBUILD =
-        92, /* Settings > Library: Rebuild Artist Photos, an action row (a confirm, then the request file Home's pass acts on) */
     ACT_SUBSONIC = 93, /* the Navidrome root page (tools/pod_pages.py); ids 93 .. 95 are the Navidrome rows */
     ACT_SCROBBLE =
         96, /* Settings > Library > Scrobbling: a switch row, off by default (patch/scrobble.c scrobble_toggle) */
@@ -229,9 +227,6 @@ enum {
     INFO_SF = INFO_CC + 7, /* the Settings Files page's 55 values: setfiles_stat(kind - INFO_SF) */
     INFO_SFOLD = INFO_SF + 55, /* the Unsupported Files count (setfiles_old_count), above those rows */
     INFO_DUR = INFO_SFOLD + 1, /* the Cache page's Measured Tracks: dur_stat (patch/durations.c) */
-    INFO_APHOTOS = INFO_DUR +
-        1, /* the Cache page's Artist Photos card: the photos, and the artists with none (homecover_stat 7, 8) */
-    INFO_ANONE = INFO_DUR + 2,
     INFO_LBACCT = INFO_DUR + 3, /* the ListenBrainz page's Account row: lb_account_text (patch/scrobpage.c) */
     INFO_LFACCT = INFO_DUR + 4 /* the Last.fm page's: lf_account_text */
 };
@@ -421,16 +416,6 @@ static void rebuild_ask(void) {
         cc_clear_bad();
         homecover_rebuild_asked();
         pod_toast(TR("Covers will rebuild on Home"));
-    } else
-        pod_toast(TR("Storage unavailable"));
-}
-
-/* Settings > Library > Rebuild Artist Photos: the same dialog, then the request file (AREBUILD_FILE) Home's pass acts on (every artist is looked at again, found photos too). Rebuild Covers and this stay apart. */
-static void arebuild_ask(void) {
-    if (!pod_confirm(TR("Rebuild all artist photos? This may take a few minutes."))) return;
-    if (home_write_atomic(AREBUILD_FILE, AREBUILD_TMP, "1\n") == 0) {
-        homecover_rebuild_asked();
-        pod_toast(TR("Artist photos will rebuild on Home"));
     } else
         pod_toast(TR("Storage unavailable"));
 }
@@ -628,8 +613,6 @@ static int on_row(void *ctx, void *e) {
         shot_start(); /* patch/shot.c; a timer, no page */
     else if (row->action == ACT_REBUILD)
         rebuild_ask(); /* a confirm dialog, then a request for Home's cover build */
-    else if (row->action == ACT_AREBUILD)
-        arebuild_ask(); /* a confirm dialog, then a request for Home's artist photo pass */
     else if (row->action == ACT_CCLIST)
         homecover_list_open(
             row->arg -
@@ -989,9 +972,7 @@ static void info_text(void *label, int kind) {
         widget_set_text_utf8(label, buf);
         return;
     }
-    if (kind == INFO_APHOTOS || kind == INFO_ANONE)
-        homecover_stat(kind == INFO_APHOTOS ? 7 : 8, buf, sizeof buf);
-    else if (kind == INFO_DUR)
+    if (kind == INFO_DUR)
         dur_stat(buf, sizeof buf);
     else if (kind == INFO_SFOLD)
         snprintf(buf, sizeof buf, "%d", setfiles_old_count());

@@ -25,9 +25,9 @@
  * composer's albums: loadAlbumList(0xf005), class 0xff02); a genre's tap lists the genre's songs on our Songs page (songs_open_genre). Where the window will not open
  * the tile's stock page opens. docs/modules/artists.md.
  *
- * Artists and Album Artists rows carry the artist's photo (docs/modules/artists.md "Artist photos"): a 40 px circle at x 16, the name from x 68; the circle is decoded by the page's own timer, one a tick
- * (ar_on_photo, patch/artistphoto.c ap_lookup / grid ring), never in a paint; a row without one shows the shared placeholder. A source's Artists rows are the same rows: the picture is the
- * file the source keeps for the artist's coverArt id (src->cover; ar_src_row), the placeholder with a spinner while it is fetched, the placeholder alone when the server has none.
+ * A source's Artists rows carry the artist's picture (docs/modules/artists.md "Source artists"): a 40 px circle at x 16, the name from x 68; the circle is decoded by the page's own timer, one a tick
+ * (ar_on_photo, the grid ring), never in a paint. The picture is the file the source keeps for the artist's coverArt id (src->cover; ar_src_row), the placeholder (patch/grid.c
+ * grid_person_placeholder) with a spinner while it is fetched, the placeholder alone when the server has none. The library's rows have no circle: the name at x 24, as Genres.
  *
  * No stock function is hooked. The page is opened from the M1+ Music menu's Artists, Genres and Composers rows and
  * everything here runs from its own widgets; nothing of it outlives the window.
@@ -42,7 +42,6 @@
 #include "i18n.h"
 #include "viewsort.h"
 #include "search.h"
-#include "artistphoto.h"
 #include "libsrc.h"
 #include "artists.h"
 #include "albums.h"
@@ -57,12 +56,13 @@
     SG_TITLE_H /* the content y of the first header: right under the large title's row (Songs has the pills there too) */
 #define AR_BOTTOM 12 /* air under the last row */
 #define AR_TEXT_X 24
-#define AR_PHOTO AP_ROW_D /* the artist's circle (Artists and Album Artists only), 40 px at x 16, centred in the row */
+#define AR_PHOTO GRID_PERSON_D /* the artist's circle (a source's Artists only), 40 px at x 16, centred in the row */
 #define AR_PHOTO_X 16
 #define AR_NAME_X \
     68 /* the name and the hairline of a row with a circle start here (AR_TEXT_X on Genres and Composers) */
 #define AR_PHOTO_MS 16 /* the photo loader's tick */
-#define AR_RETRY_MS 1000
+/* What a row's picture is known to be (2 bits a row): not looked at yet (or on its way), decoded, none. */
+enum { AR_ST_UNKNOWN, AR_ST_PHOTO, AR_ST_NONE };
 #define AR_TEXT_Y \
     ((AR_ROW - LIST_TITLE_H) / \
      2) /* the name's 24 px box (LIST_TITLE_H), centred in the row: a row cut by the window's edge has its name cut by the scroll_view's clip, as the Songs page's texts */
@@ -99,14 +99,9 @@ static struct {
     int down; /* the row a press began on, + 1 */
     m1_tap_t tap; /* and where */
     int title_on, noscroll;
-    int photo; /* Artists and Album Artists: rows with a circle (the ring decodes it, ar_on_photo) */
-    unsigned char *
-        pst; /* 2 bits per display position: AP_UNKNOWN / AP_PHOTO / AP_NONE / AP_LEAD (ap_lookup's answer once it is known) */
+    int photo; /* a source's Artists: rows with a circle (the ring decodes it, ar_on_photo) */
+    unsigned char *pst; /* 2 bits per display position: AR_ST_* */
     unsigned photo_timer; /* the loader's */
-    unsigned
-        epoch; /* ap_epoch() when the circles were last looked at: a re-check on an artist's page that changed a photo shows here when the page is in front again */
-    unsigned
-        retry_timer; /* while the Home pass makes photos: asks, every AR_RETRY_MS, whether it is over, then the rows without a file look again */
     az_t al;
     grid_t g; /* the text ring; with photo, the circles too (AR_PHOTO px, the corners cut in the alpha) */
     void *spin; /* a source's loading spinner (ar_spin, optional) */
@@ -242,7 +237,7 @@ static void ar_mode_show(void) {
  * Paint: the rows, the headers and the pinned header in one EVT_AFTER_PAINT of the content view, in window coordinates (patch/songs.c sg_paint_rows)
  */
 /* The photo state of display position i (2 bits each). */
-static unsigned ar_st(unsigned i) { return ar.pst ? (unsigned)(ar.pst[i >> 2] >> (i & 3) * 2) & 3u : AP_UNKNOWN; }
+static unsigned ar_st(unsigned i) { return ar.pst ? (unsigned)(ar.pst[i >> 2] >> (i & 3) * 2) & 3u : AR_ST_UNKNOWN; }
 
 static void ar_st_set(unsigned i, unsigned v) {
     if (ar.pst) ar.pst[i >> 2] = (unsigned char)((ar.pst[i >> 2] & ~(3u << (i & 3) * 2)) | v << (i & 3) * 2);
@@ -256,7 +251,7 @@ static grid_tile_t *ar_tile(int a) {
     if (fresh) {
         void *rec = deque_at(ar.artists, ar_stock((unsigned)a));
         grid_set(t, ar_name(rec), "", 0);
-        if (ar.photo && (ar_fixed(rec) || ar_st((unsigned)a) == AP_NONE))
+        if (ar.photo && (ar_fixed(rec) || ar_st((unsigned)a) == AR_ST_NONE))
             t->art = 2; /* no photo: the placeholder, nothing to load */
     }
     return t;
@@ -305,7 +300,7 @@ static int ar_wants(int r) {
     grid_tile_t *t;
     t = grid_find(&ar.g, r);
     if (t) return !t->art;
-    return ar_st((unsigned)r) != AP_NONE && !ar_fixed(deque_at(ar.artists, ar_stock((unsigned)r)));
+    return ar_st((unsigned)r) != AR_ST_NONE && !ar_fixed(deque_at(ar.artists, ar_stock((unsigned)r)));
 }
 
 /* The row to look at next, or -1: of the rows in view the one nearest the middle of the window. */
@@ -322,37 +317,13 @@ static int ar_next_photo(void) {
     return best;
 }
 
-static int ar_on_retry(const void *unused);
 static int ar_src_row(int r, grid_tile_t *t);
 
-/* A row whose file is missing is looked for again once the Home pass that makes the photos is over (the Albums page's al_retry): while a set runs a slow timer waits for its end. */
-static void ar_retry_arm(void) {
-    if (!ar.retry_timer && ar.view && cc_build_active())
-        ar.retry_timer = timer_add(ar_on_retry, (void *)0, AR_RETRY_MS);
-}
-
-/* Row r's circle: the -44 file of the name's key (the lead artist's when the name has none), decoded; no file leaves the placeholder, and an empty marker (or a file that does not decode) is remembered as "no photo". */
+/* Row r's circle (a source's rows): its picture decoded; none (or a file that does not decode) is remembered as "no photo". */
 static void ar_photo_row(int r) {
     grid_tile_t *t = ar_tile(r);
-    char url[80];
-    int st;
     if (t->art) return;
-    if (ar.src) {
-        if (ar_src_row(r, t) < 0) ar_st_set((unsigned)r, AP_NONE);
-        return;
-    }
-    st = ap_lookup(ar_name(deque_at(ar.artists, ar_stock((unsigned)r))), AP_LIST, url);
-    if (st == AP_PHOTO || st == AP_LEAD) {
-        grid_art_url(&ar.g, t, url);
-        if (t->art == 1) {
-            ar_st_set((unsigned)r, (unsigned)st);
-            return;
-        }
-        st = AP_NONE;
-    } else
-        t->art = 2;
-    if (st == AP_NONE) ar_st_set((unsigned)r, AP_NONE);
-    if (st == AP_UNKNOWN) ar_retry_arm();
+    if (ar_src_row(r, t) < 0) ar_st_set((unsigned)r, AR_ST_NONE);
 }
 
 /* A source's pictures on the shared poll (patch/libsrc.c ls_cover_poll): a picture the source is fetching (cover() answered 0) is asked for again every LS_COVER_MS while the page is on top: its tile
@@ -363,7 +334,7 @@ static void ar_cp_ask(void) {
     if (!ar.view || !ar.src) return;
     for (i = 0; ar.g.tiles && i < ar.g.n; ++i) {
         grid_tile_t *t = &ar.g.tiles[i];
-        if (t->album && t->art == 2 && ar_st((unsigned)(t->album - 1)) == AP_UNKNOWN) t->art = 0;
+        if (t->album && t->art == 2 && ar_st((unsigned)(t->album - 1)) == AR_ST_UNKNOWN) t->art = 0;
     }
     ar_kick();
 }
@@ -389,7 +360,7 @@ static int ar_src_row(int r, grid_tile_t *t) {
     if (c == 1) {
         grid_art_url(&ar.g, t, url);
         if (t->art == 1) {
-            ar_st_set((unsigned)r, AP_PHOTO);
+            ar_st_set((unsigned)r, AR_ST_PHOTO);
             return 1;
         }
         return -1;
@@ -408,23 +379,6 @@ static int ar_on_photo(const void *unused);
 static void ar_kick(void) {
     if (ar.photo && !ar.photo_timer && ar.view && ar_next_photo() >= 0)
         ar.photo_timer = timer_add(ar_on_photo, (void *)0, AR_PHOTO_MS);
-}
-
-static int ar_on_retry(const void *unused) {
-    int i;
-    (void)unused;
-    ar.retry_timer = 0;
-    if (!ar.view || !ar.g.tiles) return RET_OK;
-    if (cc_build_active()) { /* still making photos (or covers): ask again */
-        ar_retry_arm();
-        return RET_OK;
-    }
-    for (i = 0; i < ar.g.n; ++i) {
-        grid_tile_t *t = &ar.g.tiles[i];
-        if (t->album && t->art == 2 && ar_st((unsigned)(t->album - 1)) == AP_UNKNOWN) t->art = 0;
-    }
-    ar_kick();
-    return RET_OK;
 }
 
 static int ar_on_photo(const void *unused) {
@@ -501,7 +455,6 @@ static int ar_on_scroll(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* The page is in front again: a re-check on an artist's page since the circles were last looked at made, replaced or removed a photo, so every circle is looked for again (the tiles dropped, the answers forgotten; one decode a tick as ever). */
 /* The local list is read once at open: songs deleted elsewhere (an album page above) leave an artist (genre, composer) that has none, and a row then opens another one. Back on the page the stock query is read
  * again and compared with the page's rows (the capped count): 1 when they differ (a list that is now empty too). */
 static void ar_load(int keep);
@@ -522,19 +475,7 @@ static int ar_local_changed(void) {
 static int ar_on_fg(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    if (!ar.src && ar.cls != CLASS_LABELS && ar.view && ar_local_changed()) {
-        ar.epoch = ap_epoch(); /* (the page is made again below: its circles are looked for afresh) */
-        ar_load(1);
-        return RET_OK;
-    }
-    if (!ar.photo || ar.src || !ar.view || ar.epoch == ap_epoch())
-        return RET_OK; /* (a source has no photos to change) */
-    ar.epoch = ap_epoch();
-    if (ar.pst) memset(ar.pst, 0, (ar.count + 3) / 4);
-    grid_drop(&ar.g);
-    ar.g.placeholder = ap_placeholder(ar.win, AR_PHOTO);
-    ar_redraw();
-    ar_kick();
+    if (!ar.src && ar.cls != CLASS_LABELS && ar.view && ar_local_changed()) ar_load(1);
     return RET_OK;
 }
 
@@ -547,7 +488,6 @@ static int ar_on_destroy(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     m1_timer_stop(&ar.photo_timer);
-    m1_timer_stop(&ar.retry_timer);
     m1_timer_stop(&ar.gen_timer);
     ls_spin_end(ar.spin);
     ls_cover_end(&ar.cp);
@@ -580,7 +520,7 @@ static void ar_load(int keep) {
     ar.count = 0, ar.press = ar.down = ar.split = 0;
     ar.al.count = 0, ar.al.nsec = 0;
     grid_drop(&ar.g); /* (the circles, the placeholder too) */
-    if (ar.photo) ar.g.placeholder = ap_placeholder(ar.win, AR_PHOTO);
+    if (ar.photo) ar.g.placeholder = grid_person_placeholder(ar.win, AR_PHOTO);
     if (!keep)
         widget_set_prop_int(
             ar.sv, "yoffset",
@@ -773,8 +713,8 @@ static int ar_open_page(int home, const lib_src_t *src) {
         return h ? pod_home_open(h) : -1;
     }
     ar.photo =
-        ar.cls ==
-        CLASS_ARTISTS; /* (a source's artists too: the server's pictures) Genres and Composers rows stay as they were: no circle, the name at AR_TEXT_X */
+        ar.src &&
+        ar.cls == CLASS_ARTISTS; /* the server's pictures; every other list has no circle, the name at AR_TEXT_X */
     if (!grid_init(&ar.g, ar.win, AR_TILES, ar.photo ? AR_PHOTO : 0, ar.photo ? AR_PHOTO / 2 : 0)) {
         int h = ar.home;
         grid_free(&ar.g);
@@ -784,7 +724,7 @@ static int ar_open_page(int home, const lib_src_t *src) {
     if (ar.photo) {
         grid_shape(&ar.g, AR_PHOTO, AR_PHOTO / 2,
                    1); /* the corners cut in the alpha: the pressed row's fill shows behind the circle */
-        ar.g.person = 1; /* a portrait picture is cut from its top third, as the artist cache cuts it */
+        ar.g.person = 1; /* a portrait picture is cut from its top third (cc_decode box 2) */
     }
     if (ar.cls == CLASS_LABELS) {
         void *w = widget_lookup(ar.win, "vs_label6", 1); /* the asset's Search row says Search Artists */
@@ -809,7 +749,6 @@ static int ar_open_page(int home, const lib_src_t *src) {
     ar.chev = m1_make_chevron();
     ar.noscroll = grid_scroll_bind(ar.sv, ar_on_scroll, ar.title, &ar.title_on);
     widget_on(ar.win, EVT_WINDOW_TO_BG, ar_on_bg, (void *)0);
-    ar.epoch = ap_epoch();
     widget_on(ar.win, EVT_WINDOW_TO_FG, ar_on_fg, (void *)0);
     widget_on(ar.view, EVT_POINTER_DOWN, ar_on_down, (void *)0);
     widget_on(ar.view, EVT_POINTER_UP, ar_on_up, (void *)0);

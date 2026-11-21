@@ -7,7 +7,7 @@ VIEW_H, TOP, HDR, ROW, BOTTOM = O['GRID_VIEW_H'], O['SG_TITLE_H'], O['SG_HDR_H']
 INSET = O['SG_RAIL_INSET']   # the rows give up this much on the right while the A-Z rail is shown (patch/azlist.c az_inset); rail off: the list-row spec (chevron x 288, text to 278, hairline to 310)
 TEXT_X, TEXT_Y, TEXT_H, TEXT_END = 24, (52 - O['LIST_TITLE_H']) // 2, O['LIST_TITLE_H'], O['LIST_TEXT_X'] + O['LIST_TEXT_W_CHEV'] - INSET
 CHEV_X, CHEV_W, CHEV_H = O['LIST_CHEV_X'] - INSET, 10, 16
-PHOTO, PHOTO_X, NAME_X = 40, 16, 68   # layout A (Artists and Album Artists): a 40 px circle at x 16, the name and the hairline from x 68; Genres and Composers keep TEXT_X
+PHOTO, PHOTO_X, NAME_X = 40, 16, 68   # a source's Artists rows: a 40 px circle at x 16, the name and the hairline from x 68; the library's rows keep TEXT_X
 HAIR_END = O['LIST_HAIR_END'] - INSET
 SCREEN_Y0, SC_YOFF = 80, O['SC_YOFF']   # the list's top on the screen (30 px system bar + 50 px navbar)
 
@@ -334,14 +334,15 @@ def page_tests(expect, cover_asset):
     # 29. Paint: the names (the Albums page's tile text, 21 px white), the chevrons, the hairlines, the section letters
     blits, texts, styles, fills = ar_paint(m, 0)
     rows = [(t, r) for (t, r), s in zip(texts, styles) if s == 'label_row_title']
-    want = [(n, (NAME_X, mod.row_y(i) + TEXT_Y, TEXT_END - NAME_X, TEXT_H)) for i, n in enumerate(['Miles Davis', 'Nina Simone', 'Unknown Artist'])]
-    expect(rows == want, f'the names are drawn in their 24 px boxes from x {NAME_X} (right of the circle), up to x {TEXT_END} (the chevron\'s room): {rows}')
+    want = [(n, (TEXT_X, mod.row_y(i) + TEXT_Y, TEXT_END - TEXT_X, TEXT_H)) for i, n in enumerate(['Miles Davis', 'Nina Simone', 'Unknown Artist'])]
+    expect(rows == want, f'the names are drawn in their 24 px boxes from x {TEXT_X}, up to x {TEXT_END} (the chevron\'s room): {rows}')
+    expect(not [b for b in blits if b[2][0] == PHOTO_X and b[2][2] == PHOTO], 'the library\'s rows have no circle')
     hd = [(t, r[1]) for (t, r), s in zip(texts, styles) if s == 'label_hdr']
     expect(hd == [('M', mod.hdr_y(0)), ('N', mod.hdr_y(1))], f'the section letters at their headers, the Songs page\'s (x {O["SG_HDR_X"]}, 20 px): {hd}')
     chev = [b for b in blits if tuple(b[2][2:]) == (CHEV_W, CHEV_H)]
     expect([tuple(b[2]) for b in chev] == [(CHEV_X, mod.row_y(i) + (ROW - CHEV_H) // 2, CHEV_W, CHEV_H) for i in range(3)], 'a chevron at the right of every row, centred in its row')
-    hair = [f for f in fills if f[0] == O['LIST_HAIR'] and f[3] == HAIR_END - NAME_X]
-    expect([(f[1], f[2], f[4]) for f in hair] == [(NAME_X, mod.row_y(i) + ROW - 1, 1) for i in range(3)], 'a hairline under every row from the text\'s x (68)')
+    hair = [f for f in fills if f[0] == O['LIST_HAIR'] and f[3] == HAIR_END - TEXT_X]
+    expect([(f[1], f[2], f[4]) for f in hair] == [(TEXT_X, mod.row_y(i) + ROW - 1, 1) for i in range(3)], 'a hairline under every row from the text\'s x')
     expect(not [f for f in fills if f[0] == O['SG_HDR_BG']], 'no pinned header at the top (the first header has not reached the window\'s top)')
     # the chevron's pixels: a stroke of two segments, the grey of the rail's dots, antialiased in the alpha
     data, w, h = m.bitmaps[chev[0][0]]
@@ -452,7 +453,7 @@ def page_tests(expect, cover_asset):
         expect(rows[:3] == [mod.row_y(i) + TEXT_Y for i in range(3)], f'{what}: the rows start at {mod.row_y(0)}')
         hair = [f for f in fills if f[0] == O['LIST_HAIR']]
         gap = INSET if rail == b'1\n' else 0   # the rail's footprint: hairline end, chevron x and text end move left by it, with the rail off the rows keep the list-row spec
-        expect(hair and all(f[1] == NAME_X and f[3] == O['LIST_HAIR_END'] - gap - NAME_X for f in hair), f'{what}: the hairlines end at {O["LIST_HAIR_END"] - gap}')
+        expect(hair and all(f[1] == TEXT_X and f[3] == O['LIST_HAIR_END'] - gap - TEXT_X for f in hair), f'{what}: the hairlines end at {O["LIST_HAIR_END"] - gap}')
         blits, texts, styles, _ = ar_paint(mm, 0)
         chev = [tuple(b[2]) for b in blits if tuple(b[2][2:]) == (CHEV_W, CHEV_H)]
         names = [r for (t, r), s in zip(texts, styles) if s == 'label_row_title']
@@ -573,7 +574,7 @@ def page_tests(expect, cover_asset):
     m.call(PSYMS['m1_on_back'], count=200000)
     expect('navigator_back' in m.names(), 'Back on the Artists page goes back')
     m.call(PSYMS['ar_on_destroy'], count=2000000)
-    expect('deque_destroy' in m.names() and sum(1 for c in m.calls if c[0] == 'bitmap_destroy') == 3, 'closing the Artists page frees its list and its bitmaps (the rail disc, the chevron, the circle placeholder)')
+    expect('deque_destroy' in m.names() and sum(1 for c in m.calls if c[0] == 'bitmap_destroy') == 2, 'closing the Artists page frees its list and its bitmaps (the rail disc, the chevron)')
     m = artists_machine(artists=())
     m.call(open_, count=2000000)
     expect(any(c[0] == 'widget_set_text_utf8' and 'Update Local Music' in c[2] for c in m.calls), 'no artists says so')
@@ -965,7 +966,7 @@ def scoped_albums_tests(ctx):
     open_ = PSYMS['artists_open']
     ROWH, RGAP = O['LIST_ROW_H'], O['GRID_ROW_GAP']
     CELL_PITCH = O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_SUB_H'] + RGAP   # the grid's row pitch (patch/grid.h)
-    def block(m): return O['AL_HEAD_END'] - (O['PH_SHIFT'] if getattr(m, 'nocirc', False) else 0) + (0 if m.fs.get('/mnt/data/m1plus/albums-view') == b'1\n' else RGAP)   # the name and pills block above the rows (a list's first row is RGAP under it; the grid's gap is its own); nocirc: the header without the circle
+    def block(m): return O['AL_HEAD_END'] - O['PH_SHIFT'] + (0 if m.fs.get('/mnt/data/m1plus/albums-view') == b'1\n' else RGAP)   # the name and pills block above the rows (the header without a circle; a list's first row is RGAP under it; the grid's gap is its own)
 
     def content(m): return [c[3] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.view][-1] - block(m)   # (the rows' height: the block above them is not counted)
     def tap(m, x, y):
@@ -996,7 +997,7 @@ def scoped_albums_tests(ctx):
     # the covers are the library's files (Jazz Hits is filed under Various Artists there)
     loads = []
     for _ in range(12):
-        m.call(PSYMS['al_on_load'], count=40000000); loads += [c[1] for c in m.calls if c[0] == 'widget_load_image' and c[1].startswith('file://') and AP_DIR not in c[1]]
+        m.call(PSYMS['al_on_load'], count=40000000); loads += [c[1] for c in m.calls if c[0] == 'widget_load_image' and c[1].startswith('file://')]
         if not any(c[0] == 'timer_add' and c[1] == PSYMS['al_on_load'] for c in m.calls): break
     jazz = 'file://' + art_file(fnv(fnv(O['FNV_SEED'], 'Various Artists'), 'Jazz Hits'))
     expect(jazz in loads and len(set(loads)) == 3, f'the covers take the library album\'s cache keys ({loads})')
@@ -1017,7 +1018,7 @@ def scoped_albums_tests(ctx):
     ms.calls = []
     loads = []
     for _ in range(12):
-        ms.call(PSYMS['al_on_load'], count=40000000); loads += [c[1] for c in ms.calls if c[0] == 'widget_load_image' and c[1].startswith('file://') and AP_DIR not in c[1]]
+        ms.call(PSYMS['al_on_load'], count=40000000); loads += [c[1] for c in ms.calls if c[0] == 'widget_load_image' and c[1].startswith('file://')]
         if not any(c[0] == 'timer_add' and c[1] == PSYMS['al_on_load'] for c in ms.calls): break
     jazz = 'file://' + art_file(fnv(fnv(O['FNV_SEED'], 'Various Artists'), 'Jazz Hits'))
     expect(jazz in loads and len(set(loads)) == 3, f'the covers still take the library albums\' keys under the sorted order ({loads})')
@@ -1056,7 +1057,7 @@ def scoped_albums_tests(ctx):
     ev = m.paint_event()
     m.setword(m.canvas + O['CANVAS_OY'], SCREEN_Y0 & 0xffffffff)
     m.texts.clear(); m.blits.clear()
-    m.setword(m.sv + SC_YOFF, 200)   # (the rows start under the photo header and the pills)
+    m.setword(m.sv + SC_YOFF, 200 - O['PH_SHIFT'])   # (the rows start under the name and the pills)
     m.call(PSYMS['al_on_paint'], a0=0, a1=ev, count=400000000)
     tx = [t for t, r in m.texts]
     expect(tx == ['Bitches Brew', 'Jazz Hits', 'Kind of Blue', 'All Songs'], f'the fourth row is All Songs, with no line under it (an artist\'s albums show their years) ({tx})')
@@ -1080,7 +1081,6 @@ def scoped_albums_tests(ctx):
 
     # a composer: loadAlbumList(0xf005), class 0xff02
     m = opened(composers=('Mozart', 'Bach', 'Unknown Composer'), home=pod_pages.HOME_COMPOSER, i=1)
-    m.nocirc = True   # (a composer's page has the artist header without the circle: a composer has no photo)
     la = [c for c in m.calls if c[0] == 'loadAlbumList']
     expect(('window_open', 'm1plus_albums') in m.calls and la and la[0][1] == O['CLASS_COMPOSERS'] and la[0][3] == 'Bach'
            and ('widget_set_text_utf8', m.widgets['label_title'], 'Bach') in m.calls and content(m) == 3 * ROWH, 'a composer: his two albums and the All Songs row on the Albums page')
@@ -1152,22 +1152,22 @@ def scoped_sort_tests(ctx):
     order as Title, writes the shared albums-sort; the artist's Cover Flow follows the same order."""
     expect = ctx.expect
     ROWH = O['LIST_ROW_H']
-    TOP_ROWS = O['AL_HEAD_END'] + O['GRID_ROW_GAP']   # the list's first row (the photo header and the pills above it)
+    TOP_ROWS = O['AL_HEAD_END'] - O['PH_SHIFT'] + O['GRID_ROW_GAP']   # the list's first row (the name and the pills above it)
     def tap(m, y):
         m.calls = []
         m.touch('down', 100, 80 + TOP_ROWS + y, 1000, fn='al_on_down')
         m.touch('up', 100, 80 + TOP_ROWS + y, 1080, fn='al_on_up', count=40000000)
         return [c[3] for c in m.calls if c[:2] == ('navigator_to_with_context', 'albuminfo_page')]
-    # the card: Find Artist Photo (the Search row's slot: find_photo_tests), Grid, List and three sort rows, packed, 300 px, the six-row glass; no Search Albums (it searched every album, not the artist's); hidden rows are insensitive; the names are all there
+    # the card: Grid, List and three sort rows, packed, 250 px, the five-row glass; no Search row (it searched every album, not the artist's); hidden rows are insensitive; the names are all there
     m = scoped_machine(); m.call(PSYMS['ar_open'], a0=0, count=40000000)
     m.click('btn_more')
-    expect(vis(m, 'vs_item1') == (0, 0) and m.wtext.get(m.widgets['vs_label6']) == 'Find Artist Photo', 'the scoped card has no Artist row (hidden and insensitive) and no Search Albums row')
-    expect(all(vis(m, f'vs_item{i}') == (1, 1) for i in (0, 2, 3, 4, 5, 6)) and vis(m, 'vs_card') == (1, 1), 'Find Artist Photo, Grid, List, Title, Recently Added and Year are shown')
-    moves = {i: [c[2:] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets[f'vs_item{i}']] for i in (0, 2, 3, 4, 5, 6)}
-    expect(moves == {6: [(0, 0)], 4: [(0, 50)], 5: [(0, 100)], 0: [(0, 150)], 2: [(0, 200)], 3: [(0, 250)]}, f'the rows are packed from the top: the action row, Grid and List, the sorts ({moves})')
-    expect(vis(m, 'vs_hair')[0] == 1 and ('widget_move', m.widgets['vs_hair'], 0, 50) in m.calls, 'the hairline under the action row')
-    expect(all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == 'vs_glass6' for st in ('normal', 'pressed', 'over')), 'the card is drawn in the 300 px, six-row glass')
-    expect([c[2:] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.widgets['vs_card']][-1][1] == 300, 'the card is 300 px high')
+    expect(vis(m, 'vs_item1') == (0, 0) and vis(m, 'vs_item6') == (0, 0), 'the scoped card has no Artist row and no Search row: hidden and insensitive')
+    expect(all(vis(m, f'vs_item{i}') == (1, 1) for i in (0, 2, 3, 4, 5)) and vis(m, 'vs_card') == (1, 1), 'Grid, List, Title, Recently Added and Year are shown')
+    moves = {i: [c[2:] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets[f'vs_item{i}']] for i in (0, 2, 3, 4, 5)}
+    expect(moves == {4: [(0, 0)], 5: [(0, 50)], 0: [(0, 100)], 2: [(0, 150)], 3: [(0, 200)]}, f'the rows are packed from the top, Grid and List first ({moves})')
+    expect(vis(m, 'vs_hair')[0] == 0, 'no hairline over Grid (nothing above it)')
+    expect(all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == 'vs_glass5' for st in ('normal', 'pressed', 'over')), 'the card is drawn in the 250 px, five-row glass')
+    expect([c[2:] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.widgets['vs_card']][-1][1] == 250, 'the card is 250 px high')
     expect([vis(m, f'vs_tick{i}')[0] for i in range(4)] == [1, 0, 0, 0], 'the saved Artist (the default) shows as Title: Title is ticked')
     # the library page keeps four sorts, the 350 px card and the asset's own seven-row glass
     ml = scoped_machine(); ml.call(PSYMS['albums_open'], count=20000000); ml.calls = []; ml.click('btn_more')
@@ -1256,9 +1256,9 @@ def pills_machine(view=b'0\n', sort=None, home=0, i=0, songs=True):
 def scoped_pills_tests(ctx):
     """An artist's albums page (docs/modules/albums.md "Artist page"): Play and Shuffle pills under the large title, the albums' years as their grey line."""
     expect = ctx.expect
-    ROWH, RGAP, END = O['LIST_ROW_H'], O['GRID_ROW_GAP'], O['AL_HEAD_END']
+    ROWH, RGAP, END = O['LIST_ROW_H'], O['GRID_ROW_GAP'], O['AL_HEAD_END'] - O['PH_SHIFT']   # END: the artist header's block (no circle)
     PITCH = O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_SUB_H'] + RGAP
-    expect(O['AL_PILLS_END'] == O['SG_PILL_Y'] + O['SG_PILL_H'] and END == O['AL_HEAD_PILL_Y'] + O['SG_PILL_H'] and O['AL_PLAY_W'] == 145 and O['AL_SHUFFLE_W'] == 145 and O['AL_PLAY_X'] == 10 and O['AL_SHUFFLE_X'] == 165 and O['AL_SHUFFLE_X'] - (O['AL_PLAY_X'] + O['AL_PLAY_W']) == 10, 'the pill block ends where the Songs page\'s pills do (52 + 40) and, under the photo header, 148 + 40; the page\'s Play and Shuffle pills are 145 wide, Play at x 10 and Shuffle at x 165 (a 10 px gap)')
+    expect(O['AL_PILLS_END'] == O['SG_PILL_Y'] + O['SG_PILL_H'] == END and O['AL_HEAD_END'] == O['AL_HEAD_PILL_Y'] + O['SG_PILL_H'] and O['AL_PLAY_W'] == 145 and O['AL_SHUFFLE_W'] == 145 and O['AL_PLAY_X'] == 10 and O['AL_SHUFFLE_X'] == 165 and O['AL_SHUFFLE_X'] - (O['AL_PLAY_X'] + O['AL_PLAY_W']) == 10, 'the pill block ends where the Songs page\'s pills do (52 + 40) and, under a source artist\'s circle, 148 + 40; the page\'s Play and Shuffle pills are 145 wide, Play at x 10 and Shuffle at x 165 (a 10 px gap)')
     # the asset: two hidden pills in the content view after the large title, the Songs page's look; Play 145 wide at x 10, Shuffle 145 wide at x 165
     tree = awtk_ui.parse(open(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui/m1plus_albums.bin'), 'rb').read())
     grid = tree.find('view_grid')
@@ -1294,7 +1294,7 @@ def scoped_pills_tests(ctx):
         ev = m.paint_event()
         m.setword(m.canvas + O['CANVAS_OY'], SCREEN_Y0 & 0xffffffff)
         m.texts.clear(); m.blits.clear()
-        m.setword(m.sv + SC_YOFF, 200)   # (the rows start under the photo header and the pills: scrolled so the whole list is in the window)
+        m.setword(m.sv + SC_YOFF, 200 - O['PH_SHIFT'])   # (the rows start under the name and the pills: scrolled so the whole list is in the window)
         m.call(PSYMS['al_on_paint'], a0=0, a1=ev, count=400000000)
         tx = [t for t, r in m.texts]
         expect(tx[:4] == ['Bitches Brew', 'Jazz Hits', 'Kind of Blue', 'All Songs'], f'{mode}: titles ({tx})')
@@ -1331,10 +1331,10 @@ def scoped_pills_tests(ctx):
     # the small title appears once the name has scrolled away (AL_HEAD_COLLAPSE: the name's box bottom, as the playlist header's)
     m = pills_machine(b'0\n')
     small = m.widgets['label_title']
-    m.setword(m.sv + O['SC_YOFF'], O['AL_HEAD_COLLAPSE'] - 1); m.call(PSYMS['al_on_scroll'], count=4000000)
-    expect(m.props.get((small, 'visible'), 0) == 0, 'one px short of AL_HEAD_COLLAPSE the small title is hidden')
-    m.setword(m.sv + O['SC_YOFF'], O['AL_HEAD_COLLAPSE']); m.call(PSYMS['al_on_scroll'], count=4000000)
-    expect(m.props.get((small, 'visible')) == 1, 'at AL_HEAD_COLLAPSE (132) it shows')
+    m.setword(m.sv + O['SC_YOFF'], O['AL_HEAD_COLLAPSE'] - O['PH_SHIFT'] - 1); m.call(PSYMS['al_on_scroll'], count=4000000)
+    expect(m.props.get((small, 'visible'), 0) == 0, 'one px short of AL_HEAD_COLLAPSE - PH_SHIFT the small title is hidden')
+    m.setword(m.sv + O['SC_YOFF'], O['AL_HEAD_COLLAPSE'] - O['PH_SHIFT']); m.call(PSYMS['al_on_scroll'], count=4000000)
+    expect(m.props.get((small, 'visible')) == 1, 'at AL_HEAD_COLLAPSE - PH_SHIFT (36) it shows')
 
     # a composer's page: the same pills and years, the composer's songs through the stock composer queries (0xf005, then 0xff02 on the All songs row: class 0xff14)
     def composer_machine():
@@ -1530,8 +1530,8 @@ def source_tests(ctx):
     expect(m.props.get((m.rail, 'visible')) != 0 and m.props.get((m.sv, 'virtual_h')) == mod.content(), 'the rail is there and the content is as tall as the sections and rows make it')
     expect(any(c[0] == 'timer_add' and c[1] == PSYMS['ar_on_gen'] and c[2] == 500 for c in opened), 'a timer watches gen')
     expect(('widget_set_text_utf8', m.widgets['ar_title'], 'Artists') in opened, 'the large title is Artists (never Album Artists: a source has no such switch)')
-    # 2b. the rows are the library's (docs/modules/artists.md "Artist photos"): a 40 px circle at x 16 in every row, centred, the shared placeholder (a source has no photo file and no online lookup),
-    #     the names and hairlines from x 68, the chevrons unchanged; the source is asked for each visible row's picture (none here: -1), no photo file is looked up
+    # 2b. a source's rows (docs/modules/artists.md "Source artists"): a 40 px circle at x 16 in every row, centred, the shared placeholder,
+    #     the names and hairlines from x 68, the chevrons unchanged; the source is asked for each visible row's picture (none here: -1)
     ms = artists_machine(stock); srcs = fake_ar_source(ms, names); ms.load_image = 0
     ms.images['pod_ic_ar_art'] = (24, 24, bytes((0x8c, 0x8c, 0x8c, 255)) * (24 * 24))
     ms.call(open_src, a0=srcs, count=20000000)
@@ -1542,16 +1542,16 @@ def source_tests(ctx):
     ys = [mod.row_y(i) + (ROW - PHOTO) // 2 for i in range(nvis)]
     expect([y for y, _ in ph] == ys and len({b for _, b in ph}) == 1, f'a source\'s rows: a 40 px circle at x 16 in each, all the one placeholder bitmap ({ph})')
     p = ph[0][1]
-    expect(bmp_px(ms, p, 20, 6) == 0xff333333 and bmp_px(ms, p, 0, 0) >> 24 == 0 and bmp_px(ms, p, 20, 20) & 0xffffff == 0x8c8c8c, 'the placeholder: the #333333 circle (corners clear) with the #8C8C8C glyph, as the library\'s rows without a photo')
+    expect(bmp_px(ms, p, 20, 6) == 0xff333333 and bmp_px(ms, p, 0, 0) >> 24 == 0 and bmp_px(ms, p, 20, 20) & 0xffffff == 0x8c8c8c, 'the placeholder: the #333333 circle (corners clear) with the #8C8C8C glyph')
     rows = [(t, r) for (t, r), st in zip(texts, styles) if st == 'label_row_title']
     expect(rows == [(n, (NAME_X, mod.row_y(i) + TEXT_Y, TEXT_END - NAME_X, TEXT_H)) for i, n in enumerate(want[:nvis])], f'the names start at x {NAME_X}, past the circle ({rows})')
-    expect([(f[1], f[3]) for f in fills if f[0] == O['LIST_HAIR']] == [(NAME_X, O['LIST_HAIR_END'] - INSET - NAME_X)] * nvis, 'the hairlines run from x 68, as the library\'s')
+    expect([(f[1], f[3]) for f in fills if f[0] == O['LIST_HAIR']] == [(NAME_X, O['LIST_HAIR_END'] - INSET - NAME_X)] * nvis, 'the hairlines run from x 68')
     expect([b[2][0] for b in blits if tuple(b[2][2:]) == (CHEV_W, CHEV_H)] == [CHEV_X] * nvis, 'the chevrons stay at x 262')
     seen = list(kicked) + list(ms.calls)
     seen += photo_tick(ms)
-    expect(not [c for c in seen if (c[0] == 'widget_load_image' and str(c[1]).startswith('file://')) or (c[0] in ('fopen', 'access', 'stat') and AP_DIR in str(c[1]))]
-           and not [c for c in seen if c[0] == 'timer_add' and c[1] in (PSYMS['ar_on_retry'], PSYMS['ls_cover_tick'])]
-           and sorted({c[1] for c in seen if c[0] == 'fake_ar_cover'}) == sorted(want[:nvis]), 'the visible rows asked the source for a picture, which has none: no picture file is opened, no library photo file looked at, no retry or cover poll is armed')
+    expect(not [c for c in seen if c[0] == 'widget_load_image' and str(c[1]).startswith('file://')]
+           and not [c for c in seen if c[0] == 'timer_add' and c[1] == PSYMS['ls_cover_tick']]
+           and sorted({c[1] for c in seen if c[0] == 'fake_ar_cover'}) == sorted(want[:nvis]), 'the visible rows asked the source for a picture, which has none: no picture file is opened, no cover poll is armed')
     ms.fake_ar_names = names + ['Aretha']; ms.fake_ar_gen = 2; ms.call(PSYMS['ar_on_gen'], count=20000000)
     blits, texts, styles, fills = ar_paint(ms, 0)
     expect(len(circles(ms, blits)) >= nvis - 1 and len({b for _, b in circles(ms, blits)}) == 1 and shown(ms)[2] == 'Aretha', 'a re-read for a moved gen: the circles are the placeholder again')
@@ -1650,7 +1650,7 @@ def scoped_nextalbum_tests(ctx):
     ROWH = O['LIST_ROW_H']
     FILE = NA.FILE
 
-    def block(m): return O['AL_HEAD_END'] + 0   # the header and pills block above the list rows (the photo header of the artist's page; the list view: the first row directly under it)
+    def block(m): return O['AL_HEAD_END'] - O['PH_SHIFT']   # the header and pills block above the list rows (the artist's header without a circle; the list view: the first row directly under it)
 
     def tap(m, x, y):
         sv_y = SCREEN_Y0 + block(m)
@@ -1690,41 +1690,9 @@ def scoped_nextalbum_tests(ctx):
     expect(mo.noted is None, 'setting off: nothing is noted')
 
 
-AP_DIR = '/mnt/mmc/.m1plus/artists'
-
-
-def ap_key(name):
-    """patch/artistphoto.c ap_key, written again: FNV of the name trimmed, ASCII case folded, without a leading "The "."""
-    s = ''.join(chr(ord(c) + 32) if 'A' <= c <= 'Z' else c for c in name.strip(' \t'))
-    if len(s) > 4 and s.startswith('the '): s = s[4:].lstrip(' \t')
-    h = fnv(O['FNV_SEED'], s)
-    return h or 1
-
-
-def ap44(name): return f'{AP_DIR}/a{ap_key(name):08x}-44.jpg'
-
-
-def seed_photos(m, names=('Miles Davis', 'Nina Simone'), color=(40, 40, 40)):
-    """The -168 file (a flat picture) of each name: an artist's page with a photo in the cache has the circle header."""
-    m.load_image = 0
-    for n in names:
-        p = f'{AP_DIR}/a{ap_key(n):08x}-168.jpg'
-        m.files[p] = 5000; m.present.add(p); m.images['file://' + p] = (168, 168, bytes((*color, 255)) * (168 * 168))
-
-
-_artists_machine = artists_machine
-
-
-def artists_machine(*args, photos=True, **kw):
-    """The harness's machine; photos: the two artists have a photo in the cache (so their pages open with the circle, as most tests here expect); False: none."""
-    m = _artists_machine(*args, **kw)
-    if photos: seed_photos(m)
-    return m
-
-
 def source_photo_tests(ctx):
-    """A source's Artists rows carry the server's picture (docs/modules/artists.md "Artist photos", docs/modules/subsonic.md): src->cover on the artist's record answers 1 (the file: decoded into the 40 px circle by the
-    same loader as a library photo, a portrait cut from its top third), 0 (asked: the placeholder with the 14 px cover spinner, the shared cover poll asks again) or -1 (none: the placeholder alone, remembered)."""
+    """A source's Artists rows carry the server's picture (docs/modules/artists.md "Source artists", docs/modules/subsonic.md): src->cover on the artist's record answers 1 (the file: decoded into the 40 px circle by the
+    page's loader, a portrait cut from its top third), 0 (asked: the placeholder with the 14 px cover spinner, the shared cover poll asks again) or -1 (none: the placeholder alone, remembered)."""
     expect = ctx.expect
     src_imports()
     open_src = PSYMS['artists_open_src']
@@ -1760,10 +1728,10 @@ def source_photo_tests(ctx):
     expect(v >> 24 == 255 and abs((v & 255) - 200) <= 3 and bmp_px(m, got[ys[0]], 0, 0) >> 24 == 0 and bmp_px(m, got[ys[0]], 20, 0) >> 24 > 200, 'Abba: the red picture, cut to the circle (corners clear)')
     top, mid = bmp_px(m, got[ys[3]], 20, 2), bmp_px(m, got[ys[3]], 20, 20)
     expect((top & 255) > 220 and (top >> 8 & 255) > 220 and (top >> 16 & 255) < 60 and (mid >> 16 & 255) > 200 and (mid & 255) < 60,
-           f'Dido\'s portrait file is cut from its top third (yellow at the top of the circle, blue under it), as the artist cache cuts it ({top:#x}, {mid:#x})')
+           f'Dido\'s portrait file is cut from its top third (yellow at the top of the circle, blue under it), ({top:#x}, {mid:#x})')
     spin = [b for b in blits if tuple(b[2][2:]) == (14, 14) and m.bitmaps[b[0]][1:] == (14, 14)]
     expect(len(spin) == 1 and tuple(spin[0][2][:2]) == (PHOTO_X + (PHOTO - 14) // 2, ys[1] + (PHOTO - 14) // 2), f'one spinner, centred on Beta\'s placeholder circle: the picture on its way ({[b[2] for b in spin]})')
-    expect(('timer_add', PSYMS['ls_cover_tick'], 250) in seen and not any(c[0] == 'timer_add' and c[1] == PSYMS['ar_on_retry'] for c in seen), 'the pending picture armed the shared 250 ms cover poll (not the library photo retry)')
+    expect(('timer_add', PSYMS['ls_cover_tick'], 250) in seen, 'the pending picture armed the shared 250 ms cover poll')
     # the poll: a tick asks the pending rows again (Beta only: Cher's "none" is remembered); still on its way: the spinner turns, the poll goes on
     m.calls = []
     r = m.call(PSYMS['ls_cover_tick'], a0=0x5a5a5a50, count=40000000)
@@ -1823,19 +1791,6 @@ def source_photo_tests(ctx):
     expect(not any(c[0] == 'timer_add' for c in m.calls), 'closing the page arms nothing')
 
 
-def photo_machine(artists, photos=(), markers=(), colours=None, **kw):
-    """The Artists page's world with photos: photos (names) have a -44 file with a flat picture (colours[name], else by position), markers (names) the empty "no photo" file; the glyph of the placeholder."""
-    m = artists_machine(artists, **kw)
-    m.load_image = 0
-    m.images['pod_ic_ar_art'] = (24, 24, bytes((0x8c, 0x8c, 0x8c, 255)) * (24 * 24))
-    for i, n in enumerate(photos):
-        c = (colours or {}).get(n, (40 * (i + 1) % 256, 90, 200 - 30 * i))
-        m.files[ap44(n)] = 900; m.present.add(ap44(n))
-        m.images['file://' + ap44(n)] = (44, 44, bytes((*c, 255)) * (44 * 44))
-    for n in markers: m.files[ap44(n)] = 0; m.present.add(ap44(n))
-    return m
-
-
 def photo_tick(m, limit=60):
     """The photo loader's timer fires until it does not re-arm itself; the calls of all the ticks."""
     seen = []
@@ -1855,120 +1810,6 @@ def circles(m, blits):
 def bmp_px(m, bmp, x, y):
     data, w, h = m.bitmaps[bmp]
     return struct.unpack('<I', m.u.mem_read(data + (y * w + x) * 4, 4))[0]
-
-
-def photo_rows_tests(ctx):
-    """Layout A of the Artists and Album Artists rows (docs/modules/artists.md "Rows"): a 40 px circle at x 16 centred in the 52 px row, the name and the hairline from x 68; the circle
-    decoded by the page's own loader (one a tick, none while the list moves, paint opens nothing), the shared placeholder for a row with no photo or not yet looked at, the lead artist's
-    photo for "A feat. B"; Genres and Composers rows untouched."""
-    expect = ctx.expect
-    open_ = PSYMS['artists_open']
-    names = ('Abba', 'Abel feat. Zed', 'Adele', 'Aha & Faithless', 'Alt', 'Unknown Artist')
-    photos, markers = ('Abba', 'Abel', 'Aha', 'Unknown Artist'), ('Adele', 'Aha & Faithless')
-    col = {'Abba': (200, 30, 30), 'Abel': (30, 200, 30), 'Aha': (30, 30, 200), 'Unknown Artist': (250, 250, 250)}
-    m = photo_machine(names, photos, markers, colours=col)
-    m.call(open_, count=20000000)
-    opened = list(m.calls)
-    mod = Model(list(names))
-    # rows before anything is decoded: the shared placeholder in every circle slot, the names from x 68, the hairlines from x 68
-    blits, texts, styles, fills = ar_paint(m, 0)
-    ph = circles(m, blits)
-    ys = [mod.row_y(i) + (ROW - PHOTO) // 2 for i in range(len(names))]
-    expect([y for y, _ in ph] == ys and len({b for _, b in ph}) == 1, f'a 40 px circle at x 16, centred in each row, all the one placeholder bitmap ({ph})')
-    touched = lambda calls: [c for c in calls if (c[0] == 'widget_load_image' and c[1].startswith('file://')) or (c[0] in ('fopen', 'access', 'stat') and AP_DIR in str(c[1]))]
-    expect(not touched(m.calls) and not touched(opened), 'paint (and open) opens no photo file')
-    rows = [(t, r) for (t, r), s in zip(texts, styles) if s == 'label_row_title']
-    expect(rows == [(n, (NAME_X, mod.row_y(i) + TEXT_Y, TEXT_END - NAME_X, TEXT_H)) for i, n in enumerate(names)], f'the names from x {NAME_X} to the chevron\'s room ({rows})')
-    hair = [f for f in fills if f[0] == O['LIST_HAIR']]
-    expect([(f[1], f[3]) for f in hair] == [(NAME_X, O['LIST_HAIR_END'] - INSET - NAME_X)] * len(names), 'the hairlines run from x 68 to 284 (the rail shown)')
-    chev = [b for b in blits if tuple(b[2][2:]) == (CHEV_W, CHEV_H)]
-    expect([b[2][0] for b in chev] == [CHEV_X] * len(names), 'the chevrons stay at x 262')
-    # the placeholder: #333333 circle (alpha-cut edge), the glyph's grey in the middle
-    p = ph[0][1]
-    expect(bmp_px(m, p, 20, 6) == 0xff333333 and bmp_px(m, p, 0, 0) >> 24 == 0 and bmp_px(m, p, 39, 39) >> 24 == 0, 'the placeholder is a #333333 circle: the corners clear, the inside opaque')
-    expect(bmp_px(m, p, 20, 20) & 0xffffff == 0x8c8c8c and bmp_px(m, p, 20, 11) & 0xffffff == 0x8c8c8c, 'the glyph in #8C8C8C at the middle (0.52 of the diameter: 20 px)')
-    edge = [bmp_px(m, p, x, 20) >> 24 for x in range(0, 6)]
-    expect(edge == sorted(edge) and edge[0] < 255 and 0 < max(edge) and any(0 < a < 255 for a in edge) or any(0 < bmp_px(m, p, x, 3) >> 24 < 255 for x in range(40)), f'the edge is antialiased ({edge})')
-    # the loader: one row a tick, nearest the middle first; nothing for the rows whose state is known (the marker) or the Unknown row
-    seen = photo_tick(m)
-    loads = [c[1] for c in seen if c[0] == 'widget_load_image' and c[1].startswith('file://')]
-    want = sorted('file://' + ap44(n) for n in ('Abba', 'Abel', 'Aha'))
-    expect(sorted(loads) == want, f'the full name\'s file, else the lead artist\'s ("Abel feat. Zed" -> Abel, "Aha & Faithless" -> Aha, whose own file is the empty marker); ({loads})')
-    expect('file://' + ap44('Unknown Artist') not in loads and 'file://' + ap44('Adele') not in loads, 'the Unknown Artist row and a marker row are never decoded')
-    blits, _, _, _ = ar_paint(m, 0)
-    got = dict(circles(m, blits))
-    real = [y for y in ys if got[y] != ph[0][1]]
-    expect(real == [ys[0], ys[1], ys[3]], f'the circles of Abba, Abel feat. Zed and Aha & Faithless are decoded, the rest keep the placeholder ({real})')
-    for y, name in ((ys[0], 'Abba'), (ys[1], 'Abel'), (ys[3], 'Aha')):
-        v = bmp_px(m, got[y], 20, 20)
-        want_c = col[name]
-        expect(v >> 24 == 255 and all(abs(((v >> (8 * k)) & 255) - want_c[k]) <= 3 for k in range(3)) and bmp_px(m, got[y], 0, 0) >> 24 == 0 and bmp_px(m, got[y], 20, 0) >> 24 > 200,
-               f'{name}: the photo, cut to a circle (the corners clear)')
-    expect(not touched(m.calls), 'the repaint opens nothing')
-    # the 2-bit states: the marker is remembered (scrolling away and back never opens its file again); a missing file (Enya) is looked for again
-    count44 = lambda mm, n: sum(1 for p in mm.__dict__.get('fopens', []) if p == ap44(n))
-    adele, alt = count44(m, 'Adele'), count44(m, 'Alt')
-    expect(adele >= 1 and alt >= 1, 'each was looked at once')
-    many = [f'A{i:02d}' for i in range(1, 41)]
-    ml = photo_machine(many, ('A03',), ('A01',))
-    ml.call(open_, count=20000000)
-    photo_tick(ml)
-    first = (count44(ml, 'A01'), count44(ml, 'A02'), count44(ml, 'A03'))
-    scroll_to(ml, 1200); photo_tick(ml)
-    scroll_to(ml, 0); photo_tick(ml)
-    after = (count44(ml, 'A01'), count44(ml, 'A02'), count44(ml, 'A03'))
-    expect(after[0] == first[0] and after[1] == first[1] + 1 and after[2] == first[2] + 1,
-           f'the ring let the top rows go: the marker row (A01) is remembered and its file not opened again, the unknown (A02) and the photo (A03) are looked at again ({first} -> {after})')
-    # one decode a tick; none while the list moves
-    m2 = photo_machine(names, photos, markers, colours=col)
-    m2.call(open_, count=20000000)
-    m2.calls = []; m2.call(PSYMS['ar_on_photo'], a0=0, count=40000000)
-    one = [c for c in m2.calls if c[0] == 'widget_load_image' and c[1].startswith('file://')]
-    expect(len(one) <= 1 and any(c[0] == 'timer_add' for c in m2.calls), f'one photo a tick, the timer re-armed ({len(one)})')
-    m3 = photo_machine(names, photos, markers, colours=col)
-    m3.call(open_, count=20000000)
-    m3.u.mem_write(m3.sv + O['SC_PRESSED'], b'\x01'); m3.u.mem_write(m3.sv + O['SC_DRAGGED'], b'\x01')   # a finger dragging the list
-    m3.calls = []; m3.call(PSYMS['ar_on_photo'], a0=0, count=40000000)
-    expect(not touched(m3.calls) and any(c[0] == 'timer_add' for c in m3.calls), 'nothing is decoded while the scroll_view moves; the timer polls')
-    m3.u.mem_write(m3.sv + O['SC_PRESSED'], b'\x00')
-    seen = photo_tick(m3)
-    expect(len([c for c in seen if c[0] == 'widget_load_image' and c[1].startswith('file://')]) == 3, 'and the photos come once it rests')
-    # a file that does not decode is "no photo": the placeholder, remembered
-    m4 = photo_machine(('Abba', 'Unknown Artist'), ('Abba',)); m4.load_image = 0
-    del m4.images['file://' + ap44('Abba')]
-    m4.call(open_, count=20000000)
-    photo_tick(m4)
-    b4, _, _, _ = ar_paint(m4, 0)
-    expect(len({b for _, b in circles(m4, b4)}) == 1, 'a picture that does not decode leaves the placeholder')
-    # the destroy frees the timer and every bitmap (the ring's circles, the placeholder, the disc, the chevron)
-    m.calls = []
-    m.call(PSYMS['ar_on_destroy'], count=2000000)
-    freed = sum(1 for c in m.calls if c[0] == 'bitmap_destroy')
-    expect(freed >= 6, f'closing the page frees the circles and the placeholder ({freed} bitmaps)')
-
-    # Genres and Composers: no circle, the name at x 24, the hairline from 24, no loader, no file looked at
-    P = pod_pages
-    for label, home, kw in (('Genres', P.HOME_GENRE, {'genres': ('Rock', 'Jazz', 'Unknown Genre')}), ('Composers', P.HOME_COMPOSER, {'composers': ('Bach', 'Mozart', 'Unknown Composer')})):
-        g = photo_machine((), (), (), **kw)
-        for n in kw.get('genres', ()) + kw.get('composers', ()):
-            g.files[ap44(n)] = 900; g.present.add(ap44(n))
-        g.call(open_, a0=home, count=20000000)
-        gb, gt, gs, gf = ar_paint(g, 0)
-        rows = [(t, r[0], r[2]) for (t, r), s in zip(gt, gs) if s == 'label_row_title']
-        expect([x for _, x, _ in rows] == [TEXT_X] * 3 and all(w == TEXT_END - TEXT_X for _, _, w in rows), f'{label}: the names stay at x 24')
-        expect(not circles(g, gb) and not [f for f in gf if f[0] == O['LIST_HAIR'] and f[1] != TEXT_X], f'{label}: no circle, the hairlines from x 24')
-        expect(not any(c[0] == 'timer_add' and c[1] == PSYMS['ar_on_photo'] for c in g.calls) and not [c for c in g.calls if c[0] == 'widget_load_image' and c[1].startswith('file://')], f'{label}: no photo loader')
-
-    # Album Artists (the Show group) has circles too, and the state restarts with the new list
-    m5 = photo_machine(('Abba', 'Adele'), ('Abba', 'Miles Davis'), ('Adele',))
-    m5.call(open_, count=20000000)
-    photo_tick(m5)
-    card_texts(m5)
-    pick(m5, 5)
-    photo_tick(m5)
-    b5, _, _, _ = ar_paint(m5, 0)
-    got5 = circles(m5, b5)
-    expect(shown(m5) == ['Miles Davis', 'Various Artists'] and len(got5) == 2 and got5[0][1] != got5[1][1], f'Album Artists rows have circles too, Miles Davis\'s decoded ({shown(m5)})')
 
 
 def al_paint(m, off=0):
@@ -1991,16 +1832,13 @@ def al_settle(m, limit=30):
     raise AssertionError('the Albums loader never finished')
 
 
-def head_machine(view=b'0\n', photo=None, key_name='Miles Davis', glyph=True, drop=(), home=0):
-    """The artist-scoped Albums page of Miles Davis with the photo header (photo: the colour of his -168 file's flat picture, else no file)."""
-    m = flat(artists_machine(albums_page=True, photos=False))
+def head_machine(view=b'0\n', drop=(), home=0):
+    """The artist-scoped Albums page of Miles Davis (the library's: the header without a circle)."""
+    m = flat(artists_machine(albums_page=True))
     for w in drop: del m.widgets[w]
     m.load_image = 0
     m.fs['/mnt/data/m1plus/albums-view'] = view
-    if glyph: m.images['pod_ic_ar_art'] = (24, 24, bytes((0x8c, 0x8c, 0x8c, 255)) * (24 * 24))
-    if photo:
-        p = f'{AP_DIR}/a{ap_key(key_name):08x}-168.jpg'
-        m.files[p] = 5000; m.present.add(p); m.images['file://' + p] = (168, 168, bytes((*photo, 255)) * (168 * 168))
+    m.images['pod_ic_ar_art'] = (24, 24, bytes((0x8c, 0x8c, 0x8c, 255)) * (24 * 24))
     for n, t in (('btn_play', 'Play'), ('btn_shuffle', 'Shuffle')): m.wtext[m.widgets[n]] = t
     m.call(PSYMS['artists_open'], a0=home, count=20000000)
     m.calls = []
@@ -2010,81 +1848,55 @@ def head_machine(view=b'0\n', photo=None, key_name='Miles Davis', glyph=True, dr
 
 
 def scoped_head_tests(ctx):
-    """The artist page's header (docs/modules/albums.md "Scoped to an artist"): the album page's header with a circle: 160 px at (80, 8), the name under it (22 px white, centred, al_name), the pills
-    under the name; every offset of the page (rows, hit tests, loader, collapse) starts the header's height further down; the circle is the -168 photo; an artist with no photo has the same header without the circle (PH_SHIFT higher); a composer's page and the
-    library's keep the large title."""
+    """The artist page's header (docs/modules/albums.md "Scoped to an artist"): the name (22 px white, centred, al_name) and the pills under it, PH_SHIFT higher than a source artist's header with
+    its circle (same gaps and x); every offset of the page (rows, hit tests, loader, collapse) starts the header's height further down; no circle, no placeholder; a composer's page has the same
+    header; an asset without al_name and the library's page keep the large title."""
     import awtk_ui
     expect = ctx.expect
-    END, RGAP, ROWH = O['AL_HEAD_END'], O['GRID_ROW_GAP'], O['LIST_ROW_H']
+    END, RGAP, ROWH, SH = O['AL_HEAD_END'], O['GRID_ROW_GAP'], O['LIST_ROW_H'], O['PH_SHIFT']
     PITCH = O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_SUB_H'] + RGAP
-    CX, CY, CD = O['AL_PHOTO_X'], O['AL_PHOTO_Y'], O['AL_PHOTO_D']
-    expect((CD, CX, CY) == (88, 116, 8) and (O['PH_NAME_X'], O['PH_NAME_W'], O['AL_NAME_Y'], O['PH_NAME_H']) == (17, 286, 110, 22),
-           'the circle is 88 px, centred (x 116), 8 px under the navbar; the name is 22 px high, 14 px under it, in the album page\'s 286 px')
-    expect(O['AL_HEAD_PILL_Y'] == O['AL_NAME_Y'] + O['PH_NAME_H'] + 16 and END == O['AL_HEAD_PILL_Y'] + O['SG_PILL_H'] == 188 and O['AL_HEAD_COLLAPSE'] == O['AL_NAME_Y'] + O['PH_NAME_H'],
-           'the pills are 16 px under the name\'s box and the block ends at 188; the navbar title shows once the name\'s box has scrolled away (132)')
+    CY, CD = O['AL_PHOTO_Y'], O['AL_PHOTO_D']
+    NX, NY, NH = O['PH_NAME_X'], O['AL_NAME_Y'], O['PH_NAME_H']
+    PY, PX1, PX2 = O['AL_HEAD_PILL_Y'], O['AL_PLAY_X'], O['AL_SHUFFLE_X']
+    expect((O['PH_NAME_X'], O['PH_NAME_W'], O['AL_NAME_Y'], O['PH_NAME_H']) == (17, 286, 110, 22) and PY == NY + NH + 16 and END == PY + O['SG_PILL_H'] == 188,
+           'the name is 22 px high in the album page\'s 286 px; the pills are 16 px under the name\'s box')
+    expect(SH == CY + CD == 96 and NY - SH == 14 and PY - SH == O['SG_PILL_Y'] == 52 and END - SH == O['AL_PILLS_END'] == 92 and O['AL_HEAD_COLLAPSE'] - SH == 36,
+           'without the circle\'s room (8 + 88 px): name y 14, pills y 52, block end 92, collapse 36')
     tree = awtk_ui.parse(open(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui/m1plus_albums.bin'), 'rb').read())
     nm = tree.find('al_name')
     expect(nm is not None and nm in tree.find('view_grid').children and (nm.x, nm.y, nm.w, nm.h) == (17, 110, 286, 22) and nm.get('visible') == 'false' and nm.get('sensitive') == 'false'
            and nm.get('style:normal:font_size') == '22' and nm.get('style:normal:text_color') == '#FFFFFF' and nm.get('style:normal:text_align_h') == 'center',
            'the asset has al_name in the content view: 22 px white, centred, in the album page\'s title box, hidden and insensitive')
-    mod_icons_art = mod_icons.ARTIST_ART
-    expect(mod_icons_art == ('pod_ic_ar_art', 'mic-vocal') and mod_icons.COVER_FRAC == 0.52 and os.path.exists(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/images/xx/pod_ic_ar_art.png')),
-           'the placeholder\'s glyph is the Lucide mic-vocal asset pod_ic_ar_art (the no-cover tile rule: 0.52 of the circle)')
-
+    expect(mod_icons.ARTIST_ART == ('pod_ic_ar_art', 'mic-vocal') and mod_icons.COVER_FRAC == 0.52 and os.path.exists(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/images/xx/pod_ic_ar_art.png')),
+           'the person placeholder\'s glyph is the Lucide mic-vocal asset pod_ic_ar_art (the no-cover tile rule: 0.52 of the circle)')
+    moves = lambda m, n: [c[2:] for c in m.open_calls if c[0] == 'widget_move' and c[1] == m.widgets[n]]
     for mode, view in (('list', b'0\n'), ('grid', b'1\n')):
-        m = head_machine(view, photo=(60, 90, 200))
+        m = head_machine(view)
         w = lambda n: (m.props.get((m.widgets[n], 'visible'), 1), m.props.get((m.widgets[n], 'sensitive'), 1))
         expect(('widget_set_text_utf8', m.widgets['al_name'], 'Miles Davis') in m.open_calls and w('al_name') == (1, 1) and w('al_title') == (0, 0),
                f'{mode}: the name is on al_name, shown; the large title is hidden and insensitive')
         expect(('widget_set_text_utf8', m.widgets['label_title'], 'Miles Davis') in m.open_calls and m.props.get((m.widgets['label_title'], 'visible'), 0) != 1, f'{mode}: the navbar\'s small title is the name, hidden at rest')
-        expect(('widget_move', m.widgets['btn_play'], O['AL_PLAY_X'], O['AL_HEAD_PILL_Y']) in m.open_calls and ('widget_move', m.widgets['btn_shuffle'], O['AL_SHUFFLE_X'], O['AL_HEAD_PILL_Y']) in m.open_calls,
-               f'{mode}: Play and Shuffle move under the name')
+        pn, pp, ps = moves(m, 'al_name'), moves(m, 'btn_play'), moves(m, 'btn_shuffle')
+        expect(pn == [(NX, NY - SH)] and pp == [(PX1, PY - SH)] and ps == [(PX2, PY - SH)], f'{mode}: the name and the pills at y {NY - SH} / {PY - SH} ({pn}, {pp}, {ps})')
         h = [c[3] for c in m.open_calls if c[0] == 'widget_resize' and c[1] == m.view][-1]
-        expect(h == END + (RGAP + 4 * ROWH if mode == 'list' else RGAP + 2 * PITCH), f'{mode}: the content is the header block and the albums ({h})')
-        # nothing is drawn before the loader has run; then the placeholder circle at 160 px
-        expect(not [b for b in al_paint(m) if tuple(b[2]) == (CX, CY, CD, CD)], f'{mode}: no circle before the loader has made it')
+        expect(h == END - SH + (RGAP + 4 * ROWH if mode == 'list' else RGAP + 2 * PITCH), f'{mode}: the content is the header block (92) and the albums ({h})')
         al_settle(m)
-        got = [b for b in al_paint(m) if tuple(b[2]) == (CX, CY, CD, CD)]
-        expect(len(got) == 1, f'{mode}: the circle is drawn at (116, 8), 88 x 88 ({len(got)})')
-        # scrolled: the circle is cut by hand at the top of the window and gone past its end
-        c1 = [b for b in al_paint(m, 50) if b[2][0] == CX and b[2][2] == CD]
-        c2 = [b for b in al_paint(m, CY + CD) if b[2][0] == CX and b[2][2] == CD]
-        expect(c1 and tuple(c1[0][2]) == (CX, 0, CD, CD + CY - 50) and tuple(c1[0][1]) == (0, 50 - CY, CD, CD + CY - 50) and not c2, f'{mode}: scrolled 50 px the top 42 rows are cut away; past the circle nothing is drawn ({c1[:1]})')
-        # hit tests: the header and the pills block open nothing; the first album starts END (+ the gap) down
+        expect(not [b for b in al_paint(m) if b[2][2] == CD] and not [c for c in m.calls if c[0] == 'widget_load_image' and c[1] == 'pod_ic_ar_art'], f'{mode}: no circle, no placeholder')
         opened = lambda calls: [c for c in calls if c[:2] == ('navigator_to_with_context', 'albuminfo_page')]
         def tap(y, x=30):
             m.calls = []
             m.touch('down', x, SCREEN_Y0 + y, 1000, fn='al_on_down'); m.touch('up', x, SCREEN_Y0 + y, 1080, fn='al_on_up', count=40000000)
             return opened(m.calls)
         m.setword(m.sv + SC_YOFF, 0)
-        first = END + RGAP
-        expect(not tap(100) and not tap(CY + 20, CX + CD // 2) and not tap(first - 3) and tap(first + 5), f'{mode}: a tap on the circle, the name or the pills block opens nothing; the first row/cell starts at {first}')
-        # the small title appears once the name has gone
+        first = END - SH + RGAP
+        expect(not tap(30) and not tap(first - 3) and tap(first + 5), f'{mode}: the name and the pills block open nothing; the first row/cell starts at {first}')
         small = m.widgets['label_title']
-        m.setword(m.sv + SC_YOFF, O['AL_HEAD_COLLAPSE'] - 1); m.call(PSYMS['al_on_scroll'], count=4000000)
+        m.setword(m.sv + SC_YOFF, O['AL_HEAD_COLLAPSE'] - SH - 1); m.call(PSYMS['al_on_scroll'], count=4000000)
         a = m.props.get((small, 'visible'), 0)
-        m.setword(m.sv + SC_YOFF, O['AL_HEAD_COLLAPSE']); m.call(PSYMS['al_on_scroll'], count=4000000)
-        expect(a == 0 and m.props.get((small, 'visible')) == 1, f'{mode}: the navbar\'s title shows at 132 (the name\'s box has scrolled away), not at 46')
-        m.setword(m.sv + SC_YOFF, 0); m.call(PSYMS['al_on_scroll'], count=4000000)
+        m.setword(m.sv + SC_YOFF, O['AL_HEAD_COLLAPSE'] - SH); m.call(PSYMS['al_on_scroll'], count=4000000)
+        expect(a == 0 and m.props.get((small, 'visible')) == 1, f'{mode}: the navbar\'s title shows at 36 (the name\'s box has scrolled away)')
 
-    # the photo: the -168 file cut to a circle (the corners clear, the edge antialiased); one decode, none while the list moves
-    m = head_machine(photo=(10, 120, 240))
-    m.u.mem_write(m.sv + O['SC_PRESSED'], b'\x01'); m.u.mem_write(m.sv + O['SC_DRAGGED'], b'\x01')
-    m.calls = []; m.call(PSYMS['al_on_load'], count=40000000)
-    expect(not [c for c in m.calls if c[0] == 'widget_load_image'] and any(c[0] == 'timer_add' for c in m.calls), 'while the list moves nothing is decoded: the timer polls')
-    m.u.mem_write(m.sv + O['SC_PRESSED'], b'\x00')
-    al_settle(m)
-    got = [b for b in al_paint(m) if tuple(b[2]) == (CX, CY, CD, CD)]
-    v = bmp_px(m, got[0][0], CD // 2, CD // 2) if got else 0
-    expect(got and v >> 24 == 255 and all(abs(((v >> (8 * k)) & 255) - c) <= 3 for k, c in enumerate((10, 120, 240))) and bmp_px(m, got[0][0], 0, 0) >> 24 == 0 and 0 < bmp_px(m, got[0][0], CD // 2, 0) >> 24 < 256
-           and any(0 < bmp_px(m, got[0][0], x, 4) >> 24 < 255 for x in range(CD // 2)), 'the photo: the -168 file cut to a circle, the corners clear, the edge antialiased')
-    url = 'file://' + f'{AP_DIR}/a{ap_key("Miles Davis"):08x}-168.jpg'
-    expect(len([c for c in m.calls if c[0] == 'widget_load_image' and c[1] == url]) <= 1, 'decoded once')
-    m.calls = []
-    m.call(PSYMS['al_on_destroy'], count=4000000)
-    expect(sum(1 for c in m.calls if c[0] == 'bitmap_destroy') >= 1, 'closing the page frees the circle')
-
-    # an asset without al_name and the library's page keep the large title and the old block; a composer's page has the header without the circle
+    # an asset without al_name and the library's page keep the large title and the old block; a composer's page has the artist header
     m = head_machine(drop=('al_name',))
     expect(m.props.get((m.widgets['al_title'], 'visible'), 1) != 0 and [c[3] for c in m.open_calls if c[0] == 'widget_resize' and c[1] == m.view][-1] == O['AL_PILLS_END'] + RGAP + 4 * ROWH
            and not [c for c in m.open_calls if c[0] == 'widget_move' and c[1] == m.widgets['btn_play']], 'a page without al_name: the large title and the pills at 52, as before')
@@ -2093,245 +1905,11 @@ def scoped_head_tests(ctx):
     m.call(PSYMS['artists_open'], a0=pod_pages.HOME_COMPOSER, count=20000000); m.calls = []
     m.call(PSYMS['ar_open'], a0=1, count=40000000)
     expect(m.props.get((m.widgets['al_name'], 'visible')) == 1 and m.props.get((m.widgets['al_title'], 'visible'), 1) == 0 and ('widget_set_text_utf8', m.widgets['al_name'], 'Bach') in m.calls
-           and [c[3] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.view][-1] == O['AL_HEAD_END'] - O['PH_SHIFT'] + RGAP + 3 * ROWH
-           and not [c for c in m.calls if c[0] == 'widget_load_image' and AP_DIR in str(c[1])], 'a composer\'s page: the artist header without the circle (centred name, pills), no photo looked up')
+           and [c[3] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.view][-1] == O['AL_HEAD_END'] - O['PH_SHIFT'] + RGAP + 3 * ROWH, 'a composer\'s page: the artist header (centred name, pills)')
     al_settle(m)
     expect(not [b for b in al_paint(m) if b[2][2] == CD], 'and no circle')
     m = artists_machine(albums_page=True); m.fs['/mnt/data/m1plus/albums-view'] = b'0\n'; m.call(PSYMS['albums_open'], count=20000000)
     expect(m.props.get((m.widgets['al_name'], 'visible'), 0) != 1 and ('widget_set_text_utf8', m.widgets['al_title'], 'Albums') in m.calls, 'the library Albums page: unchanged')
-
-
-def scoped_plain_tests(ctx):
-    """An artist with no photo in the cache (docs/modules/albums.md "Scoped to an artist"): the artist header without the circle - the name and the pills PH_SHIFT higher, same gaps and x, the rows
-    and the title's collapse with them; no placeholder; the page's re-check of the artist (patch/artistphoto.c ap_recheck, on the cover worker) switches the circle in place."""
-    expect = ctx.expect
-    END, RGAP, ROWH, SH = O['AL_HEAD_END'], O['GRID_ROW_GAP'], O['LIST_ROW_H'], O['PH_SHIFT']
-    PITCH = O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_SUB_H'] + RGAP
-    CX, CY, CD = O['AL_PHOTO_X'], O['AL_PHOTO_Y'], O['AL_PHOTO_D']
-    NX, NY, NH = O['PH_NAME_X'], O['AL_NAME_Y'], O['PH_NAME_H']
-    PY, PX1, PX2 = O['AL_HEAD_PILL_Y'], O['AL_PLAY_X'], O['AL_SHUFFLE_X']
-    expect(SH == CY + CD == 96 and NY - SH == 14 and PY - SH == O['SG_PILL_Y'] == 52 and END - SH == O['AL_PILLS_END'] == 92 and O['AL_HEAD_COLLAPSE'] - SH == 36,
-           'the circle\'s room (8 + 88 px) is the one shift: name y 14, pills y 52, block end 92, collapse 36')
-    moves = lambda m, n: [c[2:] for c in m.open_calls if c[0] == 'widget_move' and c[1] == m.widgets[n]]
-    for mode, view in (('list', b'0\n'), ('grid', b'1\n')):
-        mp, mc = head_machine(view), head_machine(view, photo=(60, 90, 200))
-        w = lambda n: (mp.props.get((mp.widgets[n], 'visible'), 1), mp.props.get((mp.widgets[n], 'sensitive'), 1))
-        expect(('widget_set_text_utf8', mp.widgets['al_name'], 'Miles Davis') in mp.open_calls and w('al_name') == (1, 1) and w('al_title') == (0, 0),
-               f'{mode}: no photo: the same name label, shown; the large title hidden')
-        pn, pp, ps, cp, cs = moves(mp, 'al_name'), moves(mp, 'btn_play'), moves(mp, 'btn_shuffle'), moves(mc, 'btn_play'), moves(mc, 'btn_shuffle')
-        expect(pn == [(NX, NY - SH)] and pp == [(PX1, PY - SH)] and ps == [(PX2, PY - SH)] and cp == [(PX1, PY)] and cs == [(PX2, PY)] and not moves(mc, 'al_name'),
-               f'{mode}: the name and the pills are PH_SHIFT higher without the circle: same x, y {NY - SH} / {PY - SH} against {NY} / {PY}')
-        expect(pp[0][1] - (pn[0][1] + NH) == cp[0][1] - (NY + NH) == 16 and pn[0][0] == NX and pp[0][0] == cp[0][0] and ps[0][0] == cs[0][0],
-               f'{mode}: the name-to-pills gap (16 px) and every x are the same in both')
-        h = [c[3] for c in mp.open_calls if c[0] == 'widget_resize' and c[1] == mp.view][-1]
-        expect(h == END - SH + (RGAP + 4 * ROWH if mode == 'list' else RGAP + 2 * PITCH), f'{mode}: the content is the header block (92) and the albums ({h})')
-        al_settle(mp)
-        expect(not [b for b in al_paint(mp) if b[2][2] == CD] and not [c for c in mp.calls if c[0] == 'widget_load_image' and (AP_DIR in c[1] or c[1] == 'pod_ic_ar_art')]
-               , f'{mode}: no circle, no placeholder, no photo file looked at')
-        opened = lambda calls: [c for c in calls if c[:2] == ('navigator_to_with_context', 'albuminfo_page')]
-        def tap(y, x=30):
-            mp.calls = []
-            mp.touch('down', x, SCREEN_Y0 + y, 1000, fn='al_on_down'); mp.touch('up', x, SCREEN_Y0 + y, 1080, fn='al_on_up', count=40000000)
-            return opened(mp.calls)
-        mp.setword(mp.sv + SC_YOFF, 0)
-        first = END - SH + RGAP
-        expect(not tap(30) and not tap(first - 3) and tap(first + 5), f'{mode}: the pills block opens nothing; the first row/cell starts at {first}')
-        small = mp.widgets['label_title']
-        mp.setword(mp.sv + SC_YOFF, O['AL_HEAD_COLLAPSE'] - SH - 1); mp.call(PSYMS['al_on_scroll'], count=4000000)
-        a = mp.props.get((small, 'visible'), 0)
-        mp.setword(mp.sv + SC_YOFF, O['AL_HEAD_COLLAPSE'] - SH); mp.call(PSYMS['al_on_scroll'], count=4000000)
-        expect(a == 0 and mp.props.get((small, 'visible')) == 1, f'{mode}: the navbar\'s title shows at 36 (the name\'s box has scrolled away)')
-
-    # the re-check on the page's own set: started once the page's cover build has nothing (or no more) to do; the job holds the artist's albums' first tracks
-    def fire(m, name):
-        m.calls = []
-        m.call(PSYMS[name], count=40000000)
-        return list(m.calls)
-    def swap(m, photo):
-        p = f'{AP_DIR}/a{ap_key("Miles Davis"):08x}-168.jpg'
-        if photo:
-            m.files[p] = 5000; m.present.add(p); m.images['file://' + p] = (168, 168, bytes((*photo, 255)) * (168 * 168))
-        else:
-            m.files.pop(p, None); m.present.discard(p)
-    def finish(m, changed):
-        if changed: m.setword(PSYMS['ap_ep'], m.word(PSYMS['ap_ep']) + 1)
-        m.setword(PSYMS['cb'] + 4 * 5, build_state(m)['total'])   # the worker is done
-        return fire(m, 'al_on_build')
-    for mode, view in (('list', b'0\n'), ('grid', b'1\n')):
-        # found: the circle appears, the header moves down
-        m = head_machine(view)
-        new = fire(m, 'al_on_build_start')
-        s = build_state(m)
-        jobs = [(m.read_cstr(m.word(s['jobs'] + 16 * i)), m.word(s['jobs'] + 16 * i + 4), m.word(s['jobs'] + 16 * i + 12)) for i in range(s['total'])]
-        expect(('pthread_create',) in new and s['total'] == 1 and jobs[0][1] == ap_key('Miles Davis') and jobs[0][2] == 2 and len(jobs[0][0].splitlines()) == 3 and jobs[0][0].endswith('\n')
-               and all(t.startswith('/mnt/mmc/Miles Davis/') and t.endswith('/1.flac') for t in jobs[0][0].splitlines()) and [c for c in new if c[0] == 'timer_add' and c[1] == PSYMS['al_on_build']],
-               f'{mode}: the page asks for a re-check of Miles Davis on the worker: one job (sec 2), the three albums\' first tracks ({jobs}), the poll timer runs')
-        expect(not any(c[0] in ('opendir', 'readdir', 'fopen') and AP_DIR in str(c[1:]) for c in new), f'{mode}: the UI thread opens no photo file for it')
-        swap(m, (60, 90, 200))
-        new = finish(m, True)
-        expect(('widget_move', m.widgets['btn_play'], PX1, PY) in new and ('widget_move', m.widgets['al_name'], NX, NY) in new, f'{mode}: a photo found: the name and the pills move down by the circle')
-        h = [c[3] for c in new if c[0] == 'widget_resize' and c[1] == m.view][-1]
-        expect(h == END + (RGAP + 4 * ROWH if mode == 'list' else RGAP + 2 * PITCH), f'{mode}: and the content grows by the circle\'s room ({h})')
-        al_settle(m)
-        expect(len([b for b in al_paint(m) if tuple(b[2]) == (CX, CY, CD, CD)]) == 1, f'{mode}: the circle is drawn once the loader has made it')
-        expect(build_state(m)['jobs'] == 0, f'{mode}: the set is freed')
-        # removed: the photo goes, the circle too
-        m = head_machine(view, photo=(60, 90, 200)); al_settle(m)
-        fire(m, 'al_on_build_start')
-        swap(m, None)
-        new = finish(m, True)
-        expect(('widget_move', m.widgets['btn_play'], PX1, PY - SH) in new and ('widget_move', m.widgets['al_name'], NX, NY - SH) in new and [c for c in new if c[0] == 'bitmap_destroy'],
-               f'{mode}: a photo that is gone: the circle is freed, the name and the pills move up')
-        al_settle(m)
-        expect(not [b for b in al_paint(m) if b[2][2] == CD], f'{mode}: and no circle is drawn')
-        # a replaced photo: the same layout, the circle read again; unchanged: nothing moves and nothing is decoded again
-        m = head_machine(view, photo=(60, 90, 200)); al_settle(m)
-        fire(m, 'al_on_build_start')
-        new = finish(m, False)
-        al_settle(m)
-        expect(not [c for c in new if c[0] == 'widget_move'] and not [c for c in m.calls if c[0] == 'widget_load_image' and AP_DIR in c[1]], f'{mode}: unchanged: the header stays')
-        m = head_machine(view, photo=(60, 90, 200)); al_settle(m)
-        fire(m, 'al_on_build_start')
-        swap(m, (200, 90, 60))
-        new = finish(m, True)
-        al_settle(m)
-        got = [b for b in al_paint(m) if tuple(b[2]) == (CX, CY, CD, CD)]
-        v = bmp_px(m, got[0][0], 80, 80) if got else 0
-        expect(not [c for c in new if c[0] == 'widget_move'] and got and abs((v & 255) - 200) <= 3, f'{mode}: a replaced photo: the circle is made again from the new file, nothing moves')
-    # the worker busy (Home's pass, Cover Flow): the page asks nothing; a page that closes cancels the re-check
-    m = head_machine()
-    assert m.call(PSYMS['cc_build_open'], a0=4, a1=0, count=1 << 40) == 1
-    new = fire(m, 'al_on_build_start')
-    expect(('pthread_create',) not in new and build_state(m)['total'] == 0, 'the worker is held by another set: no re-check, nothing waits for it')
-    m = head_machine()
-    fire(m, 'al_on_build_start')
-    m.calls = []
-    m.call(PSYMS['al_on_destroy'], count=4000000)
-    expect(not [c for c in m.calls if c[0] == 'pthread_join'] and build_state(m)['orphan'] == 1, 'closing the page cancels the re-check, never waiting for the worker (it is orphaned until it exits)')
-    # the Artists list behind the page: the circles are looked for again when it is in front and a re-check changed a photo
-    m = photo_machine(('Abba', 'Adele'), ('Abba',), ('Adele',), colours={'Abba': (200, 30, 30)})
-    m.call(PSYMS['artists_open'], count=20000000)
-    photo_tick(m)
-    new = fire(m, 'ar_on_fg')
-    expect(not [c for c in new if c[0] == 'timer_add'], 'the Artists page in front again, no photo changed: nothing is looked at again')
-    m.files[ap44('Adele')] = 900
-    m.images['file://' + ap44('Adele')] = (44, 44, bytes((10, 200, 10, 255)) * (44 * 44))
-    m.setword(PSYMS['ap_ep'], m.word(PSYMS['ap_ep']) + 1)
-    new = fire(m, 'ar_on_fg')
-    expect([c for c in new if c[0] == 'timer_add' and c[1] == PSYMS['ar_on_photo']], 'a re-check changed a photo: the loader runs again')
-    seen = photo_tick(m)
-    loads = [c[1] for c in seen if c[0] == 'widget_load_image' and c[1].startswith('file://')]
-    expect(sorted(loads) == sorted('file://' + ap44(n) for n in ('Abba', 'Adele')), f'every circle is decoded again, Adele\'s new photo too ({loads})')
-    blits, _, _, _ = ar_paint(m, 0)
-    expect(len({b for _, b in circles(m, blits)}) == 2, 'both rows show a photo now')
-    new = fire(m, 'ar_on_fg')
-    expect(not [c for c in new if c[0] == 'timer_add'], 'and once only')
-    # rows whose file was missing are looked at again when the Home pass that makes the photos is over
-    m = photo_machine(('Abba', 'Alt'), ('Abba',))
-    m.call(PSYMS['artists_open'], count=20000000)
-    assert m.call(PSYMS['cc_build_open'], a0=4, a1=0, count=1 << 40) == 1
-    assert m.call(PSYMS['cc_build_add'], a0=m.cstr('/mnt/mmc/x/1.flac'), a1=5, count=1 << 40) == 1
-    m.call(PSYMS['cc_build_start'], count=1 << 40)
-    seen = photo_tick(m)
-    expect([c for c in seen if c[0] == 'timer_add' and c[1] == PSYMS['ar_on_retry']], 'a row with no file while a set runs: the page waits for its end')
-    new = fire(m, 'ar_on_retry')
-    expect([c for c in new if c[0] == 'timer_add' and c[1] == PSYMS['ar_on_retry']] and not [c for c in new if c[1] == PSYMS['ar_on_photo']], 'the set still runs: it asks again later')
-    m.files[ap44('Alt')] = 0; m.present.add(ap44('Alt'))
-    m.setword(PSYMS['cb'] + 4 * 5, 1)
-    new = fire(m, 'ar_on_retry')
-    expect([c for c in new if c[0] == 'timer_add' and c[1] == PSYMS['ar_on_photo']] and not [c for c in new if c[0] == 'timer_add' and c[1] == PSYMS['ar_on_retry']], 'the set is over: the rows look again, the page asks no more')
-    photo_tick(m)
-    new = fire(m, 'ar_on_retry')
-    expect(not [c for c in new if c[0] == 'timer_add' and c[1] == PSYMS['ar_on_retry']], 'and the row\'s marker is known now (no more waiting)')
-
-
-def find_photo_tests(ctx):
-    """Find Artist Photo on a library artist's page (docs/modules/onlineart.md "Artist photos"): the "..." card's first row (the Search row's slot with its own text and glyph) opens the Find page for the artist's name;
-    back on the page a photo that was picked shows at once (the circle appears, or the picture is read again). A composer's page has no such row."""
-    expect = ctx.expect
-    PX1, PY, NX, NY = O['AL_PLAY_X'], O['AL_HEAD_PILL_Y'], O['PH_NAME_X'], O['AL_NAME_Y']
-    CX, CY, CD = O['AL_PHOTO_X'], O['AL_PHOTO_Y'], O['AL_PHOTO_D']
-    P168 = f'{AP_DIR}/a{ap_key("Miles Davis"):08x}-168.jpg'
-
-    def stub(m, ret=0):
-        """onlineart_open_artist answered by the test (the page itself: test/pod/onlineartpage.py): m.found gets the names asked."""
-        m.found = []
-        m.handlers[PSYMS['onlineart_open_artist']] = 'onlineart_open_artist'
-        inner = m._hook
-        def hook(u, address, size, _):
-            if m.handlers.get(address) == 'onlineart_open_artist':
-                m.found.append(undo(m.read_cstr(u.reg_read(UC_MIPS_REG_A0))))   # noqa: F821
-                u.reg_write(UC_MIPS_REG_V0, ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return   # noqa: F821
-            return inner(u, address, size, _)
-        m._hook = hook
-
-    def fire(m, name):
-        m.calls = []
-        m.call(PSYMS[name], a0=0, a1=0, count=40000000)
-        return list(m.calls)
-
-    def photo(m, colour):
-        m.files[P168] = 5000; m.present.add(P168); m.images['file://' + P168] = (168, 168, bytes((*colour, 255)) * (168 * 168))
-
-    def picked(m): m.setword(PSYMS['ap_ep'], m.word(PSYMS['ap_ep']) + 1)   # what ap_pick does once the files are there
-
-    # the row
-    m = head_machine()
-    expect(('widget_set_tr_text', m.widgets['vs_label6'], 'Find Artist Photo') in m.open_calls and ('image_base_set_image', m.widgets['vs_glyph6'], 'pod_ic_vsphoto') in m.open_calls,
-           'the page gives the card\'s action slot its own text and glyph: Find Artist Photo, a picture')
-    m.calls = []; m.click('btn_more')
-    expect(vis(m, 'vs_item6') == (1, 1) and vis(m, 'vs_item7') == (0, 0) and ('widget_move', m.widgets['vs_item6'], 0, 0) in m.calls, 'it is the card\'s first row; no Select row')
-    stub(m)
-    m.calls = []; m.click('vs_item6', count=40000000)
-    expect(m.found == ['Miles Davis'] and vis(m, 'vs_card') == (0, 0) and not [c for c in m.calls if c[0] == 'window_open'], f'a tap closes the card and opens the Find page for the artist\'s name, not the Search page ({m.found})')
-    # back with nothing picked: nothing changes
-    new = fire(m, 'al_on_fg')
-    expect(not [c for c in new if c[0] == 'widget_move' and c[1] in (m.widgets['btn_play'], m.widgets['al_name'])] and not [c for c in new if c[0] in ('fopen', 'access') and AP_DIR in str(c[1:])],
-           'back with nothing picked: the header stays, no photo file is looked at')
-    # back with a photo picked: the circle appears in place
-    m.calls = []; m.click('btn_more'); m.click('vs_item6', count=40000000)
-    photo(m, (60, 90, 200)); picked(m)
-    new = fire(m, 'al_on_fg')
-    expect(('widget_move', m.widgets['btn_play'], PX1, PY) in new and ('widget_move', m.widgets['al_name'], NX, NY) in new, 'back with a photo picked: the name and the pills move down by the circle\'s room')
-    al_settle(m)
-    expect(len([b for b in al_paint(m) if tuple(b[2]) == (CX, CY, CD, CD)]) == 1, 'and the circle is drawn once the loader has made it')
-    new = fire(m, 'al_on_fg')
-    expect(not [c for c in new if c[0] == 'widget_move' and c[1] == m.widgets['btn_play']], 'a later return to the page (from an album) does not look again')
-    # an artist that had a photo: the picked one replaces it on the page
-    m = head_machine(photo=(60, 90, 200))
-    al_settle(m)
-    stub(m)
-    m.click('btn_more'); m.click('vs_item6', count=40000000)
-    photo(m, (200, 40, 40)); picked(m)
-    fire(m, 'al_on_fg')
-    seen = []
-    for _ in range(30):
-        m.calls = []
-        m.call(PSYMS['al_on_load'], count=40000000)
-        seen += m.calls
-        if not [c for c in m.calls if c[0] == 'timer_add']: break
-    expect([c for c in seen if c[0] == 'widget_load_image' and c[1] == 'file://' + P168], 'a replaced photo is decoded again for the circle')
-    # the Find page would not open: nothing is waited for
-    m = head_machine()
-    stub(m, -1)
-    m.click('btn_more'); m.click('vs_item6', count=40000000)
-    photo(m, (60, 90, 200)); picked(m)
-    new = fire(m, 'al_on_fg')
-    expect(m.found == ['Miles Davis'] and not [c for c in new if c[0] == 'widget_move' and c[1] == m.widgets['btn_play']], 'a Find page that did not open leaves nothing to look at on the return')
-    # a composer's page: no row
-    m = artists_machine(albums_page=True, photos=False, composers=('Bach',))
-    m.fs['/mnt/data/m1plus/albums-view'] = b'0\n'
-    m.call(PSYMS['artists_open'], a0=pod_pages.HOME_COMPOSER, count=20000000)
-    forget_card(m)
-    m.calls = []
-    m.call(PSYMS['ar_open'], a0=0, count=40000000)
-    opened = [c for c in m.calls if c == ('window_open', 'm1plus_albums')]
-    expect(opened and not [c for c in m.calls if c[0] == 'widget_set_tr_text' and c[2] == 'Find Artist Photo'], 'a composer\'s page: the slot keeps its text')
-    m.calls = []; m.click('btn_more')
-    expect(vis(m, 'vs_item6') == (0, 0) and m.props.get((m.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass5', 'and its card has no action row: five rows, the five-row glass')
-    for loc in pod_i18n.LOCALES:
-        if not pod_i18n.TEXT['Find Artist Photo'].get(loc): expect(False, f'Find Artist Photo has no {loc} text')
-    expect(len({pod_i18n.TEXT['Find Artist Photo'][loc] for loc in pod_i18n.LOCALES}) >= 12, 'the row\'s text is translated in the 13 languages')
 
 
 def reread_tests(ctx):
@@ -2379,7 +1957,7 @@ def reread_tests(ctx):
         got = []
         for _ in range(12):
             m.calls = []; m.call(PSYMS['al_on_load'], count=40000000)
-            got += [c[1] for c in m.calls if c[0] == 'widget_load_image' and c[1].startswith('file://') and AP_DIR not in c[1]]
+            got += [c[1] for c in m.calls if c[0] == 'widget_load_image' and c[1].startswith('file://')]
             if not any(c[0] == 'timer_add' and c[1] == PSYMS['al_on_load'] for c in m.calls): break
         return got
     loaded(m)
@@ -2601,7 +2179,7 @@ def split_tests(ctx):
 
 
 def split_lookup_tests(ctx):
-    """The split's other entry points (docs/modules/artists.md "Split index"): Now Playing's Look up artist gets the first name's row (as_first_row), the Home photo pass keys an album by its first name (as_session, as_lead)."""
+    """The split's other entry point (docs/modules/artists.md "Split index"): Now Playing's Look up artist gets the first name's row (as_first_row)."""
     expect = ctx.expect
     def u8(t): return t.encode('latin-1').decode('utf-8')
     def first(m, field):
@@ -2615,18 +2193,68 @@ def split_lookup_tests(ctx):
     expect(first(split_machine(b'm1\n'), 'A & B; C') [0] == 'A & B' and first(split_machine(b'm4\n'), 'A & B; C')[0] == 'A', 'the mask decides what the first name is')
     for off in (b'0\n', b'o23\n', b'm0\n'):
         expect(first(split_machine(off), 'A feat. B') is None, f'setting {off!r}: Look up artist keeps the stock lookup (no row)')
-    m = split_machine(exceptions=b'Custom & Band\n')
-    buf = m.malloc(256)
-    expect(m.call(PSYMS['as_lead'], a0=m.cstr('A feat. B'), a1=buf, a2=256, count=4000000) == 0, 'no session: no lead name')
-    expect(m.call(PSYMS['as_session'], a0=1, count=4000000) == 1, 'a session opens while the setting is on')
-    got = []
-    for f in ('A feat. B', 'Custom & Band', 'Solo', '周杰伦/蔡依林', ''):
-        got.append(u8(m.read_cstr(buf)) if m.call(PSYMS['as_lead'], a0=m.cstr(f), a1=buf, a2=256, count=4000000) else None)
-    expect(got == ['A', 'Custom & Band', 'Solo', '周杰伦', None], f'the pass keys an album by its first name, the card exceptions kept whole ({got})')
-    expect(m.call(PSYMS['as_lead'], a0=m.cstr('A feat. B'), a1=buf, a2=1, count=4000000) == 0, 'a name that does not fit gives none')
-    m.call(PSYMS['as_session'], a0=0, count=4000000)
-    expect(m.call(PSYMS['as_lead'], a0=m.cstr('A feat. B'), a1=buf, a2=256, count=4000000) == 0, 'the session ended: no lead name')
-    expect(split_machine(b'0\n').call(PSYMS['as_session'], a0=1, count=4000000) == 0, 'setting off: no session')
+
+
+def artist_key(name):
+    """patch/common.c m1_artist_key, written again: FNV of the name trimmed, ASCII case folded, without a leading "The "."""
+    s = ''.join(chr(ord(c) + 32) if 'A' <= c <= 'Z' else c for c in name.strip(' \t'))
+    if len(s) > 4 and s.startswith('the '): s = s[4:].lstrip(' \t')
+    h = fnv(O['FNV_SEED'], s)
+    return h or 1
+
+
+def artist_names_tests(ctx):
+    """The artist key (m1_artist_key: groups' rules and the page's sections compare names by it) and the name split (m1_artist_split: Split Artists, sections) in patch/common.c."""
+    expect = ctx.expect
+    m = artists_machine(['Miles Davis'])
+    def key(name): return m.call(PSYMS['m1_artist_key'], a0=m.cstr(name), count=1 << 40)
+    k = key
+    expect(k('Beatles') == k('The Beatles') == k('  THE   beatles ') == k('the beatles'), 'a leading "The ", case and surrounding space do not change the key')
+    expect(k('Theodore') != k('odore') and k('The') != 0 and k('The') != k(''), '"Theodore" keeps its "The"; a name that is only "The" is a name')
+    expect(k('') == 0 and k('   ') == 0, 'a blank name has no key')
+    expect(k('Beyonce') != k('Beyoncé') and k('A feat. B') != k('A') and k('Simon & Garfunkel') != k('Simon'), 'no accent folding and no splitting of feat. or &')
+    expect(k('Abba') != k('Queen'), 'different names, different keys')
+    expect(all(k(n) == artist_key(n) for n in ('Abba', 'The Shadow Ring', ' Graham Lambkin ', 'Kye')), 'the test\'s artist_key is the payload\'s')
+    spans = m.alloc(8 * 8)
+    opts = m.alloc(8)
+    ex = m.call(PSYMS['m1_artist_split_exceptions'], count=1 << 40)
+    ALL = 0x3ff
+    SEMI, SLASH, AMP, COMMA, FEAT, VS, X, PLUS, WITH, AND = (1 << k for k in range(10))
+    def split(field, mx=8, mask=None, exc=None):
+        f = m.cstr(field)
+        o = 0
+        if mask is not None:
+            o = opts
+            m.u.mem_write(opts, struct.pack('<II', mask, exc if exc is not None else 0))
+        c = m.call(PSYMS['m1_artist_split'], a0=f, a1=spans, a2=mx, a3=o, count=1 << 40)
+        raw = field.encode('utf-8')
+        return [raw[m.word(spans + 8 * i) - f:][:m.word(spans + 8 * i + 4)].decode('utf-8') for i in range(c)]
+    # no opts: the default mask (semicolon, slash, ampersand, feat), no exceptions
+    for field, want in (('Anna Jones feat. Ben Ito & Cy', ['Anna Jones', 'Ben Ito', 'Cy']), ('AC/DC', ['AC', 'DC']), ('Simon & Garfunkel', ['Simon', 'Garfunkel']), ('Tom;Jerry', ['Tom', 'Jerry']),
+                        ('A, B', ['A, B']), ('A x B', ['A x B']), ('A + B', ['A + B']), ('A with B and C vs D', ['A with B and C vs D']), ('  A  &  B  ', ['A', 'B']), ('A & ; B', ['A', 'B']), (' & B', ['B']), ('A & ', ['A']),
+                        ('', []), ('   ', []), ('A ft. B', ['A', 'B']), ('A FEATURING B', ['A', 'B']), ('A feat B', ['A', 'B']), ('A feat.', ['A']), ('Afeat. B', ['Afeat. B']), ('Afeat B', ['Afeat B']),
+                        ('A/B；C／D＆E', ['A', 'B', 'C', 'D', 'E']), ('A & B & a & b', ['A', 'B'])):
+        expect(split(field) == want, f'default names of {field!r}: {want!r} (got {split(field)!r})')
+    for field, want in (('A, B; C x D FT. E Featuring F', ['A', 'B', 'C', 'D', 'E', 'F']), ('周杰伦/蔡依林', ['周杰伦', '蔡依林']), ('周杰伦、蔡依林，方文山；A＋B', ['周杰伦', '蔡依林', '方文山', 'A', 'B']),
+                        ('A + B+C＋D', ['A', 'B', 'C', 'D']), ('A × B', ['A', 'B']), ('Malcolm X', ['Malcolm X']), ('Malcolm X & Y', ['Malcolm X', 'Y']), ('A X B', ['A X B']), ('A x B', ['A', 'B']), ('Ax B', ['Ax B']), ('A xB', ['A xB']),
+                        ('A VS. B versus C Vs D', ['A', 'B', 'C', 'D']), ('A with B WITH C', ['A', 'B', 'C']), ('A and B And C', ['A', 'B', 'C']), ('Band and Brand', ['Band', 'Brand']), ('Withers with Sand', ['Withers', 'Sand']),
+                        ('A (feat. B & C)', ['A', 'B', 'C']), ('A (feat. B)', ['A', 'B']), ('A [ft. B]', ['A', 'B']), ('A (B & C)', ['A (B & C)']), ('A (Live and Acoustic)', ['A (Live and Acoustic)']),
+                        ('A (B x C)', ['A (B x C)']), ('A (with B)', ['A (with B)']), ('A (Live) & B', ['A (Live)', 'B']), ('A (feat. B) & C', ['A', 'B', 'C']), ('A (feat. B (live) & C)', ['A', 'B (live)', 'C']),
+                        ('A [feat. B & C] / D', ['A', 'B', 'C', 'D']), ('A (B & C) & D (feat. E & F)', ['A (B & C)', 'D', 'E', 'F']), ('(feat. B)', ['B']), ('A & (B', ['A', 'B']), ('A (', ['A'])):
+        expect(split(field, mask=ALL) == want, f'all-bits names of {field!r}: {want!r} (got {split(field, mask=ALL)!r})')
+    for field, mask, want in (('A/B & C', AMP, ['A/B', 'C']), ('A/B & C', SLASH, ['A', 'B & C']), ('A;B', SLASH | AMP | FEAT, ['A;B']), ('A, B', ALL & ~COMMA, ['A, B']), ('A ft. B', ALL & ~FEAT, ['A ft. B']),
+                              ('A vs B', FEAT, ['A vs B']), ('A vs B', VS, ['A', 'B']), ('A x B × C', ALL & ~X, ['A x B × C']), ('A + B', ALL & ~PLUS, ['A + B']), ('A＋B', ALL & ~PLUS, ['A＋B']),
+                              ('A with B', ALL & ~WITH, ['A with B']), ('A and B', ALL & ~AND, ['A and B']), ('A、B', ALL & ~COMMA, ['A、B']), ('A、B', COMMA, ['A', 'B']), ('A (ft. B & C)', ALL & ~FEAT, ['A (ft. B & C)']),
+                              ('A (feat. B & C)', FEAT, ['A', 'B & C']), ('A feat. B', 0, ['A feat. B'])):
+        expect(split(field, mask=mask) == want, f'mask {mask:#x} names of {field!r}: {want!r} (got {split(field, mask=mask)!r})')
+    for field, want in (('AC/DC', ['AC/DC']), ('ac/dc & Hall & Oates', ['ac/dc', 'Hall & Oates']), ('Simon & Garfunkel feat. Z', ['Simon & Garfunkel', 'Z']), ('Z; Earth, Wind & Fire', ['Z', 'Earth, Wind & Fire']),
+                        ('Florence + The Machine', ['Florence + The Machine']), ('Tyler, The Creator & Z', ['Tyler, The Creator', 'Z']), ('Crosby, Stills, Nash & Young', ['Crosby, Stills, Nash & Young']),
+                        ('Simon & Garfunkel', ['Simon & Garfunkel']), ('AC/DC/Z', ['AC/DC', 'Z']), ('Hall & Oates, Hall & Oates', ['Hall & Oates'])):
+        expect(split(field, mask=ALL, exc=ex) == want, f'exceptions: names of {field!r}: {want!r} (got {split(field, mask=ALL, exc=ex)!r})')
+    expect(split('AC/DC', mask=ALL) == ['AC', 'DC'] and split('Tyler, the Creator', mask=ALL) == ['Tyler', 'the Creator'], 'exceptions NULL: nothing is protected')
+    expect(split('A & B & C & D', 2) == ['A', 'B'] and split('A & B', 0) == [] and split('A & A & B & C', 3) == ['A', 'B', 'C'], 'at most max names (repeats do not count); none for max 0')
+    expect(m.call(PSYMS['m1_artist_split'], a0=0, a1=spans, a2=8, a3=0, count=1 << 40) == 0, 'no field: no names')
+    expect(key('Adele feat. Someone') != key('Adele') and key('The Weeknd & Drake') != key('Weeknd'), 'm1_artist_key itself never splits')
 
 
 GR_FILE, LB_TABLE = '/mnt/mmc/groups.txt', '/mnt/mmc/.m1plus/labels'
@@ -2646,7 +2274,7 @@ def gr_opens(m): return len([c for c in m.calls if c[0] == 'open' and c[1] == GR
 def gr_query(m, fn, name, max_=64):
     """gr_groups_of / gr_aliases_of (keys) or gr_members_of (the names) of the name's key."""
     out = m.alloc(4 * max_)
-    n = m.call(PSYMS[fn], a0=ap_key(name), a1=out, a2=max_, count=4000000)
+    n = m.call(PSYMS[fn], a0=artist_key(name), a1=out, a2=max_, count=4000000)
     vals = [m.word(out + 4 * i) for i in range(n)]
     return [m.read_cstr(v).encode('latin-1').decode('utf-8') for v in vals] if fn == 'gr_members_of' else vals
 
@@ -2706,15 +2334,15 @@ def groups_parse_tests(ctx):
     expect(load(m) == 0 and not gr_opens(m), 'no groups.txt: no rules, nothing opened')
     set_groups(m, b'The Shadow Ring: Graham Lambkin; Tim Goss; Darren Harris\nGraham Lambkin = Kye\n')
     expect(load(m) == 2, 'the two example lines are two rules')
-    ring = ap_key('The Shadow Ring')
+    ring = artist_key('The Shadow Ring')
     expect(gr_query(m, 'gr_groups_of', 'Graham Lambkin') == [ring] and gr_query(m, 'gr_groups_of', 'tim goss') == [ring] and gr_query(m, 'gr_groups_of', 'Kye') == [],
            'a member names its group (ASCII case aside)')
-    expect(gr_query(m, 'gr_aliases_of', 'Graham Lambkin') == [ap_key('Kye')] and gr_query(m, 'gr_aliases_of', 'Kye') == [ap_key('Graham Lambkin')] and gr_query(m, 'gr_aliases_of', 'The Shadow Ring') == [],
+    expect(gr_query(m, 'gr_aliases_of', 'Graham Lambkin') == [artist_key('Kye')] and gr_query(m, 'gr_aliases_of', 'Kye') == [artist_key('Graham Lambkin')] and gr_query(m, 'gr_aliases_of', 'The Shadow Ring') == [],
            'a name gives its aliases, and an alias the name')
     m2 = split_machine()
     set_groups(m2, b'Terre Thaemlitz = DJ Sprinkles; Terre\'s Neu Wuss Fusion\nDJ Sprinkles = K-S.H.E\n')
-    expect(load(m2) == 2 and gr_query(m2, 'gr_aliases_of', 'dj sprinkles') == [ap_key('Terre Thaemlitz'), ap_key("Terre's Neu Wuss Fusion"), ap_key('K-S.H.E')]
-           and gr_query(m2, 'gr_aliases_of', "Terre's Neu Wuss Fusion") == [ap_key('Terre Thaemlitz'), ap_key('DJ Sprinkles')], 'an alias: the rule\'s name and its other aliases, in file order, each once')
+    expect(load(m2) == 2 and gr_query(m2, 'gr_aliases_of', 'dj sprinkles') == [artist_key('Terre Thaemlitz'), artist_key("Terre's Neu Wuss Fusion"), artist_key('K-S.H.E')]
+           and gr_query(m2, 'gr_aliases_of', "Terre's Neu Wuss Fusion") == [artist_key('Terre Thaemlitz'), artist_key('DJ Sprinkles')], 'an alias: the rule\'s name and its other aliases, in file order, each once')
     want = ['Graham Lambkin', 'Tim Goss', 'Darren Harris']
     expect(gr_query(m, 'gr_members_of', 'Shadow Ring') == want and gr_query(m, 'gr_members_of', 'the shadow ring') == want and gr_query(m, 'gr_members_of', 'Graham Lambkin') == [],
            f'"Shadow Ring" and "the shadow ring" are The Shadow Ring: its members as written, in file order ({gr_query(m, "gr_members_of", "Shadow Ring")})')
@@ -2722,30 +2350,30 @@ def groups_parse_tests(ctx):
 
     m = split_machine()
     set_groups(m, b'# my groups\n\n   \n\t# indented comment\nA: B\n#C: D\n')
-    expect(load(m) == 1 and gr_query(m, 'gr_groups_of', 'B') == [ap_key('A')] and gr_query(m, 'gr_groups_of', 'D') == [], 'comments and blank lines are skipped')
+    expect(load(m) == 1 and gr_query(m, 'gr_groups_of', 'B') == [artist_key('A')] and gr_query(m, 'gr_groups_of', 'D') == [], 'comments and blank lines are skipped')
     m = split_machine()
     set_groups(m, b'\xef\xbb\xbfThe Shadow Ring: Graham Lambkin; Tim Goss\r\nGraham Lambkin = Kye\r\n')
     expect(load(m) == 2 and gr_query(m, 'gr_groups_of', 'Graham Lambkin') == [ring] and gr_query(m, 'gr_members_of', 'Shadow Ring') == ['Graham Lambkin', 'Tim Goss']
-           and gr_query(m, 'gr_aliases_of', 'Graham Lambkin') == [ap_key('Kye')], 'a UTF-8 BOM and CRLF line ends are stripped')
+           and gr_query(m, 'gr_aliases_of', 'Graham Lambkin') == [artist_key('Kye')], 'a UTF-8 BOM and CRLF line ends are stripped')
     m = split_machine()
     set_groups(m, b'The Shadow Ring: Graham Lambkin; Tim Goss\rGraham Lambkin = Kye\r\rA: B\r\nC: D')
-    expect(load(m) == 4 and gr_query(m, 'gr_members_of', 'Shadow Ring') == ['Graham Lambkin', 'Tim Goss'] and gr_query(m, 'gr_aliases_of', 'Graham Lambkin') == [ap_key('Kye')]
-           and gr_query(m, 'gr_groups_of', 'B') == [ap_key('A')] and gr_query(m, 'gr_groups_of', 'D') == [ap_key('C')], 'a bare CR (classic Mac) ends a line; CRLF in the same file too')
+    expect(load(m) == 4 and gr_query(m, 'gr_members_of', 'Shadow Ring') == ['Graham Lambkin', 'Tim Goss'] and gr_query(m, 'gr_aliases_of', 'Graham Lambkin') == [artist_key('Kye')]
+           and gr_query(m, 'gr_groups_of', 'B') == [artist_key('A')] and gr_query(m, 'gr_groups_of', 'D') == [artist_key('C')], 'a bare CR (classic Mac) ends a line; CRLF in the same file too')
     m = split_machine()
     set_groups(m, b'no separator here\n: no head\nX:\nY = ;  ; \nZ: Z; z; The Z\nName = alias: x\nG: m; ; M ; n\nSigur R\xc3\xb3s: J\xc3\xb3nsi\n')
     expect(load(m) == 3, f'malformed lines are not rules (no separator, no name, no member, only itself): {load(m)}')
-    expect(gr_query(m, 'gr_aliases_of', 'Name') == [ap_key('alias: x')] and gr_query(m, 'gr_groups_of', 'x') == [], "a line's first separator decides its kind")
+    expect(gr_query(m, 'gr_aliases_of', 'Name') == [artist_key('alias: x')] and gr_query(m, 'gr_groups_of', 'x') == [], "a line's first separator decides its kind")
     expect(gr_query(m, 'gr_members_of', 'G') == ['m', 'n'], 'blank names and repeats (by key) are dropped')
     expect(gr_query(m, 'gr_members_of', 'Sigur Rós') == ['Jónsi'], 'UTF-8 names')
     m = split_machine()
     set_groups(m, b'Kye = Kye; KYE; The Kye; Ky\nThe Band: Band; Robbie\nBand: The Band\n')
-    expect(load(m) == 2 and gr_query(m, 'gr_aliases_of', 'Kye') == [ap_key('Ky')] and gr_query(m, 'gr_members_of', 'The Band') == ['Robbie'],
+    expect(load(m) == 2 and gr_query(m, 'gr_aliases_of', 'Kye') == [artist_key('Ky')] and gr_query(m, 'gr_members_of', 'The Band') == ['Robbie'],
            'an alias equal to the name itself, a member equal to the group, are ignored')
 
     # the caps: 512 rules, 16 names a rule, the first 64 KB in whole lines
     m = split_machine()
     set_groups(m, b''.join(b'G%d: M%d\n' % (i, i) for i in range(600)))
-    expect(load(m) == 512 and gr_query(m, 'gr_groups_of', 'M511') == [ap_key('G511')] and gr_query(m, 'gr_groups_of', 'M512') == [], 'rules past 512 are dropped')
+    expect(load(m) == 512 and gr_query(m, 'gr_groups_of', 'M511') == [artist_key('G511')] and gr_query(m, 'gr_groups_of', 'M512') == [], 'rules past 512 are dropped')
     m = split_machine()
     set_groups(m, b'Big: ' + b'; '.join(b'N%d' % i for i in range(20)) + b'\n')
     expect(load(m) == 1 and gr_query(m, 'gr_members_of', 'Big') == [f'N{i}' for i in range(16)] and gr_query(m, 'gr_groups_of', 'N16') == [], 'names past 16 are dropped')
@@ -2756,7 +2384,7 @@ def groups_parse_tests(ctx):
     m = split_machine()
     set_groups(m, text)
     expect(len(text) > 65536 and text.index(cut) < 65536 < text.index(cut) + len(cut), 'the fixture: a rule across the 64 KB mark')
-    expect(load(m) == 2 and gr_query(m, 'gr_groups_of', 'In') == [ap_key('Kept')] and gr_query(m, 'gr_groups_of', 'Line') == [] and gr_query(m, 'gr_groups_of', 'X') == [],
+    expect(load(m) == 2 and gr_query(m, 'gr_groups_of', 'In') == [artist_key('Kept')] and gr_query(m, 'gr_groups_of', 'Line') == [] and gr_query(m, 'gr_groups_of', 'X') == [],
            'past 64 KB: the whole lines of the first 64 KB only (the line across the mark and those after are dropped)')
 
     # read again only when the size or mtime changed
@@ -2766,9 +2394,9 @@ def groups_parse_tests(ctx):
     load(m); expect(gr_opens(m) == 0 and load(m) == 1, 'unchanged: the rules held, the file not opened')
     set_groups(m, b'A: C\n', mtime=11)
     n = load(m)
-    expect(gr_opens(m) == 1 and n == 1 and gr_query(m, 'gr_groups_of', 'C') == [ap_key('A')] and gr_query(m, 'gr_groups_of', 'B') == [], 'a new mtime: read again')
+    expect(gr_opens(m) == 1 and n == 1 and gr_query(m, 'gr_groups_of', 'C') == [artist_key('A')] and gr_query(m, 'gr_groups_of', 'B') == [], 'a new mtime: read again')
     set_groups(m, b'A: B; D\n', mtime=11)
-    load(m); expect(gr_opens(m) == 1 and gr_query(m, 'gr_groups_of', 'D') == [ap_key('A')], 'a new size: read again')
+    load(m); expect(gr_opens(m) == 1 and gr_query(m, 'gr_groups_of', 'D') == [artist_key('A')], 'a new size: read again')
     set_groups(m, b'', mtime=12)
     expect(load(m) == 0 and gr_opens(m) == 0 and gr_query(m, 'gr_groups_of', 'D') == [], 'an empty file: no rules, nothing read')
     m.db = {}; del m.fs[GR_FILE]
@@ -3135,6 +2763,7 @@ def label_page_tests(ctx):
     LD = '/mnt/mmc/Labels'
     def with_folder(logo=True, folder=True, about=b'Founded  in 1887.\nHome of Miles Davis, Bob Dylan and many more artists of every kind.'):
         mm = machine()
+        mm.load_image = 0   # (images decode)
         mm.listing[LD] = [('.', 4), ('COLUMBIA', 4), ('Philips', 8)]
         if folder: mm.listing[LD + '/COLUMBIA'] = [('About.TXT', 8)] + ([('logo.png', 8)] if logo else [])
         if about is not None: mm.fs[LD + '/COLUMBIA/About.TXT'] = about
@@ -3195,4 +2824,4 @@ def label_page_tests(ctx):
     expect(said[-1:] == ['No labels'] and shown(m) == [], f'no labels read yet: the page says No labels ({said})')
 
 
-SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, photo_rows_tests, scoped_head_tests, scoped_plain_tests, reread_tests, find_photo_tests, split_tests, split_lookup_tests, groups_parse_tests, sect_order_tests, sections_classify_tests, sections_scope_tests, sections_members_tests, sections_perf_tests, split_liner_tests, split_liner_perf_tests, label_page_tests]
+SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, scoped_head_tests, reread_tests, split_tests, split_lookup_tests, artist_names_tests, groups_parse_tests, sect_order_tests, sections_classify_tests, sections_scope_tests, sections_members_tests, sections_perf_tests, split_liner_tests, split_liner_perf_tests, label_page_tests]

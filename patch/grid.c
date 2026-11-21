@@ -98,6 +98,69 @@ void grid_placeholder(grid_t *g) {
     bitmap_unlock_buffer(g->placeholder);
 }
 
+/* ---- the round artist pictures (a source's Artists rows and artist header; the label logo's bitmap) */
+
+void *grid_rgba(int d, unsigned **px) {
+    void *b = bitmap_create_ex(d, d, d * 4, BITMAP_RGBA8888);
+    unsigned *p = b ? (unsigned *)bitmap_lock_buffer_for_write(b) : (unsigned *)0;
+    if (b && (!p || bitmap_get_line_length(b) != (unsigned)d * 4)) {
+        if (p) bitmap_unlock_buffer(b);
+        bitmap_destroy(b);
+        return (void *)0;
+    }
+    *px = p;
+    return b;
+}
+
+/* The coverage (0..255) of pixel (x, y) of the circle of diameter d: units of 1/16 px; the radius is 8 d, a pixel's centre at (16 x + 8, 16 y + 8). Away from the edge a distance test; on it 8 x 8 samples. */
+static unsigned grid_circle_cover(int d, int x, int y) {
+    int c = d * 8, dx = x * 16 + 8 - c, dy = y * 16 + 8 - c, i, j, n = 0;
+    int q = dx * dx + dy * dy;
+    if (q <= (c - 16) * (c - 16)) return 255;
+    if (q >= (c + 16) * (c + 16)) return 0;
+    for (i = 0; i < 8; ++i)
+        for (j = 0; j < 8; ++j) {
+            int sx = x * 16 + 2 * i + 1 - c, sy = y * 16 + 2 * j + 1 - c;
+            n += sx * sx + sy * sy <= c * c;
+        }
+    return (unsigned)((n * 255 + 32) / 64);
+}
+
+void grid_circle(unsigned *px, int d) {
+    int x, y;
+    for (y = 0; y < d; ++y)
+        for (x = 0; x < d; ++x) px[y * d + x] = (px[y * d + x] & 0xffffffu) | grid_circle_cover(d, x, y) << 24;
+}
+
+#define GRID_PERSON_CARD 0x333333u /* the album no-cover tile's colour (tools/mod_icons.py: the stock tile) */
+#define GRID_PERSON_INK 0x8c /* the glyph's colour: the brightest channel of its ink */
+
+void *grid_person_placeholder(void *win, int d) {
+    unsigned *px, *gl;
+    int gs = d * 52 / 100, i, x, y, o = (d - gs) / 2;
+    void *b = grid_rgba(d, &px);
+    if (!b) return b;
+    for (i = 0; i < d * d; ++i) px[i] = 0xff000000u | GRID_PERSON_CARD;
+    gl = calloc((unsigned)(gs * gs), 4);
+    if (gl && cc_decode(win, GRID_PERSON_GLYPH, 1, (unsigned)gs, 1, gl))
+        for (y = 0; y < gs; ++y)
+            for (x = 0; x < gs; ++x) {
+                unsigned c = gl[y * gs + x], m = c & 255, cov, ch = 0, sh;
+                if ((c >> 8 & 255) > m) m = c >> 8 & 255;
+                if ((c >> 16 & 255) > m) m = c >> 16 & 255;
+                if (!m) continue;
+                cov = m * 255 / GRID_PERSON_INK;
+                if (cov > 255) cov = 255;
+                for (sh = 0; sh < 24; sh += 8)
+                    ch |= (((c >> sh & 255) + (GRID_PERSON_CARD >> sh & 255) * (255 - cov) / 255) & 255) << sh;
+                px[(y + o) * d + x + o] = 0xff000000u | ch;
+            }
+    free(gl);
+    grid_circle(px, d);
+    bitmap_unlock_buffer(b);
+    return b;
+}
+
 static int grid_width(void *canvas, const unsigned *s, unsigned n) {
     float w = canvas_measure_text(canvas, s, n);
     return (int)(w + 0.999f);

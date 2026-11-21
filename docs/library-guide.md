@@ -3,8 +3,7 @@
 [User guide](guide.md) · [Settings](settings-guide.md) · [Features and extras](features-guide.md)
 
 [Browse](#browse-your-library) · [Playback and queue](#playback-and-queue) ·
-[Artist photos](#artist-photos) · [Split Artists](#split-artists) ·
-[Artist sections](#artist-sections)
+[Split Artists](#split-artists) · [Artist sections](#artist-sections)
 
 ## Browse your library
 
@@ -20,8 +19,8 @@ Drag a list to scroll; tap a row to open it or play a track.
 | Folders | Open **Extras → Folders** to browse the card's folders and audio files. |
 | Shuffle | Open **Extras → Shuffle** to shuffle songs, albums or folders. |
 
-**Recently Added** lists new songs; its **…** switches to new albums. The Artists page's **…**
-also offers artist photos, grid/list and album order. Composers are under Extras.
+**Recently Added** lists new songs; its **…** switches to new albums. An artist's page's **…**
+offers grid/list and album order. A Subsonic server's artists show its own photos. Composers are under Extras.
 
 In Albums, Year order groups the list by year and the grid by decade. The list has a decades rail;
 albums without a year appear under Unknown. View and sort choices are remembered.
@@ -74,28 +73,6 @@ Open the Queue page to see tracks in their playback order, including when Shuffl
 - Tap **Clear** to remove all songs after the playing one.
 - Row actions are unavailable during folder playback or while DLNA is on.
 
-## Artist photos
-
-### Add a photo from the card
-
-1. Name the photo `artist.jpg`, `artist.jpeg` or `artist.png`.
-2. Put it in an album folder, or in a parent folder containing only that artist's albums. For
-   example, put `artist.jpg` in `Music/Adele/` beside `21/` and `25/`.
-3. Open the artist's page, or choose **Settings → Library → Rebuild Artist Photos** to check every
-   artist. Home also looks for photos after a library change.
-
-A mixed-artist folder such as `Music/` or `Various Artists/` is not used; disc folders such as
-`CD1` are skipped. Photos follow the artist tags. A square image fits best; other shapes are cropped.
-
-### Find a photo online
-
-1. Connect to Wi-Fi and open the artist's page.
-2. Choose **… → Find Artist Photo**, tap a result, then **Use This Photo**.
-
-Results come from Deezer and NetEase Cloud Music. Your choice stays until you pick another;
-rebuilding photos or adding a card image does not replace it. A Subsonic server supplies its own
-artist photos, loaded in the background after a sync.
-
 ## Split Artists
 
 **Settings → Library → Split Artists** (on by default) lists a song tagged with multiple artists
@@ -107,9 +84,7 @@ Look up artist opens the first name. Turn it off for the player's own artist lis
   separators need spaces around them.
 - Names such as `AC/DC` and `Simon & Garfunkel` are protected. Add your own exceptions, one per
   line, to `artist-exceptions.txt` at the card root; blank lines and `#` comments are ignored.
-- Reopen an already open Artists page to see a change. After changing the switch, use **Rebuild
-  Artist Photos**. A name appearing only after another needs an online photo; a combined name
-  without its own photo can use the first artist's.
+- Reopen an already open Artists page to see a change.
 - Album Artist view, Genres, Composers, Subsonic and Pod are not split.
   After a restart, Memory Playback resumes the same track in the whole library, not the artist list.
 

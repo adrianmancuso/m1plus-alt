@@ -61,6 +61,8 @@ const char *const *m1_artist_split_exceptions(void);
  * the bracket a cut leaves behind: "A (feat. B)" gives "A" and "B"), empty and repeated parts dropped. Inside () and [] only feat/ft/featuring/vs/versus split, and a symbol splits there only after
  * one of them in the same brackets. Returns the count (1 for a field with no separator, 0 when there is nothing to share). Reads `field` only: the spans must not outlive it. docs/modules/artists.md "Separators". */
 int m1_artist_split(const char *field, m1_artist_span *out, int max, const m1_split_opts *opts);
+/* The artist key: FNV of the name trimmed, ASCII case folded, without a leading "The ". 0 for a blank name. Groups, sections and the online lookups compare artists by it. */
+unsigned m1_artist_key(const char *name);
 int m1_card_mounted(
     void); /* the SD card is mounted (statfs: /mnt/mmc is another file system than /mnt); never write under /mnt/mmc otherwise */
 /* a (na bytes) then b (nb) into path in dir (CARD_DIR or a folder in it) on the card, atomically (tmp, fsync, rename, fsync of dir);

@@ -18,13 +18,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cdefs
 import preview_icons as PI
 import preview_songs as PS
-from preview_artists_photo import chevron, COMMON, HAIR
 import pod_ui
 
 W, WIN, NAV = 320, 450, 50
 VIEW = WIN - NAV
 O = PI.offsets()
 AZ = cdefs.defines(os.path.join(PI.M.ROOT, 'patch', 'azlist.c'), ['AZ_TEXT_W'])
+COMMON = cdefs.defines(os.path.join(PI.M.ROOT, 'patch', 'common.h'), ['POD_CHEV_W', 'POD_CHEV_H'])
+CHEV_RGB, HAIR = (0x8A,) * 3, (0x22, 0x22, 0x22)
 HDR, HPX, HX, TEXT_W = O['SG_HDR_H'], pod_ui.SG_HDR_PX, O['SG_HDR_X'], AZ['AZ_TEXT_W']
 COVER, TGAP, TH, SH, RGAP = O['GRID_COVER'], O['GRID_TITLE_GAP'], O['GRID_TITLE_H'], O['GRID_SUB_H'], O['GRID_ROW_GAP']
 PITCH, CPITCH, ROW = COVER + TGAP + TH + SH + RGAP, COVER + O['GRID_GAP'], O['LIST_ROW_H']
@@ -37,6 +38,12 @@ LAMBKIN = [('Albums', [('Solo One', '1997', 0)]), ('Collaborations', [('Comma Jo
            ('Appears on', [('Jazz Comp', 'Various Artists', 4), ('Tagged Guest', 'Darren Smith', 8)]), ('Groups', [('Wax Ring', 'The Shadow Ring', 6)]),
            ('Also known as', [('Kye Record', 'Kye', 7), (None, '', None)])]
 SHADOW = [('Members', [('Graham Lambkin', '', None), ('Tim Goss', '', None)]), ('Albums', [('Wax Ring', '1994', 6)])]
+
+
+def chevron():
+    k = 4; im = Image.new('L', (COMMON['POD_CHEV_W'] * k, COMMON['POD_CHEV_H'] * k), 0)
+    ImageDraw.Draw(im).line([(1.5 * k, 2.5 * k), (8.0 * k, 8.0 * k), (1.5 * k, 13.5 * k)], fill=255, width=int(2.2 * k), joint='curve')
+    return Image.new('RGBA', (COMMON['POD_CHEV_W'], COMMON['POD_CHEV_H']), CHEV_RGB + (255,)), im.resize((COMMON['POD_CHEV_W'], COMMON['POD_CHEV_H']), Image.LANCZOS)
 
 
 def flow(secs, grid):

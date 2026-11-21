@@ -76,7 +76,7 @@ stops only the kinds it starts: `pn_cancel(kinds)` sets the flag when the runnin
 |---|---|---|
 | `PN_K_REFRESH` | refresh, import | the Podcasts refresh dialog (Cancel, the page closing under it) |
 | `PN_K_PODCASTS` | search, preview, chart, archive | the Podcasts page (leaving a level, a new query, the page closing) |
-| `PN_K_ART` | lookup, save | Find Cover & Lyrics / Find Artist Photo |
+| `PN_K_ART` | lookup, save | Find Cover & Lyrics |
 | `PN_K_UPDATE` | check, download | Software Update |
 | `PN_K_EQ` | AutoEq list and preset | the AutoEq page |
 | `PN_K_BOOKS` | LibriVox catalog (Popular, a search, the pictures) and a book's parts (the preview) | the Audiobooks page (leaving the LibriVox level, a new search, the page closing) |

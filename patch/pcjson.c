@@ -192,7 +192,7 @@ static int pj_key(pj_t *p, char *key, unsigned size) {
     return p->s < p->e;
 }
 
-/* The "name" of the object at p->s ('{') into dst (Deezer's artist); every other member skipped. p ends after the '}'. 0 when the text ended. */
+/* The "name" of the object at p->s ('{') into dst (a Deezer album's artist); every other member skipped. p ends after the '}'. 0 when the text ended. */
 static int pj_nested_name(pj_t *p, char *dst, unsigned cap) {
     ++p->s;
     for (;;) {
@@ -217,7 +217,7 @@ static int pj_nested_name(pj_t *p, char *dst, unsigned cap) {
     }
 }
 
-/* The object whose '{' is at p->s into r. dz 0: the store's (collectionId, collectionName, artistName, feedUrl, artworkUrl100, artworkUrl600); 1: Deezer's album (id, title, artist.name, cover_medium as art); 2: Deezer's artist (name, whole in feed too, picture_medium as art, nb_fan as id); 3: NetEase's artist (name likewise, img1v1Url as art, picUrl as art6, fansSize as id).
+/* The object whose '{' is at p->s into r. dz 0: the store's (collectionId, collectionName, artistName, feedUrl, artworkUrl100, artworkUrl600); 1: Deezer's album (id, title, artist.name, cover_medium as art).
  * 1 when its '}' was reached, 0 when the text ended (or it was not an object): then r is not an answer. */
 static int pj_obj(pj_t *p, pj_result_t *r, int dz) {
     r->id = 0;
@@ -239,15 +239,7 @@ static int pj_obj(pj_t *p, pj_result_t *r, int dz) {
             continue;
         }
         if (c != '"' || !pj_key(p, key, sizeof key)) return 0;
-        if (dz == 2)
-            which = pj_is("nb_fan", key) ? 1 : pj_is("name", key) ? 4 : pj_is("picture_medium", key) ? 5 : 0;
-        else if (dz == 3)
-            which = pj_is("fansSize", key)    ? 1
-                    : pj_is("name", key)      ? 4
-                    : pj_is("img1v1Url", key) ? 5
-                    : pj_is("picUrl", key)    ? 6
-                                              : 0;
-        else if (dz)
+        if (dz)
             which = pj_is("id", key)             ? 1
                     : pj_is("title", key)        ? 2
                     : pj_is("artist", key)       ? 3
@@ -274,14 +266,6 @@ static int pj_obj(pj_t *p, pj_result_t *r, int dz) {
             if (!pj_val(p, dst, which == 2 ? PJ_NAME : which == 3 ? PJ_AUTHOR : which == 4 ? PC_URL : PJ_ART, &cut))
                 return 0;
             if (cut && which >= 4) dst[0] = 0; /* a cut address is no address */
-            if (dz >= 2 && which == 4) { /* (an artist's name: whole in feed, cut as any name in name) */
-                unsigned k = 0, j;
-                while (dst[k] && k < PJ_NAME - 1) ++k;
-                if (dst[k])
-                    while (k && ((unsigned char)dst[k] & 0xc0) == 0x80) --k;
-                for (j = 0; j < k; ++j) r->name[j] = dst[j];
-                r->name[k] = 0;
-            }
         } else if (!pj_skip(p))
             return 0;
     }
@@ -350,22 +334,6 @@ int pj_results(const char *json, unsigned n, pj_result_t *out, int max) {
 }
 
 int pj_deezer(const char *json, unsigned n, pj_result_t *out, int max) { return pj_top(json, n, out, max, "data", 1); }
-
-int pj_deezer_artists(const char *json, unsigned n, pj_result_t *out, int max) {
-    return pj_top(json, n, out, max, "data", 2);
-}
-
-int pj_netease_artists(const char *json, unsigned n, pj_result_t *out, int max) {
-    pj_t p;
-    int r;
-    p.s = (const unsigned char *)json, p.e = p.s + n;
-    pj_ws(&p);
-    if (p.s >= p.e || *p.s != '{' || max <= 0) return -1;
-    ++p.s;
-    if (pj_find(&p, "result", '{') != 1) return -1;
-    r = pj_find(&p, "artists", '[');
-    return r == 1 ? pj_array(&p, out, max, 3) : r; /* (a "result" with no "artists": nothing was found) */
-}
 
 /* The digits of s, nothing else in it, 1 to 15 of them and not all zeros, into out (16 bytes); 1 when they are an Apple id. */
 static int pj_digits(const char *s, char *out) {

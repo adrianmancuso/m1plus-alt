@@ -67,7 +67,7 @@ typedef struct {
     unsigned clock;
     void *spin[8]; /* the cover spinner's frames (grid_spin_open), spin_px square; spin_n the current one */
     int spin_px, spin_n;
-    int person; /* 1: the pictures are artists' (the Artists page): a portrait file is cut as pv_square cuts it, from the top third (cc_decode box 2) */
+    int person; /* 1: the pictures are artists' (the Artists page): a portrait file is cut from its top third (cc_decode box 2) */
     /* the file of a cover key as "file://<path>" into out (80 bytes), NULL when there is none; NULL here: the Cover Flow cache file (cc_url). A source's page sets it. */
     const char *(*url)(char *out, unsigned key);
 } grid_t;
@@ -79,6 +79,17 @@ void grid_shape(grid_t *g, int side, int round, int blend);
 void grid_free(grid_t *g);
 void grid_drop(grid_t *g); /* every tile and the placeholder dropped (the cover size changes) */
 void grid_placeholder(grid_t *g); /* the placeholder bitmap: the theme's disc reduced like a cover, else flat grey */
+
+/* Round artist pictures (a source's Artists rows and artist header, docs/modules/artists.md "Source artists"). */
+#define GRID_PERSON_D 40 /* the Artists rows' circle */
+#define GRID_PERSON_GLYPH \
+    "pod_ic_ar_art" /* the placeholder's mic-vocal glyph (#8C8C8C on transparent, tools/mod_icons.py) */
+/* A d x d RGBA bitmap with its pixels locked in *px (flags clear: alpha is used), or NULL (the caller unlocks it and destroys it). */
+void *grid_rgba(int d, unsigned **px);
+/* The pixels of a d x d picture cut to the circle that touches its sides: the alpha is the circle's coverage (8 x 8 samples on the edge). */
+void grid_circle(unsigned *px, int d);
+/* The placeholder: a #333333 circle with the muted glyph at 0.52 of d; NULL when no bitmap can be made. */
+void *grid_person_placeholder(void *win, int d);
 void grid_free_art(grid_tile_t *t);
 
 /* The cover spinner a source's page draws on a tile whose cover is on its way (grid_tile_t.load, art not 1): the 8 frames "<prefix>0".."<prefix>7" (wf_spin, 14 px; wf_spinL, 28 px)

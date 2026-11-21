@@ -6,7 +6,7 @@
  * name cannot hold either:
  *   The Shadow Ring: Graham Lambkin; Tim Goss; Darren Harris      (a group and its members)
  *   Graham Lambkin = Kye                                          (a name and its aliases)
- * A line with neither is ignored. Every name is compared by its artist key (patch/artistphoto.c ap_key: trimmed, ASCII case folded, a leading
+ * A line with neither is ignored. Every name is compared by its artist key (patch/common.c m1_artist_key: trimmed, ASCII case folded, a leading
  * "The " dropped), so "Shadow Ring" is "The Shadow Ring". A member or alias equal to the rule's own name, a repeat within a rule and a blank name
  * are skipped; a rule left with no name counts for nothing.
  */

@@ -97,8 +97,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
   the charts ([batthist](batthist.md) "History page": hidden items the payload shows, names `pod_sec0..2`,
   `pod_note0..3`, `pod_hist0..2`).
 - **Library.**
-  - Update Library (stock's updatemusic page), then **Rebuild Covers** and **Rebuild Artist Photos**
-    ([Rebuild rows](#rebuild-rows)).
+  - Update Library (stock's updatemusic page), then **Rebuild Covers** ([Rebuild rows](#rebuild-rows)).
   - **Artists:** a value row **Split Artists** (On / Off) opening its page (below).
   - **List Navigation:** **Index Rail** and **Section Headers** switches, note "Songs, Artists, Albums and
     Radio lists" ([songs](songs.md), [artists](artists.md)).
@@ -158,7 +157,6 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `appearance-scheme` | Scheme | one digit, the index 0 Classic (default) .. 8 Greyscale; missing/other Classic ([accent](accent.md)) |
 | `appearance-headers` | Section Headers | `0` off; missing/other on (the default); the section letters and pinned header of the A-Z lists, the rows close up when off |
 | `appearance-index-rail` | Index Rail | `0` off; missing/other on (the default) ([artists](artists.md)) |
-| `artists-rebuild` | Rebuild Artist Photos request | exists while requested; written as `1\n`; removed by Home's pass ([homecover](homecover.md#rebuild-covers), [artists](artists.md)) |
 | `artists-sort`, `genres-sort`, `composers-sort` | Artists / Genres / Composers order | one character per page: `a` Name Z-A; missing/other Name A-Z ([artists](artists.md)) |
 | `battery-charge-limit` | Charge Limit | `0` 80 %, `1` 85 %, `2` 90 %, `3` 95 %; missing/other 100 %, no limit (the default) ([charging](charging.md)) |
 | `battery-history` | Battery History | `1` on; missing/other off (the default); the data file `battery-history.bin` (820 bytes) is deleted when it goes off ([batthist](batthist.md)) |
@@ -229,7 +227,6 @@ touches none of these.
 | `.m1plus/covers/` | Home's cover cache (`r<key>-168.jpg`, empty no-art markers) | [homecover](homecover.md) |
 | `.m1plus/cache-stamp` | cover cache stamp (patch/homecover.c) | [homecover](homecover.md) |
 | `.m1plus/scrobble-uploads` | one line for each upload that sent a request, about 8 KB kept (patch/scrobup.c) | [scrobble](scrobble.md#upload-record) |
-| `.m1plus/artists/` | artist photo cache (`a<key>-44.jpg`, `-168.jpg`, `.pick`) | [artists](artists.md) |
 | `.m1plus/durations` | measured track durations (patch/durations.c) | [album-page](album-page.md#album-length) |
 | `.m1plus/recently-played` | Home's Recently Played albums (patch/recent.c) | [recent](recent.md) |
 | `.m1plus/coverflow-position` | the Cover Flow position (patch/coverflow.c) | [coverflow](coverflow.md) |
@@ -257,15 +254,14 @@ touches none of these.
 ## Cache
 
 Settings > Developer > Tools > **Cache** opens `m1plus_cache`, a read-only cards page of the About kind
-with the cover, artist photo and track duration counts and the Clear Cover Cache and Clear Track
+with the cover and track duration counts and the Clear Cover Cache and Clear Track
 Durations rows ([homecover](homecover.md#cache-page)).
 
 ## Rebuild rows
 
-**Rebuild Covers** and **Rebuild Artist Photos** are action rows in Library. Each asks in the stock confirm
-dialog ([overlays](overlays.md)); only Yes writes its request file (`covers-rebuild` or `artists-rebuild`)
-with `home_write_atomic` and shows a toast. Home's background pass does the rest
-([homecover](homecover.md#rebuild-covers), [artists](artists.md)). The two requests are independent.
+**Rebuild Covers** is an action row in Library. It asks in the stock confirm dialog ([overlays](overlays.md));
+only Yes writes its request file (`covers-rebuild`) with `home_write_atomic` and shows a toast. Home's
+background pass does the rest ([homecover](homecover.md#rebuild-covers)).
 
 ## Stock pages and state
 

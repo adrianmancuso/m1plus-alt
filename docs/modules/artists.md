@@ -1,12 +1,9 @@
 # Artists
 
 **Sources:** `patch/artists.c` (the page), `patch/artsplit.c` (split index, sections), `patch/groups.c`
-(`groups.txt`), `patch/artistphoto.c`
-(photos), `cc_build_add_artist` in `patch/covercache.c`, the artist stage of `hc_on_start` in
-`patch/homecover.c`, `tools/pod_ui.py` `build_artists_page`. **Tests:** `test/pod/artists.py`,
-`test/pod/albums.py` (`sections_*_tests`),
-`test/pod/artistphoto.py`, `test/pod/i18n.py`. **Preview:** `tools/preview/preview_artists_photo.py
-WORKDIR OUT.png`.
+(`groups.txt`), `m1_artist_key` / `m1_artist_split` in `patch/common.c`, the round pictures in
+`patch/grid.c`, `tools/pod_ui.py` `build_artists_page`. **Tests:** `test/pod/artists.py`,
+`test/pod/albums.py` (`sections_*_tests`), `test/pod/i18n.py`.
 
 Our Artists page, with Genres, Composers and record Labels ([labels](labels.md#labels-page)) on the same code. No hook; if the window will not open
 the Home dispatcher opens the tile's stock `localclass_page`.
@@ -43,9 +40,9 @@ rail `sg_rail` and bubble `sg_bubble`. No widget per artist, so `MAX_ARTISTS` is
 - **Rows** (`AR_ROW` 52): name 21 px white (`AR_TEXT_Y` 14), cut at x 252 (`AR_TEXT_END`),
   chevron at x 262 (`AR_CHEV_X`, 10 x 16, grey bitmap the page makes at open), `#222222` hairline to
   x 296, pressed row `#333333`. No playing marker.
-  - **Artists and Album Artists** (`ar.photo`): a 40 px circle (`AR_PHOTO` = `AP_ROW_D`) at x 16, the
-    name and hairline from x 68. **Genres and Composers** have no circle and keep name and hairline
-    at x 24. The circle is the ring tile's bitmap ([Showing the photos](#showing-the-photos)).
+  - Name and hairline at x 24. **A source's Artists** (`ar.photo`): a 40 px circle (`AR_PHOTO` =
+    `GRID_PERSON_D`) at x 16, the name and hairline from x 68; the circle is the ring tile's bitmap
+    ([Source artists' pictures](#source-artists-pictures)).
   - A tap (within `SC_DRAG_PX` on the same row) calls `ar_open`: `albums_open_artist(list,
     ar_stock(i), scope)` for an artist or composer (`coverflow_artist` if that returns -1),
     `songs_open_genre` for a genre. The title block, headers (the pinned band too, `az_pin_hit`) and
@@ -114,8 +111,8 @@ sort is a small fraction of stock's own, which always runs first.
   query would need its own statement, callback and the podcast filter.
 
 Statics are prefixed `ar_`. Memory: the copy of the stock rows, `order` 4 bytes, `rank` 1 byte and
-(Artists) the photo state 2 bits per artist, the 13 text tiles (6.4 KB each with circles), the
-placeholder, the rail disc and chevron, all freed with the window. A tile ring that cannot be made
+(a source's Artists) the picture state 2 bits per artist, the 13 text tiles (6.4 KB each with
+circles), the placeholder, the rail disc and chevron, all freed with the window. A tile ring that cannot be made
 closes the page.
 
 ## Shared furniture, `patch/azlist.c`
@@ -169,39 +166,25 @@ Borrowed from q2-pod: the scope, the bounded shelf, the All albums rule. Not bor
 the stock artist page and its own SQL album list (here the stock page's list and All songs row, so
 no hook).
 
-## Artist photos
+## Source artists' pictures
 
-Photos for the local library. The source is a picture the user puts beside the music (found
-automatically), or one picked online for one artist: **Find Artist Photo** on the artist's page
-(`ap_pick`, [onlineart](onlineart.md) "Artist photos"; never automatic).
+The library's Artists rows and artist pages have no picture: the name at x 24, as Genres.
+A library source's Artists and artist pages ([subsonic](subsonic.md)) show the picture the file
+`src->cover` names for the artist record (Subsonic: the server's artist image in its own cover
+folder).
 
-A library source's Artists and artist pages ([subsonic](subsonic.md)) never look for a photo file of
-the library. Their picture is the file `src->cover` names for the artist record (Subsonic: the
-server's artist image in its own cover folder). A row with it decodes into the same 40 px circle
-(`ar_src_row`; a portrait file is cut from its top third, as `pv_square` cuts the library's). While
-it is fetched the circle is the placeholder with the cover spinner; with none it is the placeholder.
-
-### Discovery (worker, per artist)
-
-For each album of the artist, from its first track's folder `D` (a disc folder `CD1`, `Disc 1`,
-`disc-03`... is stepped up once, so `A` = the album folder, `P` = its parent), in order:
-
-1. `P/artist.jpg|jpeg|png`, 2. `A/artist.jpg|jpeg|png`, 3. `P/folder.jpg|jpeg|png` (never in `A`: that
-is the album cover).
-
-Each tier is tried over all the artist's albums before the next. **Every matching file of a folder
-is tried** before the next folder or tier, so a corrupt `artist.jpg` does not hide a valid
-`artist.png`. Names match in any case; regular files only; a JPEG over 6 MiB or a PNG over 1 MiB, or
-one that does not decode, is passed over.
-
-- **Purity**: a folder counts only when every album the library has under it (itself and below;
-  "Abba - Live" is not under "Abba") is by that artist. This rejects `Various Artists/`, `Rock/`,
-  `Music/` and flat many-artist folders.
-- An **album with no artist** (blank or "Unknown Artist") has key 0, which conflicts with every
-  real key: a folder holding one is nobody's (an `artist.jpg` in an album folder of its own still
-  works).
-- Tier 3 also needs the folder's name to give the artist's key.
-- A central `/Artists/<name>.jpg` folder was rejected: name matching is too fragile.
+- **Rows** (`ar.photo`): the text ring's `grid_t` sized as 40 px circles (`GRID_PERSON_D`, corners
+  cut in the bitmap's alpha by `grid_circle` so the press fill shows behind), the name at x 68.
+  `ar.pst` keeps 2 bits per display position, so a row that scrolls out of the 13-tile ring and back
+  is not asked again when its answer was "none". Paint opens no file and decodes nothing.
+- **Loader** (`ar_on_photo`, 16 ms): one row a tick, nearest the middle first, nothing while the list
+  moves; `ar_src_row` decodes the file on the UI thread (a portrait file is cut from its top third,
+  `grid_t.person`). While it is fetched the circle is the placeholder with the cover spinner; with
+  none it is the placeholder.
+- **Placeholder** (`grid_person_placeholder(win, d)`): a `#333333` circle with the Lucide
+  `mic-vocal` glyph in `#8C8C8C` at 0.52 of the diameter (`pod_ic_ar_art`, `mod_icons.ARTIST_ART`).
+- **The artist page's header**: [albums](albums.md) "Scoped to an artist". A library artist's page
+  has the header without the circle, the name and pills `PH_SHIFT` 96 higher.
 
 ### Separators
 
@@ -221,10 +204,6 @@ a separator whose bit is off is plain text.
 | inside `()` / `[]` | only feat/ft/featuring/vs/versus split; a symbol splits there only after one of those in the same brackets: `A (feat. B & C)` is A, B, C; `A (B & C)` is one name |
 | each part | trimmed of spaces and of brackets a cut leaves unmatched; matched brackets stay (`A (Live)`); empty parts and repeats dropped; at most `max` names |
 | exceptions | `m1_split_opts.except` (NULL-terminated, ASCII case-insensitive, never split wherever they occur); `m1_artist_split_exceptions()`: `AC/DC`, `Simon & Garfunkel`, `Earth, Wind & Fire`, `Crosby, Stills, Nash & Young`, `Hall & Oates`, `Florence + the Machine`, `Tyler, the Creator` |
-
-`ap_lead` is the first name, through its own mask (semicolon, slash, ampersand, comma, feat, x) and
-the built-in exceptions. It is none for a field with one name, an exception name, or one starting
-with a separator. The photo fallback and every later consumer read this one rule.
 
 ### Split index
 
@@ -251,7 +230,7 @@ first 4096 bytes, read once per build or tap.
   spelling seen** is the row's name; a name read from a name set is copied into a small arena until
   the rows are made. A file with no name is the "Unknown Artist" row (id -1, last). Rows are page-owned records (`REC_ID` 1.., type 4, **`REC_CLASS`
   = `AS_MARK`** `0x41535031`, which stock rows leave 0: `as_is_row`), up to `MAX_ARTISTS` names.
-  `ar_sort`, sections, rail, Z-A, photos and the card work on them as on stock rows. Without songs or
+  `ar_sort`, sections, rail, Z-A and the card work on them as on stock rows. Without songs or
   memory the page falls back to the stock query.
 - **An artist's albums** (`as_albums`, reached through `coverflow_artist_albums`, so a flat Albums
   page, its Cover Flow and the All Songs tile use it; an Artists-view page is by
@@ -282,14 +261,6 @@ first 4096 bytes, read once per build or tap.
 - **Look up artist** (`pm_on_lookup_artist`): the artist is the playing track's first name
   (`as_first_row(field, path)`, the rule above) and the scoped page opens on it, never the joined name's empty page. There
   is no chooser. The row menu has no artist action.
-- **Photos** (`cc_build_add_artist`, the artist stage of `hc_on_start`): the Home pass opens a
-  session (`as_session`) and keys each album by the **first name** of its artist field (`as_lead`):
-  its snapshot entry, purity and job. So `Music/A/` holding albums by `A` and `A feat. B` stays pure
-  for A. A name that only ever appears as a later artist gets no automatic photo (a shared folder
-  cannot be attributed to it by the purity rule); its photo is the one picked in Find Artist Photo.
-  The pass's keys change with the setting, so use Settings > Library > Rebuild Artist Photos after
-  turning it on or off. The pass walks albums, not songs, so names only on some tracks of an album
-  are not looked at.
 - **Design**: a small branch in the stock path, not a `lib_src_t`. A non-NULL source means Navidrome
   in many places (`ar.src`, `al.src`, `sg.src`: no cover-cache worker, no Select / Cover Flow caps,
   synthetic ids), and a wrapper would have to switch each of those off again. The row marker keeps
@@ -297,8 +268,7 @@ first 4096 bytes, read once per build or tap.
   keyed on the whole field (`coverflow_artist_albums`, `songs_artist_list`, `cc_open_album`, the
   Songs page's read and play). Nothing is stored: every answer is computed from the library when
   asked, so there is no copy to go stale.
-- **Limits**: a name that only ever appears after another has no automatic photo; an Artists page
-  already open under Settings keeps its rows until opened again; the Pod's Artists menu still uses
+- **Limits**: an Artists page already open under Settings keeps its rows until opened again; the Pod's Artists menu still uses
   the stock queries and shows no albums for a secondary name; names beyond 20,000 are not listed.
 - **Cost**: at most a 256 KB hash table and 160 KB of name spans while rows are built; peak memory is
   the library records (`cc_songs`) plus the row records. The splitter looks for an exception only
@@ -316,7 +286,7 @@ year tag 1000..2999 over all the album's songs) and `sec` (`AS_SEC_*`). Members 
 key 0 and `lrow` -1. It returns -1 for a blank name (Unknown Artist), no memory or a failed list;
 the page then keeps the flat `coverflow_artist_albums`.
 
-- **Names.** Every name compares by its artist key (`ap_key`: trimmed, ASCII case folded, a leading
+- **Names.** Every name compares by its artist key (`m1_artist_key`: trimmed, ASCII case folded, a leading
   "The " dropped). An album's album artists are its first track's album side of the
   [labels](labels.md#name-sets) name set (`lb_names`); without one, its row's `REC_ARTIST` split.
   A track's artists are the track side, else its `REC_ARTIST`. Splitting uses the Split Artists
@@ -354,7 +324,7 @@ Graham Lambkin = Kye
 ```
 
 `Group: member; member` lists a group's members; `Name = alias; alias` lists a name's aliases; aliases work both ways. A
-line with neither is ignored. Names compare by `ap_key`, so "Shadow Ring" is "The Shadow Ring". A
+line with neither is ignored. Names compare by `m1_artist_key`, so "Shadow Ring" is "The Shadow Ring". A
 name equal to the rule's own, a repeat within a rule and a blank name are skipped.
 
 - Read again when its size or mtime changes (`gr_load`), else the rules are held.
@@ -364,136 +334,11 @@ name equal to the rule's own, a repeat within a rule and a blank name are skippe
 - `gr_groups_of(key)`, `gr_aliases_of(key)` and `gr_members_of(key)` answer in file order, each
   name once.
 
-### Key, cache and building
+### Artist key
 
-**Key** (`ap_key`): FNV (`cc_fnv`) of the name trimmed, ASCII case folded, without a leading "The "
-(a name of only "The" keeps it); no accent folding, no splitting. Blank = no key. Artists and Album
-Artists share by name. An album's artist is its stock album row's `REC_ARTIST`. `ap_key` is the one
-entry: no other code may hash a name differently.
-
-**Cache** (`CARD_DIR "/artists"`, `AP_DIR`): `a<key>-168.jpg` (page header, drawn as an 88 px circle),
-`a<key>-44.jpg` (list rows, 40 px circle), `a<key>.src`, `a<key>.pick`, `a<key>.try`.
-
-- Both sizes come from one decode and both files are **squares** cut when built: `pv_square`
-  (`patch/pccover.c`) crops to the short side and area-averages to 168; the 44 px file is made from
-  the 168 px one. A landscape source is cropped at the centre; a portrait one starts a third of the
-  extra height from the top, so a head near the top stays in. A source with a short side under 168
-  is cropped but not enlarged. The pages still crop the centred square when they decode and mask the
-  circle.
-- **No photo = an EMPTY `-44` file** (the album cache's convention; `-168` and `.src` are removed).
-  The `-44` file is published last, so a non-empty one means both exist.
-- `.src` is text: `m1plus artist 1`, `src: <path>`, `size: <bytes>`, `mtime: <seconds>`, `end`, for
-  the re-check.
-- `.pick` marks a photo the user picked (`ap_pick(src, key)` makes both files with `ap_make`, writes
-  the marker, removes `.src` and `.try`, bumps `ap_epoch`). While `.pick` and the `-44` file exist no
-  automatic build touches the artist (Home pass, rebuild and re-check included), so a picked photo
-  also wins over an `artist.jpg` added later. Removing the marker is the only way back.
-- **Publishing** is under `ap_mutex` (never held over a decode), because the cover worker and the
-  network worker both write an artist's entry. `ap_make` decodes into temporary files first (`.tmp`
-  automatic, `.pk` pick), then under the mutex: an automatic build stops if the artist is picked by
-  now; a pick writes the marker first and stops if it cannot; the old `-168` file is read into memory
-  and written back if the `-44` file cannot be published. A save is whole or leaves the artist as it
-  was, and `ap_epoch` moves only for a whole one.
-- `.try` is a strike written before discovery and removed after. One found at the start of a job
-  means the last attempt died or hung, so the artist gets the empty marker and the same file cannot
-  hang every pass.
-
-**Building** (the Home job, [homecover](homecover.md) "Artist photos"). After the cover steps of
-`hc_on_start` the album copy is walked in steps of `HC_BATCH` 64 and `cc_build_add_artist(track,
-artist, force)` records each album's track folder and artist key in a snapshot (`ap_lib_add`, at
-most `AP_LIB_MAX` 8000 albums; a larger library or no memory gets no artist photos) and queues one
-job per artist unless its `-44` file exists or `force`. The worker sorts the snapshot once and runs
-`ap_job`. Existing results are never re-checked by a foreground pass (only the artist whose page is
-opened, below). A new artist comes with a new album, which changes the library signature and runs the
-pass. The **`artists` stamp line** (separate from `covers`) is written only when the set finished and
-every artist fitted (`CC_MAX_JOBS` 4000). Nothing blocks the UI thread.
-
-**Rebuild Artist Photos is separate from Rebuild Covers.** Settings > Library > Rebuild Artist Photos
-(`ACT_AREBUILD` 92, glyph `mic-vocal`, under Rebuild Covers): `arebuild_ask` asks in the stock
-confirm ("Rebuild all artist photos? This may take a few minutes."); Yes writes the request file
-`/mnt/data/m1plus/artists-rebuild` (`AREBUILD_FILE`, listed in Settings Files), clears `hc_off` and
-toasts "Artist photos will rebuild on Home"; a failed write toasts "Storage unavailable". The
-request makes `hc_expect` see work, forces every artist (found ones too; a removed picture becomes
-the marker) and is deleted when the set finishes, or at once when there is no artist to check. The pill reads
-`Rebuilding artist photos...`, then `Rebuilding artist photos n/m` from the first artist job on
-(`Preparing artist photos n/m` without the request); covers first when both are pending. It touches no covers. Clear Cover Cache does not touch
-`AP_DIR`.
-
-**Limits.** An album is located by its first track only. An interlaced PNG cannot be cropped in
-one pass, so it gets no photo (`pv_square` returns 0). "A feat. B" with no photo of its own uses A's
-cached photo at lookup time; the cache never holds a file under the full name. An artist with no
-picture and a track path that no longer exists gets no marker (retried next pass). Over 4000
-distinct artists a rebuild is done as far as the job array goes.
-
-### Purity map
-
-The worker cannot query the stock database, so the Home pass keeps what the purity check needs
-(`AP_DIR/purity`). While the snapshot is built, a hash table records for the album folder and every
-folder above it the one artist key under it (0 = two artists or an untagged album: conflict). When
-the walk is complete `hc_on_start` calls `ap_lib_save` (UI thread, once, before the worker starts):
-at most `12 + 8 x AP_PUR_MAX` bytes (24576 entries), written to `purity.tmp` and renamed. File: magic
-`0x31555041`, entry count, a check word, then (folder FNV, key) pairs. An unusable snapshot or a pass
-that makes none removes the old file, so a map never describes another library. It is as old as the
-last Home pass.
-
-### Re-check on open
-
-`ap_recheck(name, tracks)`: the scoped artist page ([albums](albums.md) "Artist photo re-check")
-hands over the first track of each of the artist's albums (at most 64 folders). It needs the worker
-free (`cc_build_open` refuses otherwise: skipped, the Home pass covers it) and never joins it. The
-job (`CC_RECHECK_JOB`, `ap_recheck_job`), per artist key:
-
-- `.pick` and a `-44` file: nothing. A `.try` strike: the empty marker.
-- A photo: read `.src`; one stat of the source: size and mtime as recorded means **nothing else
-  happens** (no folder is listed, no file written; a photo with no readable `.src` is left alone).
-  Changed or gone: discover again; if nothing is found but the old source is still there it is made
-  again.
-- An empty marker or no `-44` file: discover again (`ap_walk` over the page's folders, purity from
-  the saved map).
-- **Without a usable map** only the album folders themselves are looked in and nothing is concluded
-  from a miss: no marker is written and a removed source is not turned into a marker, so a later
-  full pass can still find a photo in a parent folder. With the map, a miss becomes the marker.
-- A result that made, replaced or removed a photo bumps `ap_epoch()`.
-
-The open artist page polls its own set (`al_on_build`, 500 ms) and, when it is over, switches the
-circle in place or reads a replaced photo again. The Artists page behind learns on
-`EVT_WINDOW_TO_FG` (`ar_on_fg`): when `ap_epoch` moved the tiles and 2-bit states are dropped and
-every circle decoded again. Rows still unknown are retried while a set runs (`cc_build_active`,
-every 1 s, `ar_on_retry`) and once when it ends.
-
-### Showing the photos
-
-**Lookup** (`ap_lookup(name, size, url)`, UI thread, opens files: never from a paint). The name's own
-`ap_key`, then, when that file is missing or empty, the **lead artist's** key (photo only). `size` is
-`AP_LIST` (-44) or `AP_HEAD` (-168). Answers: `AP_PHOTO`, `AP_LEAD` (the lead's file), `AP_NONE` (the
-marker, and the lead has none; a blank name), `AP_UNKNOWN` (a file is missing: the pass has not been
-there yet). The lead is the text before the earliest of `" feat. "`, `" ft. "`, `" featuring "`,
-`" & "`, `" x "`, `", "`, `"; "` (ASCII case folded); none when there is no separator, the lead is
-empty or over 260 bytes, or its key equals the name's.
-
-**Rows.** `ar.photo` sizes the text ring's `grid_t` as 40 px circles (corners cut in the bitmap's
-alpha so the press fill shows behind). Each tile's `art` is 0 not looked at, 1 the circle bitmap, 2
-placeholder. `ar.pst` keeps 2 bits per display position (`AP_UNKNOWN` 0, `AP_PHOTO` 1, `AP_NONE` 2,
-`AP_LEAD` 3), so a row that scrolls out of the 13-tile ring and back is not looked at again when its
-answer was "none". The "Unknown Artist" row is never looked up. Paint opens no file and decodes
-nothing.
-
-**Loader** (`ar_on_photo`, 16 ms): one row a tick, nearest the middle first: `ap_lookup` then
-`grid_art_url` (the centred square of the -44 file box-reduced to 40 px). Nothing happens while the
-list moves. **The decode is on the UI thread**, one 44 px JPEG a tick like the Albums and Search
-covers, because the stock image loader is not thread safe and the cover worker owns no UI objects.
-The cache files themselves are made on the worker.
-
-**Placeholder** (`ap_placeholder(win, d)`, made at open and after every list rebuild; also 88 px for
-the artist page): a `#333333` circle with the Lucide `mic-vocal` glyph in `#8C8C8C` at 0.52 of the
-diameter (`pod_ic_ar_art`, `mod_icons.ARTIST_ART`), edge cut by `ap_circle`.
-
-**The artist page's header**: [albums](albums.md) "Scoped to an artist". With no photo the page has
-the same header without the circle (no placeholder there), the name and pills `PH_SHIFT` 96 higher.
-
-**Developer > Cache > Artist Photos** card (`INFO_APHOTOS` / `INFO_ANONE`): **Photos** counts
-`a<8 hex>-44.jpg` files with a picture, **None** the empty ones, read in the Cache page's bounded
-steps (`CP_ADIR`).
+`m1_artist_key(name)` (`patch/common.c`): FNV (`cc_fnv`) of the name trimmed, ASCII case folded,
+without a leading "The " (a name of only "The" keeps it); no accent folding, no splitting. Blank = 0.
+It is the one entry: no other code may hash an artist name differently.
 
 ## Returning to the page
 

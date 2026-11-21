@@ -28,10 +28,6 @@ int as_sep_toggle(int k);
 /* The Artists page's rows (a deque of stSongInfo the caller destroys, one per distinct name, the "Unknown Artist" row, id -1, last), or NULL when there are no songs or no memory. A file's
  * names are its name tags' track side (patch/labels.h lb_names), else its artist field split; an artist's songs, albums and Look up artist follow the same rule. */
 void *as_rows(void);
-/* The Home artist photo pass (patch/homecover.c): as_session(1) reads the options once (1 when the setting is on), as_session(0) ends it; as_lead gives, while a session is open, the first name of an
- * artist field (1 when it did). The pass keys an album by that name instead of the whole field. */
-int as_session(int open);
-int as_lead(const char *field, char *out, unsigned n);
 /* A one-row deque (the caller destroys it) holding the row of a file's first name (its name tags' track side, else its artist field: the index's rule), or NULL when the setting is off or the
  * file has no name. path may be NULL (the field alone). */
 void *as_first_row(const char *field, const char *path);

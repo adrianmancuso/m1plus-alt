@@ -84,7 +84,7 @@ Settings tile opens its hub and is dimmed on the hub and its Volume & Sound and 
 | Setting | What it does |
 |---|---|
 | Update Library | Scan the card for music. |
-| Rebuild Covers / Rebuild Artist Photos | Rebuild cached artwork; see [artist photos](library-guide.md#artist-photos). |
+| Rebuild Covers | Rebuild cached album artwork. |
 | Split Artists | List songs under each tagged artist; choose separators. See [Split Artists](library-guide.md#split-artists). |
 | Index Rail / Section Headers | Show the rail and section letters on supported lists; both are on by default. Albums in Year order use a decades rail in the list. |
 | Folder Album Cover | Show available covers in Folders; on by default. |
@@ -194,9 +194,10 @@ The estimates use the gauge's whole percentages. The card and charts appear once
 - **Startup**: Boot to M1+ Music chooses the startup screen; Open Shanling Home returns to stock Home.
 - **Tools → Screenshot**: confirm with a 5 s or 10 s delay, then leave the page to capture another
   screen. Cancel during the countdown if needed. Pictures go in the card's `screenshots` folder.
-- **Tools → Cache**: view cover counts and current work, artists with or without photos, and
-  measured track durations. Clear Track Durations removes stored measurements. Clear Cover Cache
-  asks first and Home regenerates covers; artist photos stay.
+- **Tools → Cache**: view cover counts and current work, and measured track durations. Clear Track
+  Durations removes stored measurements. Clear Cover Cache asks first and Home regenerates covers.
+  Builds before this one kept artist photos in `.m1plus/artists` on the card; nothing uses that
+  folder now, so you can delete it by hand.
 - **Tools → Settings Files**: tap a file to delete it. Unsupported Files removes leftovers of older builds.
 - **Reset → Reset All Settings** asks for confirmation and deletes the settings files. Restart the
   player to apply the reset.

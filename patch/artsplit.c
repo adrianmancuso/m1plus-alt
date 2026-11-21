@@ -13,7 +13,6 @@
 #include "libsrc.h"
 #include "entries.h"
 #include "home.h"
-#include "artistphoto.h"
 #include "labels.h"
 #include "groups.h"
 #include "artsplit.h"
@@ -142,25 +141,6 @@ static int as_opts(as_opts_t *a) {
     return 1;
 }
 
-/* The Home photo pass's session: the options (the mask and the exceptions file) read once for the pass, not once per album. as_session(1) opens it (1 when the setting is on), as_session(0) ends it. */
-static as_opts_t as_sess __attribute__((section(".scratch")));
-static int as_sess_on __attribute__((section(".scratch")));
-
-int as_session(int open) {
-    if (as_sess_on) as_opts_free(&as_sess), as_sess_on = 0;
-    if (open) as_sess_on = as_opts(&as_sess);
-    return as_sess_on;
-}
-
-/* With a session open, the first name of an artist field into out (n bytes): 1 when there is one that fits. */
-int as_lead(const char *field, char *out, unsigned n) {
-    m1_artist_span sp[1];
-    if (!as_sess_on || !field || m1_artist_split(field, sp, 1, &as_sess.o) < 1 || sp[0].n >= n) return 0;
-    memcpy(out, sp[0].p, sp[0].n);
-    out[sp[0].n] = 0;
-    return 1;
-}
-
 static int as_blank(const char *f) {
     for (; *f; ++f)
         if (*f != ' ' && *f != '\t') return 0;
@@ -247,7 +227,7 @@ static int as_split_src(const as_src_t *s, const m1_split_opts *side_o, const m1
 
 static unsigned as_skey(const char *p, unsigned n);
 
-/* 1 when the file names `name` (nn bytes) by the rule: key 0 compares as as_rows merges (as_eq), else by artist key (ap_key; name is then as_bare's). The cheap test first. Table held. */
+/* 1 when the file names `name` (nn bytes) by the rule: key 0 compares as as_rows merges (as_eq), else by artist key (m1_artist_key; name is then as_bare's). The cheap test first. Table held. */
 static int as_names_file(void *rec, const char *name, unsigned nn, unsigned key, const m1_split_opts *side_o,
                          const m1_split_opts *field_o) {
     as_src_t s;
@@ -428,7 +408,7 @@ static void *as_tracks(const char *name, int unknown) {
     const char *bare = name;
     int on;
     if (!as_rule(&op, &so)) { /* off: a Members record (its name by artist key) */
-        if (unknown || !(key = ap_key(name))) return (void *)0;
+        if (unknown || !(key = m1_artist_key(name))) return (void *)0;
         as_parse(&on, &v);
         as_opts_mask(&op, v | M1_SPLIT_COMMA);
         so = op.o;
@@ -549,7 +529,7 @@ int as_open_album(void *row, int index) {
 }
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------
- * The artist page's sections (docs/modules/artists.md "Sections"): every name is compared by its artist key (ap_key), whatever the setting.
+ * The artist page's sections (docs/modules/artists.md "Sections"): every name is compared by its artist key (m1_artist_key), whatever the setting.
  */
 
 #define AS_GR 64 /* groups and aliases of one artist taken from groups.txt */
@@ -560,7 +540,7 @@ static unsigned as_skey(const char *p, unsigned n) {
     if (n > AS_NAME) n = AS_NAME;
     memcpy(b, p, n);
     b[n] = 0;
-    return ap_key(b);
+    return m1_artist_key(b);
 }
 
 static char *as_dup(const char *p, unsigned n) {
@@ -569,7 +549,7 @@ static char *as_dup(const char *p, unsigned n) {
     return s;
 }
 
-/* The name without leading white space and a leading "The " (ap_key's rule), *n its length without trailing white space: what the cheap test looks for. */
+/* The name without leading white space and a leading "The " (m1_artist_key's rule), *n its length without trailing white space: what the cheap test looks for. */
 static const char *as_bare(const char *s, unsigned *n) {
     unsigned e;
     while (*s == ' ' || *s == '\t') ++s;
@@ -716,8 +696,8 @@ int as_sections(const char *name, as_sect_t *out) {
     const char *mem[GR_PER], *mb[GR_PER], *nm;
     char *mname[GR_PER];
     unsigned char named[GR_PER];
-    unsigned k = ap_key(name), grp[AS_GR], ali[AS_GR], ak[AS_PER], mk[GR_PER], mbn[GR_PER], nn, v, nl = 0, ns, i, j,
-             cap, tsize, bloom[8], *tab = (unsigned *)0, *year = (unsigned *)0;
+    unsigned k = m1_artist_key(name), grp[AS_GR], ali[AS_GR], ak[AS_PER], mk[GR_PER], mbn[GR_PER], nn, v, nl = 0, ns, i,
+             j, cap, tsize, bloom[8], *tab = (unsigned *)0, *year = (unsigned *)0;
     unsigned char *place = (unsigned char *)0;
     int ng, na, nmem, left = 0, on, c, m, s, bad = 0;
     void *lib = (void *)0, *songs = (void *)0, *res = (void *)0;
@@ -733,7 +713,7 @@ int as_sections(const char *name, as_sect_t *out) {
     ng = gr_groups_of(k, grp, AS_GR);
     na = gr_aliases_of(k, ali, AS_GR);
     nmem = gr_members_of(k, mem, GR_PER);
-    for (m = 0; m < nmem; ++m) mk[m] = ap_key(mem[m]), mb[m] = as_bare(mem[m], &mbn[m]);
+    for (m = 0; m < nmem; ++m) mk[m] = m1_artist_key(mem[m]), mb[m] = as_bare(mem[m], &mbn[m]);
     if (nmem &&
         on) /* a member is listed when the library names him: Split Artists on, a split row (the setting's own options, as as_rows), else a stock row, else an artist field (split) or a name tag */
         as_opts_mask(&rows, v), left = nmem;
@@ -745,7 +725,7 @@ int as_sections(const char *name, as_sect_t *out) {
         for (j = 0; j < n && !bad; ++j) {
             void *r = deque_at(al, j);
             const char *t = cc_str(r, REC_TITLE);
-            unsigned rk = I(r, REC_ID) == -1 ? 0 : ap_key(t);
+            unsigned rk = I(r, REC_ID) == -1 ? 0 : m1_artist_key(t);
             for (m = 0; rk && m < nmem; ++m)
                 if (!mname[m] && mk[m] == rk && !(mname[m] = as_dup(t, strlen(t)))) bad = 1;
         }
