@@ -465,8 +465,12 @@ def run(ctx):
         m.call(PSYMS[fn], a0=0x33000000, count=400000)
         expect(iconless(m, name) and place(m, name) == want_place[name] and colours(m, name) == dict.fromkeys(STATES, GREEN) and all(not colours(m, n) for n in SURF if n != name),
                f'{fn} (the page opened again, the same addresses): its outline and fill hidden, its number moved and green at once')
-        m = nm(); m.setword(pod.DATA['POWER_CAPACITY'][0], 87); m.call(PSYMS[fn], a0=0x33000000, count=400000)   # (stock's last reading: a page opens after the bar's first tick)
-        expect(iconless(m, name) and place(m, name) == want_place[name] and getattr(m, 'styled', []) == [], f'{fn} before any tick: the look at once')
+        m = nm(); on_battery(m); m.setword(pod.DATA['POWER_CAPACITY'][0], 0); m.call(PSYMS[fn], a0=0x33000000, count=400000)
+        expect(iconless(m, name) and place(m, name) == want_place[name] and getattr(m, 'styled', []) == [],
+               f'{fn} before any tick (power_capacity still 0, not a reading): the look at once, the number in the normal colour, not red')
+        m2 = nm(gauge=b'3\n'); on_battery(m2); tick(m2); m2.calls = []; m2.styled = []
+        m2.call(PSYMS[fn], a0=0x33000000, count=400000)
+        expect(colours(m2, name) == dict.fromkeys(STATES, RED), f'{fn} after a tick stored a low reading (3%): red at once')
         m.calls = []; tick(m)
         expect(not any(c[0] in ('widget_move', 'widget_set_sensitive') and c[1] in (m.surf[name]['group'], m.surf[name]['lab'], m.surf[name]['img'], m.surf[name]['pg']) for c in m.calls),
                f'{fn}: the tick after leaves that page alone')

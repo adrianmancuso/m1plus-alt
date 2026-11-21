@@ -39,6 +39,7 @@ static struct {
     int state; /* the setting: 0 not read yet, else BP_OFF / BP_BESIDE / BP_ONLY + 1 */
     int shown; /* a label (or Number Only's look) may be showing: the hide path has work to do */
     int dark; /* the backlight went off (bp_light_off) and has not come on since: the wake repaint is due */
+    int stored; /* a tick has stored the gauge's reading in power_capacity: until then its 0 is not a reading (bp_tone: not low) */
     struct {
         void *lab; /* the label the look below was applied to (another label: its page is new, stock's look) */
         int only; /* the outline and fill hidden and the number moved */
@@ -125,7 +126,9 @@ static unsigned bp_tone(int dim) {
     if (!bp_low_test())
         c = *(volatile int *)PMUCHARGE_STATUS != 2 ? BP_GREEN : 0;
     else
-        c = *(volatile int *)POWER_CAPACITY <= 0 ? BP_RED : 0;
+        c = bp.stored && *(volatile int *)POWER_CAPACITY <= 0
+                ? BP_RED
+                : 0; /* (before the first tick's reading: the normal colour) */
     if (!c || !dim || !pal_light()) return c;
     for (s = 0; s < 24; s += 8) out |= (c >> s & 255) * AB_LABEL_DIM / 100 << s;
     return out;
@@ -197,7 +200,7 @@ int bp_capacity(void) {
     if (pct < 0 && !bp.shown) return cap; /* off and nothing to hide: stock, no lookups */
     if (pct >=
         0) /* stock picks bar_lowpower only for power_capacity <= 0, and only when it reaches that test (not on the charging / full pictures) */
-        *(int *)POWER_CAPACITY = cap = bp_low_test() && (pct <= BP_LOW || cap <= 0) ? 0 : pct;
+        *(int *)POWER_CAPACITY = cap = bp_low_test() && (pct <= BP_LOW || cap <= 0) ? 0 : pct, bp.stored = 1;
     bar = *(void **)SYSTEM_BAR;
     bp_show(BS_BAR, bar ? widget_lookup(bar, BP_LABEL, 1) : (void *)0, pct);
     wm = window_manager();

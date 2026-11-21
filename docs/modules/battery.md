@@ -131,8 +131,8 @@ The setting's `2`. In the status bar, the pull-down's bar and on the lock screen
 - **Colour.** Set through the label's `text_color` style (normal, disable and focused states; no
   paint hook): green `#34C759` where stock draws `bar_charge` (its charging test: `power_ext`, the USB
   state and flags, then `pmucharge_status` `0xa059e8` not 2 at `0x5452e4..0x5452f0`), red
-  `#FF1448` where it draws `bar_lowpower` (`power_capacity` 0 on that test, so at `BP_LOW` too),
-  else the asset's white. On light pages (`pal_light`) the bar's and the pull-down's colour keeps
+  `#FF1448` where it draws `bar_lowpower` (`power_capacity` 0 on that test, so at `BP_LOW` too; not
+  before the first tick has stored a reading, `bp.stored`), else the asset's white. On light pages (`pal_light`) the bar's and the pull-down's colour keeps
   `AB_LABEL_DIM` % of each channel, like the album page's record label; the lock screen's is never
   dimmed.
 - **State.** `bp.s[]` keeps, per surface, the label the look was applied to, whether the icons are
