@@ -59,11 +59,13 @@ found in the text (whole words, case aside) owns its own width. The boundary bet
 middle of the separator gap, and the outer space belongs to the first and last name. A line wider
 than 286 px uses the label's scroll offset (`xoffset`). One name, or none found, makes the whole
 line open the first name. Split off or Album Artists: the whole line opens the library row of the
-field (none: nothing). A source's page, a composer's album (`CLASS_14`), select mode, loading and a
+field. In the Artists view the line is a target only when a track of the album carries the field
+as its artist (that track's Artists row exists); in Album Artists the rows are not known without a
+query that would replace the page's list, so the line stays a target (no row: nothing). A source's page, a composer's album (`CLASS_14`), select mode, loading and a
 drag open nothing. Preview: `tools/preview/preview_albumartist.py`. The page holds the labels
 table (`lb_acquire` / `lb_release`) while it is open. Reading it when nothing else holds it adds
-about 3M payload instructions to the open's 7.3M with 2,000 files and 300 labels, 16M when the names
-share a long prefix (`lb_intern` compares each name with those before it).
+about 0.4M payload instructions to the open's 7.3M with 2,000 files and 300 labels; a table kept
+since the last release ([labels](labels.md)) is taken back for a few hundred.
 
 Year is the first track year in 1000..2999.
 Track numbers use a wider column from 100 onward. CUE titles use the file name.

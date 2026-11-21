@@ -740,8 +740,8 @@ static int ab_prefix_w(unsigned *w, int n) {
 
 /* The artist line's targets (the line's text set): Split Artists on (and not the Album Artists view) one per name of the album (as_album_names: its first track's album artists, else its
  * artists, else the field split as the sections split it), each found in the text and measured; the boundary between two the middle of the gap between them, the outer ones open. A name
- * the text does not hold has no target; none found, the whole line is the first name's. Else the whole line is the field's (the stock Artists row of it). None on a source's page, a
- * composer's album or while the tracks are not read. */
+ * the text does not hold has no target; none found, the whole line is the first name's. Else the whole line is the field's (the stock Artists row of it; in the Artists view only when a
+ * track carries the field). None on a source's page, a composer's album or while the tracks are not read. */
 static void ab_artist_ranges(void) {
     const char *field = ab_artist(), *p;
     const unsigned *t;
@@ -757,8 +757,16 @@ static void ab_artist_ranges(void) {
     if (*(volatile int *)ARTIST_TYPE != 1 && as_mask()) {
         n = as_album_names(field, cc_str(deque_at(ab.list, 0), REC_PATH), ab.an, sizeof ab.an);
         if (n <= 0) return;
-    } else
+    } else {
+        /* the Artists view's rows are the library's distinct track artists: a track here carrying the field is its row (none: no target, as albums_show_artist would find none). The
+         * Album Artists view's rows cannot be known without a query that replaces the page's list: the line stays the field's. */
+        if (*(volatile int *)ARTIST_TYPE != 1) {
+            i = 0;
+            while (i < ab.count && cc_nocase(cc_str(deque_at(ab.list, i), REC_ARTIST), field)) ++i;
+            if (i == ab.count) return;
+        }
         snprintf(ab.an, sizeof ab.an, "%s", field);
+    }
     for (k = 0, p = ab.an; k < n; ++k, p += strlen(p) + 1) { /* each name found, left to right in the text */
         int b = ab_find(field, p, s, e, m);
         if (b < 0) continue;

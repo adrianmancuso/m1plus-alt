@@ -1480,6 +1480,14 @@ def artist_tests(ctx):
     for why, kw in (('Split Artists off', dict(split=b'0\n')), ('the Album Artists view', dict(atype=1)), ('Split Artists on by default (no file), the Album Artists view', dict(split=None, atype=1))):
         m = artist_machine(duo, **kw)
         expect(at(m, tx) == duo and at(m, tx + tw - 1) == duo, f'{why}: the whole line opens the field ({at(m, tx)})')
+    # Split Artists off, the Artists view: the line is a target only when a stock Artists row holds the field, i.e. some track of the album carries it (case aside) as its artist
+    for field, track_artist, want in ((duo, duo.upper(), duo), (duo, 'Someone Else', None)):
+        m = album_machine(artist=field)
+        for r in m.songs: m.setword(r + O['REC_ARTIST'], m.cstr(track_artist))
+        m.fs[SPLIT_OFF[0]] = b'0\n'; m.setword(pod.DATA['ARTIST_TYPE'][0], 0)
+        m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
+        assert open_album(m)[0] == 0
+        expect(at(m, tx) == want and at(m, tx + tw - 1) == want, f'Split off, the tracks\' artist {track_artist!r}: {"the whole line opens the field" if want else "no target (no stock row)"} ({at(m, tx)})')
     m = artist_machine(duo, split=None)
     expect(at(m, tx) == 'Graham Lambkin', 'no setting file: on')
     # an artist's album: the same; a composer's album and a source's page: nothing
