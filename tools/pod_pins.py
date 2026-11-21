@@ -721,6 +721,11 @@ BATTERY_PINS = (   # (address, stock word, what it proves)
     (0x545144, 0x8f82a928, 'show_sysbar_face: lw v0, GOT 0x97cae8 (USBDAC_CHARGEFLAG)'), (0x545148, 0x8c420000, 'show_sysbar_face: lw v0, (v0)'),
     (0x54514c, 0x14400066,'show_sysbar_face: bnez v0: USBDAC_CHARGEFLAG != 0 goes to the charging pictures'),
     (0x545158, 0x1c40008b,'show_sysbar_face: bgtz v0: power_capacity > 0 is bar_power, else bar_lowpower'),
+    # Number Only's colour (patch/battery.c bp_tone): stock's charging / full split, read through the same GOT slot (0xa059e8 PMUCHARGE_STATUS)
+    (0x545140, 0x8f82a9e0, 'show_sysbar_face: lw v0, GOT 0xa059e8 (PMUCHARGE_STATUS)'), (0x545150, 0x8f82a9e0, 'show_sysbar_face: lw v0, GOT 0xa059e8 (PMUCHARGE_STATUS)'),
+    (0x5452e4, 0x8f82a9e0, 'show_sysbar_face: lw v0, GOT 0xa059e8 (PMUCHARGE_STATUS)'), (0x5452e8, 0x8c430000, 'show_sysbar_face: lw v1, (v0)'),
+    (0x5452ec, 0x24020002, 'show_sysbar_face: li v0, 2'), (0x5452f0, 0x1462001a, 'show_sysbar_face: bne v1, v0: pmucharge_status != 2 is bar_charge, else the full picture'),
+    (0x54535c, 0x8f85a708, 'show_sysbar_face: lw a1, GOT (the image names)'), (0x545360, 0x24a54790, 'show_sysbar_face: addiu a1, "bar_charge"'),
     (0x4e6dd8, 0x3c1c0052, 'get_battery_capacity prologue'), (0x4e6ddc, 0x279cd0f8, 'get_battery_capacity prologue'), (0x4e6de0, 0x0399e021, 'get_battery_capacity prologue'),
     (0x4e6e88, 0x8f90a9dc, 'get_battery_capacity: lw s0, GOT power_capacity (the global it leaves)'),
     (0x66d194, 0x8e020008, 'widget_resize: lw v0, 8(s0): widget_t.w'), (0x66d1a0, 0x8e03000c, 'widget_resize: lw v1, 0xc(s0): widget_t.h'),

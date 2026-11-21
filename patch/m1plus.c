@@ -188,7 +188,8 @@ enum {
     ACT_BATTHIST = 188, /* Battery History page: the switch (patch/batthist.c) */
     ACT_BHPAGE = 190, /* Settings > Battery: Battery History, a value row (On or Off) opening its page */
     ACT_SCHEME = 191, /* Settings > Appearance > Scheme: a value row (the scheme's name) opening its picker */
-    ACT_SCHEMESET = 192 /* the Scheme picker's rows (arg = the scheme 0 .. 8) */
+    ACT_SCHEMESET = 192, /* the Scheme picker's rows (arg = the scheme 0 .. 8) */
+    ACT_BATTPCTSET = 193 /* the Battery Percentage picker's rows (arg = BP_OFF, BP_BESIDE or BP_ONLY) */
 };
 
 struct pod_row {
@@ -269,6 +270,7 @@ enum {
     VK_ASPLIT, /* the Library page's Split Artists row: On or Off */
     VK_RGBTHEME, /* the LED Light page's Theme row: the Dynamic lamp's theme's name */
     VK_XFEED, /* the Playback Settings Crossfeed row: Off, Low, Medium or High */
+    VK_BATTPCT, /* the Battery page's Battery Percentage row: Off, Beside Icon or Number Only */
     VK_LANG, /* the Language row: the loaded language's own name (stock's key lan_*) */
     VK_DTZONE, /* Date & Time: the zone's label (our table, patch/datetime.c) */
     VK_DTDATE, /* ... the date and the time of day */
@@ -527,6 +529,7 @@ static const struct pick_def {
     {ACT_BOOTVOL, VK_PSBOOTVOL, 0, (int (*)(void))0, (int (*)(int))0},
     {ACT_BALANCE, VK_PSBAL, 0, (int (*)(void))0, (int (*)(int))0},
     {ACT_XFEED, VK_XFEED, ACT_XFEEDSET, stereo_crossfeed, stereo_crossfeed_set},
+    {ACT_BATTPCT, VK_BATTPCT, ACT_BATTPCTSET, battpct_setting, battpct_set}, /* patch/battery.c */
     {ACT_LANG, VK_LANG, ACT_LANGSET, lang_get, lang_set},
     {ACT_DTZONE, VK_DTZONE, ACT_DTZONESET, dt_zone, dt_zone_set}, /* Date & Time (patch/datetime.c) */
     {-1, VK_NONE, ACT_BTCODECSET, bp_codec,
@@ -715,7 +718,6 @@ static const struct pod_switch {
     {ACT_KB_EN, sw_always, sw_always},
     {ACT_KB_ZH, kb_zh_setting, kb_zh_toggle},
     {ACT_PCSEARCH, pcsearch_setting, pcsearch_toggle},
-    {ACT_BATTPCT, battpct_setting, battpct_toggle},
     {ACT_BATTHIST, bh_setting, bh_toggle},
     {ACT_AZRAIL, azrail_setting, azrail_toggle},
     {ACT_AZHEAD, azhead_setting, azhead_toggle},
@@ -928,6 +930,9 @@ static void value_text(void *label, int kind) {
         VK_XFEED) { /* the level the user chose (the player's own may be off for the output: patch/stereoset.c) */
         static const char *const xfeed[] = {"Off", "Low", "Medium", "High"};
         key = xfeed[stereo_crossfeed()];
+    } else if (kind == VK_BATTPCT) {
+        static const char *const bpk[] = {"Off", "Beside Icon", "Number Only"};
+        key = bpk[battpct_setting()];
     } else if (kind == VK_CHGLIM) { /* "80%" .. "100%" (100: no limit) */
         snprintf(buf, sizeof buf, "%d%%", chg_limit());
         widget_set_text_utf8(label, buf);

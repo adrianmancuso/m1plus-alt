@@ -479,7 +479,7 @@ def settings_tests(ctx):
     B, H = P.BATTERY_PAGE, P.BATTHIST_PAGE
     expect(P.ACT_BATTHIST == 188 and P.ACT_BATTHIST in P.SWITCH_ACTIONS and 'battery-history' in P.SETTING_FILES and FILE.rsplit('/', 1)[1] == 'battery-history'
            and P.SETTING_FILES.index('battery-history') == P.SETTING_FILES.index('battery-charge-limit') + 1 and P.ACT_BHPAGE == 190 and not hasattr(P, 'ACT_BHROW'), 'ACT 188 (a switch) and 190 (the Battery page\'s value row), listed on Settings Files')
-    expect([(r.label, r.action, r.arg) for r in B.rows] == [('Battery Percentage', P.ACT_BATTPCT, 0), ('Charge Limit', P.ACT_CHGLIM, P.CHGLIMIT_PAGE_INDEX), ('Battery History', P.ACT_BHPAGE, P.BATTHIST_PAGE_INDEX)]
+    expect([(r.label, r.action, r.arg) for r in B.rows] == [('Percentage', P.ACT_BATTPCT, P.BATTPCT_PAGE_INDEX), ('Charge Limit', P.ACT_CHGLIM, P.CHGLIMIT_PAGE_INDEX), ('Battery History', P.ACT_BHPAGE, P.BATTHIST_PAGE_INDEX)]
            and P.row_kind(B.rows[2]) == 'value' and P.ACT_BHPAGE in P.VALUE_ACTIONS and P.VALUE_INIT[P.ACT_BHPAGE] == 'Off' and not any(getattr(x, 'start_hidden', 0) for x in B.layout)
            and P.PAGES[P.BATTHIST_PAGE_INDEX] is H and H.title == 'Battery History' and P.BATTHIST_PAGE_INDEX == P.CHGLIMIT_PAGE_INDEX + 1, 'the Battery page: a Battery History value row opening its page, no hidden items')
     expect([(r.label, r.action) for r in H.rows] == [('Battery History', P.ACT_BATTHIST)] and P.row_kind(H.rows[0]) == 'switch' and H.layout[1].text == 'Keeps the last 24 hours of battery level and use. Turning it off deletes them.'

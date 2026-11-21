@@ -310,9 +310,10 @@ extern int
 pcdir_set(int dir); /* choose one, saved atomically; the choice, or -1 when it is not one or could not be saved */
 #define PCDIR_APPLE 0
 #define PCDIR_INDEX 1
+extern int battpct_setting(
+    void); /* patch/battery.c: Settings > Battery > Battery Percentage: 0 Off (the default), 1 Beside Icon, 2 Number Only (patch/battery.h BP_*) */
 extern int
-battpct_setting(void); /* patch/battery.c: Settings > Battery > Battery Percentage: 1 on, 0 off (the default) */
-extern int battpct_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
+battpct_set(int mode); /* choose one, saved atomically; the choice, or -1 when it is not one or could not be saved */
 extern int azrail_setting(void); /* patch/azlist.c: Settings > Library > Index Rail: 1 on (the default), 0 off */
 extern int azrail_toggle(void); /* flip it, saved atomically; the new state, or -1 when it could not be saved */
 extern int azhead_setting(void); /* patch/azlist.c: Settings > Library > Section Headers: 1 on (the default), 0 off */

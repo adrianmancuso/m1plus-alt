@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Approximate PIL mock-up of the 320x480 lock screen (ui/screensaver_page.bin); not pixel-exact AWTK.
 
-  preview_lockscreen.py RAW_DIR OUT.png LABEL=UI.bin[,pct=N][,charging][,number][,idle][,mini][,lang=LOCALE][,raw=DIR] ...  [--wallpaper KIND]
+  preview_lockscreen.py RAW_DIR OUT.png LABEL=UI.bin[,pct=N][,charging][,number][,only][,low][,idle][,mini][,lang=LOCALE][,raw=DIR] ...  [--wallpaper KIND]
 
 RAW_DIR is rootfs/release/assets/default/raw (images/, fonts/default.ttf, styles/); raw=DIR overrides it
 for one panel (e.g. a "before" tree). Text is sized like AWTK's stb font backend (font_size = ascender -
 descender) and placed by its middle/left/right rules. Button icons come from the page theme
 (styles/screensaver_page.bin, then default.bin) like AWTK's window theme lookup.
 App-driven content is sample data: the cover is a synthetic picture, title/artist sample strings;
-`number` shows the Battery Percentage's label (pod_pct_lk, hidden in the asset; patch/battery.c);
+`number` shows the Battery Percentage's label (pod_pct_lk, hidden in the asset; patch/battery.c); `only` draws Number Only (the outline and fill
+hidden, the label moved BP_ICONLESS_DX px right, green with `charging`, red with `low`: patch/battery.c bp_look);
 `lang=zh_CN` (a locale of tools/pod_i18n.py) draws the date as that language shows it (its format and names; English by default);
 `idle` draws the nothing-queued state (the app hides view_bottomview); `mini` gives the tree the mini player layout
 (mod_lockscreen.apply_mini, the model of what patch/lockscreen.c does when /mnt/data/m1plus/lockscreen-layout is 1). The wallpaper is app-driven too;
@@ -92,17 +93,22 @@ class Painter:
         for d in ('xx', 'x1', 'x2', 'x3'):
             p = os.path.join(self.raw, 'images', d, name + '.png')
             if os.path.exists(p): return Image.open(p).convert('RGBA')
-    def text(self, im, clip, r, s, wd):
+    def text(self, im, clip, r, s, wd, color=None):
         px = int(wd.get('style:normal:font_size', '18'))
         f = self.font(px); tw = f.getlength(s)
         ah, av = wd.get('style:normal:text_align_h', 'center'), wd.get('style:normal:text_align_v', 'middle')
         x = r[0] if ah == 'left' or tw > r[2] else r[0] + r[2] - tw if ah == 'right' else r[0] + (r[2] - tw) / 2
         top = r[1] if av == 'top' else r[1] + r[3] - px if av == 'bottom' else r[1] + (r[3] - px) // 2
         layer = Image.new('RGBA', (W, H)); ImageDraw.Draw(layer).text((x, top + f.getmetrics()[0]), s, font=f,
-                                                                   fill=wd.get('style:normal:text_color', '#FFFFFF'), anchor='ls')
+                                                                   fill=color or wd.get('style:normal:text_color', '#FFFFFF'), anchor='ls')
         im.alpha_composite(layer.crop(clip), clip[:2])
-    def render(self, root, pct, charging, idle, mini=False, number=False, lang='en_US'):
-        self.number = number; self.date = pod_i18n.lock_date(lang)
+    def render(self, root, pct, charging, idle, mini=False, number=False, lang='en_US', only=False, low=False):
+        self.number = number or only; self.date = pod_i18n.lock_date(lang); self.only = None
+        if only:   # patch/battery.h: the shift and the colour (color_t words: bytes r, g, b, a)
+            import cdefs
+            D = cdefs.defines(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'patch', 'battery.h'))
+            w = D['BP_GREEN'] if charging else D['BP_RED'] if low else D['BP_WHITE']
+            self.only = (D['BP_ICONLESS_DX'], '#%02X%02X%02X' % (w & 255, w >> 8 & 255, w >> 16 & 255))
         if self.wallpaper == 'stock':
             im = self.icon('screensaver_default').resize((W, H))
         elif self.wallpaper == 'busy':
@@ -127,7 +133,8 @@ class Painter:
         im.alpha_composite(layer)
     def walk(self, im, wd, ox, oy, clip, pct, charging, idle):
         if wd.get('visible') == 'false' and not (self.number and wd.name == mod_lockscreen.PCT_WIDGET) or (idle or self.mini) and wd.name == 'view_bottomview': return
-        r = (ox + wd.x, oy + wd.y, wd.w or W, wd.h or H)
+        if self.only and wd.name in ('img_battery', 'pgbar_battery'): return
+        r = (ox + wd.x + (self.only[0] if self.only and wd.name == mod_lockscreen.PCT_WIDGET else 0), oy + wd.y, wd.w or W, wd.h or H)
         c = (max(clip[0], r[0]), max(clip[1], r[1]), min(clip[2], r[0] + r[2]), min(clip[3], r[1] + r[3]))
         if c[0] >= c[2] or c[1] >= c[3]: return
         dr = ImageDraw.Draw(im); t, name = wd.type, wd.name
@@ -150,7 +157,7 @@ class Painter:
         elif t == 'digit_clock':
             self.text(im, c, r, fmt_time(self.date[0] if wd.get('format') == pod_i18n.LOCK_DATE_KEY else wd.get('format', 'hh:mm:ss'), NOW, *self.date[1:]), wd)   # the payload translates our asset's format (lk_date); any other tree's format (a stock "before" panel) is drawn as it is
         elif t == 'label' and name == mod_lockscreen.PCT_WIDGET:
-            self.text(im, c, r, f'{pct}%', wd)
+            self.text(im, c, r, f'{pct}%', wd, self.only[1] if self.only else None)
         elif t == 'hscroll_label':
             self.text(im, c, r, {'view_scrlabel_title': TITLE, 'view_scrlabel_artist': ARTIST}.get(name, wd.get('text', '')), wd)
         elif t == 'progress_bar':
@@ -170,12 +177,13 @@ def main():
     for spec in a.panels:
         label, rest = spec.split('=', 1); path, *opts = rest.split(',')
         pct = next((int(o[4:]) for o in opts if o.startswith('pct=')), 86); charging, idle, mini, number = 'charging' in opts, 'idle' in opts, 'mini' in opts, 'number' in opts
+        only, low = 'only' in opts, 'low' in opts
         raw = next((o[4:] for o in opts if o.startswith('raw=')), a.raw)
         p = painters.setdefault(raw, Painter(raw, a.wallpaper))
-        state = ('nothing queued, ' if idle else '') + f'{pct}%{", charging" if charging else ""}'
+        state = ('nothing queued, ' if idle else '') + f'{pct}%{", charging" if charging else ""}{", low" if low else ""}{", Number Only" if only else ""}'
         root = awtk_ui.parse(open(path, 'rb').read())
         if mini: mod_lockscreen.apply_mini(root)
-        shots.append((f'{label}  ({state})', p.render(root, pct, charging, idle, mini, number, next((o[5:] for o in opts if o.startswith('lang=')), 'en_US'))))
+        shots.append((f'{label}  ({state})', p.render(root, pct, charging, idle, mini, number, next((o[5:] for o in opts if o.startswith('lang=')), 'en_US'), only, low)))
     top, pad = 18, 10
     out = Image.new('RGB', (len(shots) * (W + pad) + pad, H + top + 18), (40, 40, 40)); d = ImageDraw.Draw(out)
     for i, (label, im) in enumerate(shots):

@@ -89,8 +89,10 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
   (toast "New mix when Home opens"; Home rebuilds when next foregrounded). The row and its note are hidden
   (`regen_show`) while no mix can be made: Daily Mix off, or a library under `MIX_MIN_LIB`. Shelf and mix
   visibility are reread when returning to Home.
-- **Battery.** First row **Battery Percentage** (switch, off by default, `battpct_toggle`), note "The exact
-  charge beside the battery icon". The status bar reads the payload's cached flag ([battery](battery.md)).
+- **Battery.** First row **Percentage** (a value row: Off, Beside Icon or Number Only, off by default;
+  `ACT_BATTPCT`), note "The exact charge beside the battery icon". It opens the **Battery Percentage**
+  picker (`ACT_BATTPCTSET`, `battpct_set`; note "Number Only: green while charging, red when low").
+  The status bar reads the payload's cached choice ([battery](battery.md)).
   Then Charge Limit ([charging](charging.md)).
   Then **Battery History**, a value row (On or Off, chevron; `ACT_BHPAGE`) like Charge Limit, opening its own page: the
   switch (`ACT_BATTHIST`, `bh_toggle`), its note (two items, one per state) and, while it is on, the card and
@@ -160,7 +162,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `artists-sort`, `genres-sort`, `composers-sort` | Artists / Genres / Composers order | one character per page: `a` Name Z-A; missing/other Name A-Z ([artists](artists.md)) |
 | `battery-charge-limit` | Charge Limit | `0` 80 %, `1` 85 %, `2` 90 %, `3` 95 %; missing/other 100 %, no limit (the default) ([charging](charging.md)) |
 | `battery-history` | Battery History | `1` on; missing/other off (the default); the data file `battery-history.bin` (820 bytes) is deleted when it goes off ([batthist](batthist.md)) |
-| `battery-percentage` | Battery Percentage | `1` on; missing/other off (the default) ([battery](battery.md)) |
+| `battery-percentage` | Battery Percentage | `1` Beside Icon, `2` Number Only; missing/other Off (the default) ([battery](battery.md)) |
 | `cassette-theme` | Cassette Theme | `0` Normal, `1` Chrome, `2` Metal, `3` Auto (by the track's quality); missing/other Auto (the default) ([tape](tape.md)) |
 | `covers-rebuild` | Rebuild Covers request | exists while requested; written as `1\n`; removed when Home's cover build completes ([homecover](homecover.md#rebuild-covers)) |
 | `coverflow-landscape` | Cover Flow Landscape | `1` landscape; missing/other portrait ([coverflow](coverflow.md)) |
