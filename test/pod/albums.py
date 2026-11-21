@@ -3494,6 +3494,103 @@ def label_hop_tests(ctx):
     expect(r == -1 and not [c for c in calls if c[0] in ('window_manager_switch_to', 'window_close')], f'an empty name: nothing ({r})')
 
 
+def artist_hop_tests(ctx):
+    """albums_show_artist (an album page's artist tap): Split Artists on, the name's split row; off or in the Album Artists view, the library's row of that name (none: nothing). Our open page swaps
+    in place onto the artist (Back returns where it was) and the album page closes; the artist shown already only closes it; the page closed: a new artist page."""
+    expect = ctx.expect
+    A = sibling('artists')
+    songs = [('Mem A', 'Solo A', 'a', 2000), ('Mem B', 'Solo B', 'b', 2001), ('Mem A; Mem B', 'Duo', 'd', 2002)] + [('Big Band', f'Band {i:02}', 't', 1990 + i) for i in range(16)]
+
+    def machine(setting=b'1\n'):
+        m = A.sect_machine(songs, setting=setting, groups=b'Big Band: Mem A; Mem B\n')
+        for w in ('btn_play', 'btn_shuffle', 'al_name'): Machine.widget(m, w)
+        return m
+
+    def all_open(setting=b'1\n', view=b'1\n'):
+        m = machine(setting); m.fs[ALBUMS_FILE] = view; m.strings = {'local_allsong': 'All Songs'}; page_tree(m)
+        m.calls = []; m.call(PSYMS['albums_open'], count=400000000)
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        return m
+
+    def show(m, name, over):
+        m.calls = []
+        r = m.call(PSYMS['albums_show_artist'], a0=m.cstr(name), a1=over, count=400000000)
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        return r if r < 1 << 31 else r - (1 << 32), list(m.calls)
+
+    def title(m): return [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['al_title']][-1:]
+    def tiles(m):
+        sty = 'label_grid_title' if m.fs[ALBUMS_FILE] == b'1\n' else 'label_row_title'
+        return [t for y, s, t, x in sect_flow(m) if s == sty]
+    def back(m):
+        m.calls = []; m.click('btn_return', count=400000000)
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        return 'left' if [c for c in m.calls if c[0] in ('navigator_back', 'window_close')] else (title(m) or ['-'])[0]
+    restack = lambda calls: [c for c in calls if c[0] in ('window_manager_switch_to', 'window_close')]
+
+    for view in (b'1\n', b'0\n'):
+        # Split on, all albums scrolled: the split artist in place by sections, the album page closed; Back: all albums where they were
+        m = all_open(view=view)
+        over = m.alloc(0x80)
+        scroll_to(m, 10 ** 6); scroll_to(m, scroll_of(m) // 2); off = scroll_of(m)
+        r, calls = show(m, 'Mem A', over)
+        expect(r == 0 and ('window_manager_switch_to', over, m.window, 0) in calls and ('window_close', over) in calls and ('window_open', 'm1plus_albums') not in calls,
+               f'{view!r}: all albums: the window swaps in place, brought over the album page, which closes ({r}, {restack(calls)})')
+        nm = title(m); t = tiles(m)
+        expect(nm == ['Mem A'] and 'Solo A' in t and 'Duo' in t and 'Solo B' not in t and vis(m, 'btn_play') == (1, 1) and vis(m, 'al_name') == (1, 1),
+               f'{view!r}: Mem A\'s split page: his album and the duo\'s, by sections, pills and name header ({nm}, {t})')
+        # the same artist (case aside) only closes the album page
+        r, calls = show(m, 'MEM A', over)
+        expect(r == 0 and ('window_close', over) in calls and not title(m) and count_of(m, 'loadLocalClassList') == 0, f'{view!r}: the same artist: the album page closes, nothing read ({title(m)})')
+        expect(back(m) == 'Albums' and scroll_of(m) == off and off > 0, f'{view!r}: Back: all albums where they were scrolled ({scroll_of(m)}, {off})')
+        expect(len(tiles(m)) == 19 and back(m) == 'left', f'{view!r}: every album, then Back leaves')
+
+    # artist to artist, then Back walks both
+    m = all_open()
+    over = m.alloc(0x80)
+    show(m, 'Mem A', over)
+    r, calls = show(m, 'Mem B', over)
+    nm = title(m)
+    expect(r == 0 and nm == ['Mem B'] and 'Solo B' in tiles(m), f'artist to artist: the other artist in place ({nm})')
+    out = [back(m) for _ in range(3)]
+    expect(out == ['Mem A', 'Albums', 'left'], f'Back walks both artists, then all albums ({out})')
+
+    # Split off: the library's row of the whole field; a name with no row: nothing
+    m = all_open(setting=b'0\n')
+    over = m.alloc(0x80)
+    r, calls = show(m, 'Mem A; Mem B', over)
+    nm = title(m); t = tiles(m)
+    s = machine(b'0\n'); fired(s, 'ar_on_fg', count=400000000)   # (the Artists page read again: the stock rows)
+    want = tiles(sect_open(s, 'Mem A; Mem B'))
+    expect(r == 0 and nm == ['Mem A; Mem B'] and t == want and ('window_close', over) in calls, f'Split off: the stock row of the field, as its Artists row shows it ({r}, {nm}, {t}, {want})')
+    r, calls = show(m, 'Nobody', over)
+    expect(r == -1 and not restack(calls) and not title(m), f'Split off: no such row: nothing, the album page stays ({r}, {restack(calls)})')
+    expect(back(m) == 'Albums', 'Split off: Back returns to all albums')
+
+    # the Album Artists view: the library's row though Split Artists is on
+    m = all_open()
+    m.setword(pod.DATA['ARTIST_TYPE'][0], 1); m.album_artists = []
+    over = m.alloc(0x80)
+    r, calls = show(m, 'Mem A; Mem B', over)
+    nm = title(m); t = tiles(m)
+    expect(r == 0 and nm == ['Mem A; Mem B'], f'Album Artists: the stock row of the field ({r}, {nm}, {t})')
+    r, calls = show(m, 'Mem A', over)
+    nm = title(m); t = tiles(m)
+    expect(r == 0 and nm == ['Mem A'] and 'Duo' not in t, f'Album Artists: a stock row by name, not the split one ({r}, {nm}, {t})')
+
+    # the page closed: a new artist page, nothing restacked; an empty name: nothing
+    for setting, name in ((b'1\n', 'Mem B'), (b'0\n', 'Mem B')):
+        m = machine(setting)
+        m.fs[ALBUMS_FILE] = b'1\n'; m.strings = {'local_allsong': 'All Songs'}; page_tree(m)
+        over = m.alloc(0x80)
+        r, calls = show(m, name, over)
+        nm = title(m)
+        expect(r == 0 and ('window_open', 'm1plus_albums') in calls and not restack(calls) and nm == [name] and 'Solo B' in tiles(m),
+               f'{setting!r}: the page closed: a new artist page, nothing restacked ({r}, {nm})')
+    r, calls = show(m, '', over)
+    expect(r == -1 and not restack(calls), f'an empty name: nothing ({r})')
+
+
 SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests,
             sections_grid_tests, sections_list_tests, sections_artist_line_tests, sections_plain_tests, sections_tap_tests, sections_widgets_tests,
-            sections_order_tests, sections_cover_tests, sections_nextalbum_tests, sections_members_only_tests, sections_members_off_tests, sections_cache_tests, label_hop_tests]   # tools/check.py runs each as its own task
+            sections_order_tests, sections_cover_tests, sections_nextalbum_tests, sections_members_only_tests, sections_members_off_tests, sections_cache_tests, label_hop_tests, artist_hop_tests]   # tools/check.py runs each as its own task

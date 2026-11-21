@@ -42,8 +42,12 @@
 #include "entries.h"
 #include "labels.h"
 #include "albums.h"
+#include "artsplit.h"
 
 #define ROW LIST_ROW_H
+#define AB_NAMES 8 /* the artist line's names (as_album_names gives at most 8) */
+#define AB_AW 256 /* the artist text's characters measured (the browsing record's field is 0x100 bytes) */
+#define AB_OPEN 32000 /* the outer targets' open ends */
 
 #define P(w, off) (*(void **)((char *)(w) + (off)))
 
@@ -62,6 +66,14 @@ static struct {
     char lb[LB_MAX]; /* that label (the first track's, lb_path), "" for none: the line is today's, no tap */
     int lbheld; /* the labels table is acquired (the stock library's page) */
     int down_lb; /* a press began on the meta line while it names a label */
+    char an[LB_NAMES + AB_NAMES]; /* the artist line's names (ab_artist_ranges), each ended by a NUL */
+    struct {
+        unsigned short off; /* its name in an */
+        short lo, hi; /* its x range from the text's start (the outer ones open) */
+    } ar[AB_NAMES]; /* the artist line's targets, left to right */
+    int nar; /* how many: 0, the line opens nothing */
+    int atw; /* the artist text's width */
+    int down_ar; /* a press began on the artist line: its target + 1 */
     m1_pill_t
         pill; /* the Play pill's glyph and its hidden text label (the text style and the translated text; the page paints it), patch/common.c */
     void *list; /* the stock list the page is of (*pdeq_showlist when valid) */
@@ -686,6 +698,87 @@ static int ab_label_line(const char *line) {
     return 1;
 }
 
+static int ab_word(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
+static char ab_fold(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
+
+/* Where `name` is in `field` (ASCII case aside, a whole word at both ends, not inside a span taken already): its byte offset, -1 nowhere. */
+static int ab_find(const char *field, const char *name, const int *s, const int *e, int n) {
+    unsigned nn = strlen(name), fn = strlen(field), i, j;
+    int k;
+    for (i = 0; nn && i + nn <= fn; ++i) {
+        for (j = 0; j < nn && ab_fold(field[i + j]) == ab_fold(name[j]); ++j) {
+        }
+        if (j < nn || (i && ab_word(field[i - 1]) && ab_word(name[0])) ||
+            (ab_word(field[i + nn]) && ab_word(name[nn - 1])))
+            continue;
+        for (k = 0; k < n && (e[k] <= (int)i || s[k] >= (int)(i + nn)); ++k) {
+        }
+        if (k == n) return (int)i;
+    }
+    return -1;
+}
+
+/* The characters before byte `b` of a UTF-8 text. */
+static int ab_chars(const char *t, int b) {
+    int i, n = 0;
+    for (i = 0; i < b && t[i]; ++i) n += ((unsigned char)t[i] & 0xc0) != 0x80;
+    return n;
+}
+
+/* The width of the label's first `n` characters (w, the text, cut in place and put back). */
+static int ab_prefix_w(unsigned *w, int n) {
+    unsigned c;
+    int x;
+    if (n <= 0) return 0;
+    if (n > AB_AW) n = AB_AW;
+    c = w[n], w[n] = 0;
+    x = *w ? m1_text_w(ab.hartist, w) : 0;
+    w[n] = c;
+    return x;
+}
+
+/* The artist line's targets (the line's text set): Split Artists on (and not the Album Artists view) one per name of the album (as_album_names: its first track's album artists, else its
+ * artists, else the field split as the sections split it), each found in the text and measured; the boundary between two the middle of the gap between them, the outer ones open. A name
+ * the text does not hold has no target; none found, the whole line is the first name's. Else the whole line is the field's (the stock Artists row of it). None on a source's page, a
+ * composer's album or while the tracks are not read. */
+static void ab_artist_ranges(void) {
+    const char *field = ab_artist(), *p;
+    const unsigned *t;
+    unsigned w[AB_AW + 1], i;
+    int n = 0, k, j, s[AB_NAMES], e[AB_NAMES], x0[AB_NAMES], x1[AB_NAMES], off[AB_NAMES], m = 0;
+    ab.nar = 0, ab.atw = 0;
+    if (ab.src || ab.cls == CLASS_14 || ab.wait || !ab.count || !ab.list || !*field) return;
+    t = widget_get_text(ab.hartist);
+    if (!t || !*t) return;
+    for (i = 0; i < AB_AW && t[i]; ++i) w[i] = t[i];
+    w[i] = 0;
+    ab.atw = m1_text_w(ab.hartist, w);
+    if (*(volatile int *)ARTIST_TYPE != 1 && as_mask()) {
+        n = as_album_names(field, cc_str(deque_at(ab.list, 0), REC_PATH), ab.an, sizeof ab.an);
+        if (n <= 0) return;
+    } else
+        snprintf(ab.an, sizeof ab.an, "%s", field);
+    for (k = 0, p = ab.an; k < n; ++k, p += strlen(p) + 1) { /* each name found, left to right in the text */
+        int b = ab_find(field, p, s, e, m);
+        if (b < 0) continue;
+        for (j = m; j > 0 && s[j - 1] > b; --j) s[j] = s[j - 1], e[j] = e[j - 1], off[j] = off[j - 1];
+        s[j] = b, e[j] = b + (int)strlen(p), off[j] = (int)(p - ab.an), ++m;
+    }
+    if (m < 2) { /* one name, none found, or the whole field: the whole line */
+        ab.ar[0].off = (unsigned short)(m ? off[0] : 0), ab.ar[0].lo = -AB_OPEN, ab.ar[0].hi = AB_OPEN, ab.nar = 1;
+        return;
+    }
+    for (j = 0; j < m; ++j)
+        x0[j] = ab_prefix_w(w, ab_chars(field, s[j])), x1[j] = ab_prefix_w(w, ab_chars(field, e[j]));
+    for (j = 0; j < m; ++j) {
+        ab.ar[j].off = (unsigned short)off[j];
+        ab.ar[j].lo = (short)(j ? (x1[j - 1] + x0[j]) / 2 : -AB_OPEN);
+        ab.ar[j].hi = (short)(j + 1 < m ? (x1[j] + x0[j + 1]) / 2 : AB_OPEN);
+    }
+    ab.nar = m;
+}
+
 static void ab_texts(void) {
     char line[96];
     if (ab.src) { /* the album row's own texts (the title is REC_ALBUM, else REC_TITLE) */
@@ -696,6 +789,7 @@ static void ab_texts(void) {
         widget_set_text_utf8(ab.hname, (const char *)ab.ci + CLASSINFO_ALBUM);
         widget_set_text_utf8(ab.hartist, ab_artist());
     }
+    ab_artist_ranges();
     if (ab.wait)
         line[0] = 0; /* (the count is not known yet: not "0 tracks") */
     else
@@ -984,6 +1078,22 @@ static int ab_on_label(void *e) {
     return pt[1] >= AH_ARTIST_Y + AH_ARTIST_H && pt[1] < AH_BTN_Y;
 }
 
+/* The artist line's target under the press or release (its band between the title and the meta line, the line's width), + 1; 0 none or in select mode. The text is centred while it fits,
+ * else it starts at the line's left less the label's scroll ("xoffset"). */
+static int ab_on_artist(void *e) {
+    int pt[2], x, j;
+    if (!ab.nar || ab.select) return 0;
+    grid_ev_local(ab.view, e, pt);
+    if (pt[1] < AH_TITLE_Y + AH_TITLE_H || pt[1] >= AH_ARTIST_Y + AH_ARTIST_H || pt[0] < AH_TEXT_X ||
+        pt[0] >= AH_TEXT_X + AH_TEXT_W)
+        return 0;
+    x = pt[0] - (ab.atw <= AH_TEXT_W ? AH_TEXT_X + (AH_TEXT_W - ab.atw) / 2
+                                     : AH_TEXT_X - widget_get_prop_int(ab.hartist, "xoffset", 0));
+    for (j = 0; j < ab.nar; ++j)
+        if (x >= ab.ar[j].lo && x < ab.ar[j].hi) return j + 1;
+    return 0;
+}
+
 static int ab_on_move(void *ctx, void *e) {
     (void)ctx;
     if (ab.down && e) rowmenu_hold_move(&ab.tap, e);
@@ -993,11 +1103,12 @@ static int ab_on_move(void *ctx, void *e) {
 static int ab_on_down(void *ctx, void *e) {
     int a;
     (void)ctx;
-    ab.down = ab.down_more = ab.down_lb = 0;
+    ab.down = ab.down_more = ab.down_lb = ab.down_ar = 0;
     if (!e || !ab.view || !ab.count || !ab_valid()) return RET_OK;
     a = ab_item_of(e);
     ab.down = a + 1, m1_tap_at(&ab.tap, e);
     ab.down_lb = a < 0 && ab_on_label(e);
+    ab.down_ar = a < 0 ? ab_on_artist(e) : 0;
     ab.down_more = a >= 0 && ab_in_zone(e);
     if (!ab.select && !ab.down_more) grid_set_press(&ab.press, a + 1, ab.sv);
     if (a >= 0 && ab_more()) rowmenu_hold_start(a, ab_on_hold);
@@ -1005,13 +1116,19 @@ static int ab_on_down(void *ctx, void *e) {
 }
 
 static int ab_on_up(void *ctx, void *e) {
-    int a = ab.down - 1, more = ab.down_more, lb = ab.down_lb;
+    int a = ab.down - 1, more = ab.down_more, lb = ab.down_lb, ar = ab.down_ar;
     (void)ctx;
     rowmenu_hold_stop();
-    ab.down = ab.down_more = ab.down_lb = 0;
+    ab.down = ab.down_more = ab.down_lb = ab.down_ar = 0;
     grid_set_press(&ab.press, 0, ab.sv);
     if (lb && e && ab.view && m1_tap_near(&ab.tap, e) && ab_on_label(e)) {
         albums_show_label(ab.lb, ab.win); /* (our open Albums page swaps to the label, this page closes) */
+        return RET_OK;
+    }
+    if (ar && e && ab.view && m1_tap_near(&ab.tap, e) && ab_on_artist(e) == ar) {
+        albums_show_artist(
+            ab.an + ab.ar[ar - 1].off,
+            ab.win); /* (the artist's page over this one, or our open Albums page swaps to it and this page closes) */
         return RET_OK;
     }
     if (a < 0 || !e || !ab.view) return RET_OK;
@@ -1030,7 +1147,7 @@ static int ab_on_abort(void *ctx, void *e) {
     (void)ctx;
     (void)e;
     rowmenu_hold_stop();
-    ab.down = ab.down_more = ab.down_lb = 0;
+    ab.down = ab.down_more = ab.down_lb = ab.down_ar = 0;
     grid_set_press(&ab.press, 0, ab.sv);
     return RET_OK;
 }

@@ -42,6 +42,11 @@ int as_rows_same(unsigned *sig);
 /* A one-row deque (the caller destroys it) holding the row of a file's first name (its name tags' track side, else its artist field: the index's rule), or NULL when the setting is off or the
  * file has no name. path may be NULL (the field alone). */
 void *as_first_row(const char *field, const char *path);
+/* The album page's artist names (at most 8, each once by artist key) into out (size bytes), each ended by a NUL: the file's name set's album side (ALBUMARTISTS), else its track side
+ * (ARTISTS), else the field split as the sections split it (the setting's separators and the comma). The count; 0 when the setting is off or there is no name. path may be NULL. */
+int as_album_names(const char *field, const char *path, char *out, unsigned size);
+/* A one-row deque (the caller destroys it) holding the split row of `name` (as as_rows makes it), or NULL for a blank name or no memory. */
+void *as_name_row(const char *name);
 /* 1 when the record is a row as_rows made. */
 int as_is_row(void *rec);
 /* The row's name and whether it is the Unknown Artist row. */

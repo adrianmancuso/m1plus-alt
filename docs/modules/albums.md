@@ -104,6 +104,13 @@ it is `albums_open_label`; a source's page refuses. `al_show` sets everything th
 the labels table hold and folder, pills (bound once), name header and circle, Cover Flow, the "..."
 icon and small title end, the card's rows and Search slot, the sort, the list and its library rows.
 
+An album page's artist tap calls `albums_show_artist(name, album window)` the same way. The row is
+the name's split row (`as_name_row`) with Split Artists on, else (off, or Album Artists) the
+library's Artists row of that name (none: -1, nothing closes). Our open page swaps in place onto the
+artist (by sections when `as_sectioned` says so) and Back returns. The artist shown already only
+closes the album page. With no page open it is `albums_open_artist`, else Cover Flow on the artist.
+A source's page refuses.
+
 ### Artist header
 
 An **artist's** or **composer's** page has the artist header in place of the large title. Only a

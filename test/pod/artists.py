@@ -2333,6 +2333,48 @@ def split_lookup_tests(ctx):
         expect(first(split_machine(off), 'A feat. B') is None, f'setting {off!r}: Look up artist keeps the stock lookup (no row)')
 
 
+def album_names_tests(ctx):
+    """The album page's artist names (as_album_names): the first track's album side, else its track side, else the field split as the sections split it, at most 8, each once; every name's
+    page by sections lists the album. as_name_row: the name's split row."""
+    expect = ctx.expect
+    def u8(t): return t.encode('latin-1').decode('utf-8')
+    def names(m, field, path='/mnt/mmc/Lib/0.flac'):
+        out = m.alloc(512)
+        n = m.call(PSYMS['as_album_names'], a0=m.cstr(field), a1=m.cstr(path) if path else 0, a2=out, a3=512, count=40000000)
+        got, p = [], out
+        for _ in range(n if n < 1 << 31 else 0):
+            got.append(u8(m.read_cstr(p))); p += len(m.read_cstr(p).encode('latin-1')) + 1
+        return got
+    def lists(m, name, album):
+        got = sections(m, name)
+        return bool(got) and album in [a for s, a, *_ in got[0] if s not in ('members', 'all')]
+
+    cases = [('album side', 'Various Artists', 'AA One\x1fAA Two', {0: 'T One\x1fT Two\x1eAA One\x1fAA Two'}, ['AA One', 'AA Two']),
+             ('track side', 'Whoever', 'T One\x1fT Two', {0: 'T Two\x1fT One\x1e'}, ['T Two', 'T One']),
+             ('field', 'F One feat. F Two, F Three', None, None, ['F One', 'F Two', 'F Three']),
+             ('field, an exception', 'Simon & Garfunkel; Bob', None, None, ['Simon & Garfunkel', 'Bob'])]
+    for what, field, _, sets, want in cases:
+        songs = [(field, 'The Album', 'a', 2000), ('Somebody Else', 'Other Album', 'b', 2001)]
+        m = sect_machine(songs, names=sets)
+        got = names(m, field)
+        expect(got == want, f'{what}: the names ({got})')
+        for name in got:
+            expect(lists(m, name, 'The Album'), f'{what}: {name}\'s page lists the album ({sections(m, name)})')
+            d = m.call(PSYMS['as_name_row'], a0=m.cstr(name), count=4000000)
+            r = m.deques[d][0] if d else 0
+            expect(d and len(m.deques[d]) == 1 and u8(m.read_cstr(m.word(r + O['REC_TITLE']))) == name and m.word(r + O['REC_CLASS']) == 0x41535031,
+                   f'{what}: {name}\'s split row')
+    m = sect_machine([('A; a; B', 'X', 'a')])
+    expect(names(m, 'A; a; B') == ['A', 'B'], 'a name twice (case aside): once')
+    many = ', '.join(f'N{i}' for i in range(10))
+    expect(names(sect_machine([(many, 'X', 'a')]), many) == [f'N{i}' for i in range(8)], 'at most 8')
+    expect(names(sect_machine([('A; B', 'X', 'a')]), 'C; D', path=None) == ['C', 'D'], 'no path: the field')
+    m = sect_machine([('A; B', 'X', 'a')])
+    expect(names(m, '') == [] and not m.call(PSYMS['as_name_row'], a0=m.cstr(''), count=4000000), 'no name: none, no row')
+    for off in (b'0\n', b'o23\n'):
+        expect(names(sect_machine([('A; B', 'X', 'a')], setting=off), 'A; B') == [], f'setting {off!r}: none')
+
+
 def artist_key(name):
     """patch/common.c m1_artist_key, written again: FNV of the name trimmed, ASCII case folded, without a leading "The "."""
     s = ''.join(chr(ord(c) + 32) if 'A' <= c <= 'Z' else c for c in name.strip(' \t'))
@@ -2998,4 +3040,4 @@ def label_page_tests(ctx):
     expect(said[-1:] == ['No labels'] and shown(m) == [], f'no labels read yet: the page says No labels ({said})')
 
 
-SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, scoped_head_tests, reread_tests, split_tests, split_cache_tests, split_cache_perf_tests, split_lookup_tests, artist_names_tests, groups_parse_tests, sect_order_tests, sections_classify_tests, sections_scope_tests, sect_stamp_tests, sections_members_tests, sections_perf_tests, split_liner_tests, split_liner_perf_tests, label_page_tests]
+SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, scoped_head_tests, reread_tests, split_tests, split_cache_tests, split_cache_perf_tests, split_lookup_tests, album_names_tests, artist_names_tests, groups_parse_tests, sect_order_tests, sections_classify_tests, sections_scope_tests, sect_stamp_tests, sections_members_tests, sections_perf_tests, split_liner_tests, split_liner_perf_tests, label_page_tests]

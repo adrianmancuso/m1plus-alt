@@ -426,6 +426,44 @@ void *as_first_row(const char *field, const char *path) {
     return q;
 }
 
+int as_album_names(const char *field, const char *path, char *out, unsigned size) {
+    as_opts_t op;
+    m1_split_opts so;
+    as_src_t s;
+    char b[LB_NAMES];
+    m1_artist_span sp[AS_PER];
+    unsigned keys[AS_PER], used = 0, k;
+    const char *t;
+    int c, i, j, n = 0;
+    if (!out || !size || !as_rule(&op, &so)) return 0;
+    lb_acquire();
+    t = path ? lb_names(path) : (const char *)0;
+    if (t && (t = strchr(t, LB_SEP_SIDE)) != (const char *)0 && *++t) /* the album side (ALBUMARTISTS) */
+        s.p = t, s.n = strlen(t), s.side = 1;
+    else
+        as_src(path, field, &s); /* the track side (ARTISTS), else the field */
+    c = as_split_src(&s, &so, &so, b, sp);
+    for (i = 0; i < c; ++i) {
+        if (!(k = as_skey(sp[i].p, sp[i].n)) || sp[i].n >= size - used) continue;
+        for (j = 0; j < n && keys[j] != k; ++j) {
+        }
+        if (j < n) continue;
+        keys[n++] = k;
+        memcpy(out + used, sp[i].p, sp[i].n);
+        used += sp[i].n;
+        out[used++] = 0;
+    }
+    lb_release();
+    as_opts_free(&op);
+    return n;
+}
+
+void *as_name_row(const char *name) {
+    void *q = name && *name ? as_new() : (void *)0;
+    if (q && !as_push_row(q, name, strlen(name), 1)) deque_destroy(q), q = (void *)0;
+    return q;
+}
+
 /* The songs' count and their paths and artist fields hashed in order into w[2]: what the rows take from the library. */
 static void as_songs_sum(void *all, unsigned *w) {
     unsigned n = deque_size(all), i, h = FNV_SEED;

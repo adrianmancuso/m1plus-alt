@@ -262,6 +262,10 @@ nanoseconds, inode) is the same; a toggle forgets the parsed setting.
 - **Look up artist** (`pm_on_lookup_artist`): the artist is the playing track's first name
   (`as_first_row(field, path)`, the rule above) and the scoped page opens on it, never the joined name's empty page. There
   is no chooser. The row menu has no artist action.
+- **Album page artist tap** ([album page](album-page.md#layout)): `as_album_names(field, path)` gives
+  up to 8 names, each once by artist key: the first track's album side, else its track side, else the
+  field split with the setting's separators and the comma (the sections' album rule), so each name's
+  page lists the album. `as_name_row(name)` is that name's split row.
 - **Design**: a small branch in the stock path, not a `lib_src_t`. A non-NULL source means Navidrome
   in many places (`ar.src`, `al.src`, `sg.src`: no cover-cache worker, no Select / Cover Flow caps,
   synthetic ids), and a wrapper would have to switch each of those off again. The row marker keeps

@@ -15,3 +15,6 @@ int albums_open_label(
         name); /* a record label's albums (patch/labels.h; the name is copied): 0 once up, -1 when the window will not open */
 /* An album page's label tap (`over` its window): our open page swaps in place onto the label (Back returns) and comes over `over`, which closes; else albums_open_label. 0 once shown, -1 not. */
 int albums_show_label(const char *name, void *over);
+/* An album page's artist tap (`over` its window): the artist's albums, Split Artists on its split row, else the stock row of that name; our open page swaps in place as albums_show_label does.
+ * 0 once shown, -1 not. */
+int albums_show_artist(const char *name, void *over);

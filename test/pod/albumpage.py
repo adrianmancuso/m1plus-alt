@@ -84,6 +84,8 @@ class AM(SG.SongsMachine):
             return
         elif name == 'albums_show_label':   # the label's Albums page (patch/albums.c; mocked by label_machine): the name it was asked for and the window it is to close
             self.calls.append(('albums_show_label', self.read_cstr(a0), a1))
+        elif name == 'albums_show_artist':   # the artist's Albums page (patch/albums.c; mocked by label_machine and artist_machine): the name it was asked for and the window it is to close
+            self.calls.append(('albums_show_artist', utf(self.read_cstr(a0)), a1))
         else:
             return super()._hook(u, address, size, _)
         u.reg_write(UC_MIPS_REG_V0, ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
@@ -1297,6 +1299,7 @@ def label_machine(label='Kye Records', first=True, accent=None, bg=None, scheme=
     if scheme: m.fs['/mnt/data/m1plus/appearance-scheme'] = scheme
     if wall is not None: m.wall = wall
     m.handlers[PSYMS['albums_show_label']] = 'albums_show_label'
+    m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
     r, _ = open_album(m)
     assert r == 0
     return m
@@ -1340,11 +1343,14 @@ def label_tests(ctx):
     expect(opens(m) == [('albums_show_label', 'Kye Records', m.window)], f'a tap on the line opens the label\'s albums, the album page\'s window to close ({opens(m)})')
     expect(not any(c[0] == 'navigator_to_with_context' for c in calls), 'and plays nothing')
     m.calls.clear()
-    tap(m, 290, O['AH_ARTIST_Y'] + 4)
     tap(m, 160, O['AH_TITLE_Y'] + 4)
     tap(m, 160, my + 7, dy=40)
     tap(m, 160, my + 7, dx=30)
-    expect(not opens(m), 'a drag that starts on the line scrolls and opens nothing; a tap on the title or the artist opens nothing')
+    expect(not opens(m) and not any(c[0] == 'albums_show_artist' for c in m.calls), 'a drag that starts on the line scrolls and opens nothing; a tap on the title opens nothing')
+    tap(m, 290, O['AH_ARTIST_Y'] + 4)
+    expect(not opens(m) and [c for c in m.calls if c[0] == 'albums_show_artist'] == [('albums_show_artist', ARTIST, m.window)],
+           'a tap on the artist line opens the artist (album-page artist_tests), not the label')
+    m.calls.clear()
     tap(m, 160, row_y(1) + 20)
     expect(not opens(m) and any(c[0] == 'navigator_to_with_context' for c in m.calls), 'a track\'s tap still plays it')
     m.calls.clear()
@@ -1399,4 +1405,98 @@ def label_tests(ctx):
         expect(again['table'] - again['none'] < 1000000, f'the kept table adds under 1M instructions to the open again ({again})')
 
 
-SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, label_tests]   # tools/check.py runs each as its own task
+def artist_machine(artist, split=b'1\n', names=None, atype=0, **kw):
+    """An album whose tracks' artist field is `artist`, opened with Split Artists `split` (None: the file absent, on), the first track's name set `names` (track side \\x1e album side) in
+    the labels table, the Artists view (atype 0) or the Album Artists view (1); albums_show_artist mocked."""
+    m = album_machine(artist=artist, **kw)
+    if split is None: m.fs.pop(SPLIT_OFF[0], None)
+    else: m.fs[SPLIT_OFF[0]] = split
+    if names is not None: m.fs[LBF] = sibling('labels').table([('/mnt/mmc/m/0.flac', 10, 0, 1)], [], sets=[names])
+    m.setword(pod.DATA['ARTIST_TYPE'][0], atype)
+    m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
+    r, _ = open_album(m)
+    assert r == 0
+    return m
+
+
+def artist_tests(ctx):
+    """14. The artist line: Split Artists on, each name of the album (its first track's album artists, else its artists, else the field split as the sections split it) opens that
+    artist's albums (albums_show_artist, over the album page's window); the boundary between two names is the middle of the gap between them, the outer space the outer names'; a name the
+    text does not hold has no target (none found: the whole line is the first name's); a scrolling line follows the label's xoffset. Split Artists off and the Album Artists view: the whole
+    line opens the field. Nothing on the title, a drag, in select mode, on a source's page or a composer's album."""
+    expect = ctx.expect
+    ay, tx, tw = O['AH_ARTIST_Y'] + 8, O['AH_TEXT_X'], O['AH_TEXT_W']
+    opens = lambda m: [c[1] for c in m.calls if c[0] == 'albums_show_artist']
+    def at(m, x, y=ay, **kw):
+        m.calls.clear(); tap(m, x, y, **kw)
+        got = opens(m)
+        assert all(c[2] == m.window for c in m.calls if c[0] == 'albums_show_artist'), 'over the album page\'s window'
+        return got[0] if len(got) == 1 else got or None
+    org = lambda text: tx + (tw - 8 * len(text)) // 2   # (the mock measures 8 px a character; a line that fits is centred)
+    # the field split: the boundary is the middle of " & " (x 112..136 of the text: 124)
+    duo = 'Graham Lambkin & Jason Lescalleet'
+    m = artist_machine(duo)
+    x0 = org(duo)
+    expect((at(m, x0 + 123), at(m, x0 + 124), at(m, tx), at(m, tx + tw - 1)) == ('Graham Lambkin', 'Jason Lescalleet', 'Graham Lambkin', 'Jason Lescalleet'),
+           f'each name opens its own page; the middle of the gap splits them; the space left of the first and right of the last is theirs ({at(m, x0 + 123)}, {at(m, x0 + 124)})')
+    expect(at(m, x0 + 50, O['AH_TITLE_Y'] + O['AH_TITLE_H']) == 'Graham Lambkin' and at(m, x0 + 50, O['AH_ARTIST_Y'] + O['AH_ARTIST_H'] - 1) == 'Graham Lambkin',
+           'the band is the artist line: from under the title to the meta line')
+    expect(at(m, x0 + 50, O['AH_TITLE_Y'] + 4) is None and at(m, x0 + 50, O['AH_TITLE_Y'] + O['AH_TITLE_H'] - 1) is None and at(m, tx - 1) is None and at(m, tx + tw) is None,
+           'the title and the margins open nothing')
+    expect(at(m, x0 + 50, dx=30) is None and at(m, x0 + 50, dy=40) is None, 'a drag that starts on the line opens nothing')
+    tap(m, 160, row_y(1) + 20)
+    expect(not opens(m) and any(c[0] == 'navigator_to_with_context' for c in m.calls), 'a track\'s tap still plays it')
+    click(m, 'btn_select')
+    expect(at(m, x0 + 50) is None, 'Select mode: the line is not a tap target')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = artist_machine('Graham Lambkin, Jason Lescalleet')
+    x0 = org('Graham Lambkin, Jason Lescalleet')
+    expect((at(m, x0 + 119), at(m, x0 + 120)) == ('Graham Lambkin', 'Jason Lescalleet'), 'the field is split as the sections split it: the comma too')
+    for field in ('Simon & Garfunkel', 'Miles Davis'):
+        m = artist_machine(field)
+        expect(at(m, tx) == field and at(m, tx + tw - 1) == field, f'one name ({field!r}: an exception is one): the whole line is its target')
+    # the tags: the album side (ALBUMARTISTS) first, else the track side (ARTISTS)
+    m = artist_machine('Graham Lambkin & J. L. & Kye', names='Nobody\x1eGraham Lambkin\x1fJason Lescalleet\x1fKye')
+    x0 = org('Graham Lambkin & J. L. & Kye')
+    expect((at(m, x0 + 155), at(m, x0 + 156), at(m, tx + tw - 1)) == ('Graham Lambkin', 'Kye', 'Kye'),
+           f'ALBUMARTISTS: the tag names; one the text does not hold ("Jason Lescalleet" as "J. L.") has no target, its neighbours meet in the middle ({at(m, x0 + 155)}, {at(m, x0 + 156)})')
+    m = artist_machine('Kye feat. Graham Lambkin', names='Graham Lambkin\x1fKye\x1e')
+    x0 = org('Kye feat. Graham Lambkin')
+    expect((at(m, x0 + 51), at(m, x0 + 52)) == ('Kye', 'Graham Lambkin'), 'ARTISTS (no album side): the track side\'s names, placed where the text has them')
+    m = artist_machine('Graham Lambkin', names='Darren Smith\x1eGraham Lambkin')
+    expect(at(m, tx) == 'Graham Lambkin', 'the album side wins over the track side')
+    m = artist_machine('Graham Lambkin', names='\x1eSomeone Else\x1fAnother')
+    expect(at(m, tx) == 'Someone Else' and at(m, tx + tw - 1) == 'Someone Else', 'no name found in the text: the whole line is the first name\'s')
+    m = artist_machine('Graham Lambkin & Jason Lescalleet', names='\x1e\x1dGraham Lambkin & Jason Lescalleet')
+    x0 = org(duo)
+    expect((at(m, x0 + 123), at(m, x0 + 124)) == ('Graham Lambkin', 'Jason Lescalleet'), 'an album side of one value is split')
+    # a line that scrolls: from the line's left, less the label's xoffset
+    long = 'Graham Lambkin & Jason Lescalleet & Darren Harris'
+    m = artist_machine(long)
+    expect(at(m, 200) == 'Jason Lescalleet', 'a long line starts at the line\'s left (Jason at 136..264 of the text)')
+    m.props[(m.widgets['ab_artist'], 'xoffset')] = 100
+    expect(at(m, 200) == 'Darren Harris' and at(m, tx + 10) == 'Graham Lambkin', 'scrolled 100 px: the targets move with the text')
+    # Split Artists off, the Album Artists view: the whole line is the field
+    for why, kw in (('Split Artists off', dict(split=b'0\n')), ('the Album Artists view', dict(atype=1)), ('Split Artists on by default (no file), the Album Artists view', dict(split=None, atype=1))):
+        m = artist_machine(duo, **kw)
+        expect(at(m, tx) == duo and at(m, tx + tw - 1) == duo, f'{why}: the whole line opens the field ({at(m, tx)})')
+    m = artist_machine(duo, split=None)
+    expect(at(m, tx) == 'Graham Lambkin', 'no setting file: on')
+    # an artist's album: the same; a composer's album and a source's page: nothing
+    for scope, want in ((O['CLASS_ARTISTS'], 'Bach'), (O['CLASS_COMPOSERS'], None)):
+        m = album_machine(); m.scoped = 'Bach'; m.fs[SPLIT_OFF[0]] = b'1\n'
+        m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
+        arow = m.record(album='', artist='Bach', path='', title='Bach', name='', rid=7)
+        m.artist_albums = {'Bach': [m.row]}
+        m.call(PSYMS['cc_open_album'], a0=m.new_deque([arow]), a1=scope, a2=0, count=900000000)
+        expect(at(m, tx) == want, f'{"an artist" if want else "a composer"}\'s album: {"its artist" if want else "nothing"} ({at(m, tx)})')
+        m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = fake_machine(n=4)
+    m.fs[SPLIT_OFF[0]] = b'1\n'
+    m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
+    m.call(PSYMS['album_open_src'], a0=m.src, a1=ALBUMS, a2=m.fake_row, count=900000000)
+    expect(at(m, tx) is None and at(m, tx + tw - 1) is None, 'a source\'s page: nothing')
+
+
+SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, label_tests,
+            artist_tests]   # tools/check.py runs each as its own task

@@ -1774,6 +1774,38 @@ int albums_show_label(const char *name, void *over) {
     return 0;
 }
 
+/* An album page's artist tap (patch/albumpage.c; `over` its window): the artist `name`'s albums as the Artists page lists them. Split Artists on (and not the Album Artists view) the split row of
+ * that name (as_name_row), else the stock Artists row of that name (none: -1). With our page open (the library's) it swaps in place as albums_show_label does (the same artist shown already: only
+ * `over` closes); else albums_open_artist's new page over the album page, Cover Flow if that will not open. 0 once shown, -1 if it could not be. */
+int albums_show_artist(const char *name, void *over) {
+    void *d;
+    int r, hop = 0;
+    if (!name || !*name || (al.win && (al.src || !al.view))) return -1;
+    if (al.win && al.artist_row && al.scope == CLASS_ARTISTS && !al.label &&
+        !cc_nocase(cc_str(deque_at(al.artist_row, 0), REC_TITLE), name))
+        d = (void *)0; /* (shown already) */
+    else {
+        d = *(volatile int *)ARTIST_TYPE != 1 && as_mask() ? as_name_row(name) : al_stock_artist(name);
+        if (!d) return -1;
+        if (!al.win) {
+            r = albums_open_artist(d, 0, CLASS_ARTISTS);
+            if (r == -1) r = coverflow_artist(d, 0, CLASS_ARTISTS);
+            deque_destroy(d);
+            return r;
+        }
+        al_push();
+        al_show(d, (char *)0, CLASS_ARTISTS, as_sectioned(deque_at(d, 0), CLASS_ARTISTS), 0);
+        hop = 1;
+    }
+    if (over && over != al.win) {
+        void *wm = window_manager();
+        al.fresh = hop; /* (the restack's foreground: the list was just read) */
+        if (!wm || window_manager_switch_to(wm, over, al.win, 0) != RET_OK) al.fresh = 0;
+        window_close(over);
+    }
+    return 0;
+}
+
 /* The Artists page's row `index` of `artists` (patch/artists.c; the caller keeps its list): the same page, in the mode used last, on that artist's
  * albums (scope CLASS_ARTISTS, or CLASS_COMPOSERS for a composer), the name as its title. 0 once the page is up, -1 if it could not open (the caller
  * opens Cover Flow on the artist), -2 if the asset is not ours. */

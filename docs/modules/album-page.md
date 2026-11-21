@@ -49,7 +49,18 @@ opens that label's albums (`albums_show_label(name, ab.win)`). With no Albums pa
 new label page and Back returns to the album page. With our Albums page open it swaps in place to
 the label, comes to the top and this page closes; Back there returns to the Albums page's previous
 view ([albums](albums.md#by-sections)). A drag scrolls,
-and select mode, no label or the title and artist lines open nothing. The page holds the labels
+and select mode, no label or the title line open nothing.
+
+A tap on the artist line (content y 246..265, x 17..303; the line stays grey) opens that artist's
+albums (`albums_show_artist(name, ab.win)`), with Back as for the label. With Split Artists on (not
+Album Artists) the names are `as_album_names` ([artists](artists.md#split-index)): the first track's
+album side, else its track side, else the field split as the sections split it, at most 8. Each name
+found in the text (whole words, case aside) owns its own width. The boundary between two names is the
+middle of the separator gap, and the outer space belongs to the first and last name. A line wider
+than 286 px uses the label's scroll offset (`xoffset`). One name, or none found, makes the whole
+line open the first name. Split off or Album Artists: the whole line opens the library row of the
+field (none: nothing). A source's page, a composer's album (`CLASS_14`), select mode, loading and a
+drag open nothing. Preview: `tools/preview/preview_albumartist.py`. The page holds the labels
 table (`lb_acquire` / `lb_release`) while it is open. Reading it when nothing else holds it adds
 about 3M payload instructions to the open's 7.3M with 2,000 files and 300 labels, 16M when the names
 share a long prefix (`lb_intern` compares each name with those before it).
