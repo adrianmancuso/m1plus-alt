@@ -67,7 +67,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 |---|---|
 | [Now Playing](modules/nowplaying.md) | Cover tint, remaining time, rounded art |
 | [Timed cover page](modules/bigcover.md) | Enlarged cover with own 320 px art, Idle Display |
-| [Lyrics page](modules/lyrics.md) | Own lyrics lines, text sizes |
+| [Lyrics engine](modules/lyrics.md) | Synced lyrics lines and text sizes for Idle Display Lyrics |
 | [Idle lyrics](modules/idlelyrics.md) | Lyrics idle display page |
 | [More sheet](modules/playmore.md) | Playback options, Display Mode, Find entries |
 | [Find Cover & Lyrics](modules/onlineart.md) | Online covers and lyrics lookup |

@@ -1,4 +1,4 @@
-# Lyrics page
+# Lyrics engine
 
 **Sources:** `patch/lyrics.c`, `patch/lyrics.h`, `patch/nowplaying.c`, `tools/mod_nowplaying.py`,
 `tools/mod_font.py`, `tools/font_inter.py`, `tools/pod_pages.py`. **Tests:** `test/pod/lyrics.py`,
@@ -142,10 +142,11 @@ integer arithmetic without blur.
 - Lines start in sequence with delays of 50, 97, 141, 182 ms and so on.
 - One 40 ms timer moves visible labels while needed. Moves of more than four lines, and refused
   timers, snap into place.
-- Pointer listeners on `np_lyrics` return `RET_OK`, leaving sideways swipes to the slide view. Labels
-  are insensitive. A vertical move over 10 px starts browsing, and after 3 s without touches the
-  lines return. The highlight keeps following playback.
-- A tap seeks with stock `seek_time(seconds)`. It is ignored while stopped or within the first
+- Pointer listeners on the engine's view return `RET_OK` and grab nothing. Labels are insensitive.
+  A vertical move over 10 px starts browsing, and after 3 s without touches the lines return. The
+  highlight keeps following playback.
+- Unless the view sets `ly.noseek` (the idle page does), a tap seeks with stock
+  `seek_time(seconds)`. It is ignored while stopped or within the first
   200 ms of an animation, and a 1 s hold lets the player catch up. The stock seek can block the UI thread for up to 2 s.
 - **Idle countdown.** Stock restarts Now Playing's ten idle seconds only from its button handlers
   (`NP_IDLE_COUNT`, [bigcover](bigcover.md)), never for a touch, so the Idle Display view opened in
