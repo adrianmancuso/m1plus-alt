@@ -532,7 +532,7 @@
 #define NPI_TITLE_LH 24
 #define NPI_TAP_PX 10
 #define NPI_FADE 16
-#define NPI_PAGE 2
+#define NPI_PAGE 1
 #define NP_SCRIM_Y 8
 #define NP_SCRIM_H 324
 #define NP_SCRIM_ALPHA 128

@@ -61,7 +61,7 @@ example, in Albums you can switch between grid and list or sort by title, artist
 Tap the mini player's cover on Home, or tap the Now Playing button in a page's top bar. On Now Playing:
 
 - Use the centre button to pause or resume, and the buttons beside it to skip tracks.
-- Swipe across the cover to see lyrics, then swipe again for song details.
+- Swipe across the cover for song details.
 - Tap **…** for more options, including display modes and the Sleep Timer.
 
 ### Choose what plays next

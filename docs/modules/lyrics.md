@@ -5,10 +5,14 @@
 `LYRICS_PINS` in `tools/pod.py`. **Preview:** `tools/preview/preview_lyrics.py` (`--shot PATH`
 background screenshot; `--mode scrim|intro|size`).
 
-Now Playing shows synchronized lyrics with a highlighted current line, staggered spring scrolling,
-drag-to-browse, tap-to-seek and intro dots. Latin lines use Inter Bold and other scripts the
-default font. Stock still loads and parses local and online lyrics. No hook of its own: `np_start`
-calls `ly_start`, the 500 ms `np_work` tick calls `ly_tick`, `np_stop` calls `ly_stop`.
+The lyrics engine shows synchronized lyrics with a highlighted current line, staggered spring
+scrolling, drag-to-browse, tap-to-seek and intro dots. Latin lines use Inter Bold and other scripts
+the default font. Stock still loads and parses local and online lyrics. No hook of its own:
+`np_start` calls `ly_start`, `np_stop` calls `ly_stop`.
+
+Now Playing has no lyrics page: its slide view holds the cover page and the info page only, and
+`np_work` never ticks the engine. The lines show on the [idle lyrics page](idlelyrics.md) (the
+Idle Display **Lyrics** option, **Lyrics Mode**), which retargets the engine and ticks it.
 
 ## Stock integration
 
@@ -22,7 +26,9 @@ calls `ly_start`, the 500 ms `np_work` tick calls `ly_tick`, `np_stop` calls `ly
   ran), then the next tick reads the rows as new lyrics. The mark survives `ly_release` and
   `ly_retarget`; `ly_stop` and `ly_start` drop it.
 - `np_lyrics` is a sensitive, non-slidable, clipping `scroll_view` at (28, 44, 264, 244) in
-  `view_lyrics`. `ly_start` creates 20 reusable labels and a measurement label, hides `view_lrc`
+  `view_lyrics`. `view_lyrics` is out of the slide view: a hidden, insensitive child of
+  `slide_view_view` under it, so stock still finds `view_lrc`, `scroll_lrc` and `label_lyricmsg`
+  by name (it never looks up `view_lyrics`). `ly_start` creates 20 reusable labels and a measurement label, hides `view_lrc`
   (`visible=false`, `sensitive=false`) and installs the coverage gamma on the `lyrics` font
   ([fonts](fonts.md)). Stock's no-lyrics message stays stock's. Missing widgets or a failed label leave stock's list in
   place.
@@ -109,7 +115,7 @@ Settings > Now Playing > **Lyrics Text Size** (picker `m1plus_lyrsize`: Small / 
 ## Second view
 
 The engine is one static state bound to one view at a time. `ly_start(win)` binds it to Now
-Playing's `np_lyrics`; the [idle lyrics page](idlelyrics.md) takes it with `ly_retarget(win, box, h)`
+Playing's hidden `np_lyrics` and stock's rows; the [idle lyrics page](idlelyrics.md) takes it with `ly_retarget(win, box, h)`
 and gives it back with `ly_release()`. Decision: rebind rather than run two instances, since the
 state is large and the lines, clock and timers would each need an owner.
 
@@ -124,7 +130,7 @@ state is large and the lines, clock and timers would each need an owner.
   `ly_anchor`'s limit, `ly_edge`'s bottom, the laid-out windows, `ly_rebase` and the offset bound
   (4 x the height: 976, and 1488 on the page). Fixed: the pool of 20 labels and the row widths.
 - **Source rows.** The page reads Now Playing's `scroll_lrc` while another window covers it. Now
-  Playing's own `np_tick` does no work then (`np.fg`), so the page timer calls `ly_tick` itself.
+  Playing's `np_tick` never ticks the engine, so the page timer calls `ly_tick` itself.
   See [idlelyrics](idlelyrics.md) for the page.
 
 ## Motion and touch

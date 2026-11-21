@@ -1203,7 +1203,7 @@ static void np_work(void) {
     np_cover();
     np_time();
     np_info();
-    ly_tick(); /* the lyrics page (patch/lyrics.c) */
+    /* no ly_tick: the page has no lyrics pane (view_lyrics is hidden, out of the slide view); the engine runs only for the idle lyrics page, which ticks it */
     np_fav_sync();
     np_mode_sync();
 }
@@ -1300,6 +1300,7 @@ static void np_start(void *win) {
         widget_on(art, EVT_AFTER_PAINT, np_on_art_paint, (void *)0);
     }
     m1_bind(win, "btn_queue", np_on_queue, (void *)0);
+    /* binds the engine to stock's rows (scroll_lrc) and the hidden np_lyrics pool: the idle lyrics page retargets it */
     ly_start(win);
     if (np.irow && np.ihead) { /* the content's touch and fades */
         void *sc = np.iw[NI_SCROLL];

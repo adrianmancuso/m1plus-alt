@@ -551,7 +551,7 @@ def run(ctx):
     m = info(stock_en, rec=REC); sv = m.widgets['slide_view']
     m.call(PSYMS['np_info_scroll'], a0=50); m.tick()
     expect(offs(m) == 50, 'on the info page the tick leaves the offset alone')
-    m.props[(sv, 'value')] = 1; m.tick()
+    m.props[(sv, 'value')] = 0; m.tick()
     expect(offs(m) == 0, 'the slide view on another page: the content goes to the top (the tick)')
     m.props[(sv, 'value')] = mn.I_PAGE; m.call(PSYMS['np_info_scroll'], a0=50)
     m.props[(sv, 'value')] = 0; fn, ctx = m.bound[(sv, O['EVT_VALUE_CHANGED'])]; m.call(fn, a0=ctx, a1=0, count=2000000)
@@ -1105,7 +1105,17 @@ def run(ctx):
     expect(imm == [264] * 4 and all(word(stock, a) in (0x240700fe, 0x240600fe) for a in mod_lockscreen.COVER_IMM), 'demo writes the cover file at 264 px (the four pinned words)')
     expect(rect('btn_return') == (100, 0, 120, 44) and f('btn_return').get('style') == 'img_btn_style' and f('btn_return').get('style:normal:bg_image') == 'np_grabber',
            'Back is the grabber: 120x44, the pill in its image')
-    expect(rect('slide_indicator') == (145, 296, 30, 4) and f('slide_indicator').get('size') == '4', 'micro dots: 4 px, centred under the art')
+    expect(rect('slide_indicator') == (151, 296, 18, 4) and f('slide_indicator').get('size') == '4' and f('slide_indicator').get('spacing') == '10' and f('slide_indicator').get('max') == '2',
+           'micro dots: two (the cover and the info page), 4 px, 10 apart, centred under the art')
+    # no lyrics page (the user's request): the slide_view is the cover page and the info page, so a swipe goes cover <-> info; view_lyrics keeps its widgets and names
+    # (stock fills view_lrc / scroll_lrc / label_lyricmsg by name; the idle lyrics page reads scroll_lrc) but sits hidden and insensitive outside the slide_view
+    sv, svv, lyv = f('slide_view'), f('slide_view_view'), f('view_lyrics')
+    expect([c.name for c in sv.children] == ['view', 'view_info'] and mn.I_PAGE == O['NPI_PAGE'] == 1 == int(f('slide_indicator').get('max')) - 1,
+           'the slide_view holds two pages, the cover and the info (index 1 = NPI_PAGE), and the dots count two')
+    expect(lyv in svv.children and svv.children.index(lyv) < svv.children.index(sv) and lyv.get('visible') == 'false' and lyv.get('sensitive') == 'false'
+           and all(f(n) in list(lyv.walk()) for n in ('view_lrc', 'scroll_lrc', 'label_lyricmsg', 'np_lyrics', 'img_mqa', 'img_np_scrim_lyrics')),
+           'view_lyrics is a hidden, insensitive child of slide_view_view under the slide_view, and still holds the stock lyric widgets and np_lyrics')
+    expect(lyv not in list(sv.walk()), 'no page of the slide_view is the lyrics view')
     expect(rect('scrlabel_title') == (28, 305, 182, 24) and rect('scrlabel_artist') == (28, 329, 182, 22), 'title and artist in the 28 px text column left of the buttons')
     expect(mn.TITLE_PX == 20 and mn.META_PX == 18 and mn.TITLE_H >= mn.TITLE_PX + 4 and mn.ARTIST_H >= mn.META_PX + 4
            and mn.TITLE_Y + mn.TITLE_H == mn.ARTIST_Y and (mn.TITLE_Y + mn.ARTIST_Y + mn.ARTIST_H) / 2 == mn.BTN_Y + mn.BTN // 2 + 0.0
@@ -1196,7 +1206,7 @@ def run(ctx):
         expect(f(pg).children[0] is s and rect(nm) == box and s.get('sensitive') == 'false' and s.get('image') == img,
                f'{nm}: the first child of {pg} (under the text), insensitive, at {box}, image {img} (the lyrics page has its own, lighter scrim: test/pod/lyrics.py)')
     expect(all(w.name not in ('img_np_scrim_lyrics', 'img_np_scrim_info') or [p for p in ui.walk() if w in p.children][0].name in ('view_lyrics', 'view_info') for w in ui.walk() if w.name),
-           'the scrim is on the lyrics and info pages only: the art page keeps the full tint')
+           'the scrim is on the (hidden) lyrics view and the info page only: the art page keeps the full tint')
     expect(not os.path.exists(os.path.join(xx, 'np_artmask.png')) and 'img_np_artmask' not in [w.name for w in ui.walk()], 'there is no static corner mask: the payload paints the corners (square without it)')
     sizes = {n: asset_image(n).size for n in ('np_grabber', 'np_play', 'np_pause', 'np_next', 'np_prev', 'np_fav', 'np_unfav', 'np_more', 'np_random', 'np_playqueue')}
     expect(sizes['np_grabber'] == (120, 44) and sizes['np_fav'] == sizes['np_unfav'] == sizes['np_more'] == (44, 44) and sizes['np_play'] == sizes['np_pause'] == (44, 44) and sizes['np_next'] == sizes['np_prev'] == (44, 44),

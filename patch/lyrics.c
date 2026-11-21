@@ -4,7 +4,8 @@
  * above the middle, the other lines fading with their distance, each line starting its move a little after the one before it and settling with a
  * small overshoot), without its blur: the X2000 draws on the CPU.
  *
- * No hook of its own: patch/nowplaying.c's page timer (np_work) calls ly_tick, np_start ly_start, np_stop ly_stop. The stock page still loads
+ * No hook of its own: patch/nowplaying.c's np_start calls ly_start, np_stop ly_stop; Now Playing has no lyrics page (its view_lyrics is hidden, out of the
+ * slide view), so only the idle lyrics page (patch/idlelyrics.c) ticks the engine (ly_tick), after ly_retarget. The stock page still loads
  * and parses the lyrics (online_loadexlyric, the local .lrc reader) and still builds one row per line in the list scroll_lrc (a child
  * of view_lrc), each with the int property "lrc_time" (the line's time, the same unit get_playtime counts in: stock compares them directly)
  * and the text. We read exactly that, so the local and the online source are the same to us, and show the lines in np_lyrics, a
