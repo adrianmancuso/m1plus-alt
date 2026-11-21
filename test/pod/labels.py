@@ -646,4 +646,59 @@ def names_table_tests(ctx):
     fn(m, 'lb_release')
 
 
-SECTIONS = [probe_tests, table_tests, names_probe_tests, names_limit_tests, names_table_tests]
+def kept_tests(ctx):
+    """6. The table kept after the last release: taken back while the file's state (size, mtime) is the same and nothing changed it in memory; never seen while nobody holds it."""
+    expect = ctx.expect
+    rows, pool = [('/a.flac', 10, 1), ('/b.flac', 20, 2)], ['A', 'B']
+    def st(m, mtime, data=None):
+        m.db = dict(m.db); m.db[LBF] = [mtime, 0, len(m.fs[LBF] if data is None else data)]
+    def opened(m): return len([c for c in m.calls if c[0] == 'open' and c[1] == LBF])
+    m = Machine(); m.fs[LBF] = table(rows, pool); st(m, 5)
+    fn(m, 'lb_acquire')
+    expect(opened(m) == 1 and lookup(m, '/a.flac', 10) == 'A', 'the first acquire reads the file')
+    fn(m, 'lb_release')
+    expect(lookup(m, '/a.flac', 10) is None and fn(m, 'lb_count') == 0 and fn(m, 'lb_names', m.cstr('/a.flac')) == 0, 'released: the kept table is not seen')
+    fn(m, 'lb_acquire')
+    expect(opened(m) == 0 and lookup(m, '/a.flac', 10) == 'A' and lookup(m, '/b.flac', 20) == 'B' and names(m) == ['A', 'B'], 'acquired again, the file the same: taken back, not read')
+    fn(m, 'lb_release')
+    # the file written elsewhere (a new state): read again
+    m.fs[LBF] = table([('/a.flac', 10, 1)], ['C']); st(m, 6)
+    fn(m, 'lb_acquire')
+    expect(opened(m) == 1 and lookup(m, '/a.flac', 10) == 'C' and lookup(m, '/b.flac', 20) is None, 'a new mtime: read again')
+    fn(m, 'lb_release')
+    m.fs[LBF] = table([('/a.flac', 10, 1), ('/b.flac', 20, 1)], ['D']); st(m, 6)
+    fn(m, 'lb_acquire')
+    expect(opened(m) == 1 and lookup(m, '/b.flac', 20) == 'D', 'a new size in the same second: read again')
+    fn(m, 'lb_release')
+    # a merge: the table kept is the one written
+    fn(m, 'lb_acquire'); merge(m, [('/c.flac', 30, 'E')]); fn(m, 'lb_release')
+    fn(m, 'lb_acquire')
+    expect(lookup(m, '/c.flac', 30) == 'E' and lookup(m, '/b.flac', 20) == 'D', 'after a merge the next acquire has the merged entries')
+    fn(m, 'lb_release')
+    # a clear: nothing kept
+    fn(m, 'lb_clear')
+    m.fs[LBF] = table(rows, pool); st(m, 6, m.fs[LBF])
+    fn(m, 'lb_acquire')
+    expect(opened(m) == 1 and lookup(m, '/a.flac', 10) == 'A', 'after a clear the next acquire reads the file')
+    fn(m, 'lb_release')
+    # a pass that dropped entries: the kept table is not the file's
+    v = fn(m, 'lb_version')
+    fn(m, 'lb_acquire'); fn(m, 'lb_pass_begin'); fn(m, 'lb_pass_seen', m.cstr('/a.flac')); fn(m, 'lb_pass_end'); fn(m, 'lb_release')
+    expect(fn(m, 'lb_version') != v, 'a pass that dropped entries changes the version')
+    fn(m, 'lb_acquire')
+    expect(lookup(m, '/b.flac', 20) is None and lookup(m, '/a.flac', 10) == 'A', 'and the next acquire has what the pass left')
+    fn(m, 'lb_release')
+    # no state (no card, or the file does not stat): read each time
+    m = Machine(); m.fs[LBF] = table(rows, pool)
+    fn(m, 'lb_acquire'); fn(m, 'lb_release'); fn(m, 'lb_acquire')
+    expect(opened(m) == 1 and lookup(m, '/a.flac', 10) == 'A', 'a file that does not stat: read each time')
+    fn(m, 'lb_release')
+    # nested holds: kept only at the last release
+    m = Machine(); m.fs[LBF] = table(rows, pool); st(m, 5)
+    fn(m, 'lb_acquire'); fn(m, 'lb_acquire'); fn(m, 'lb_release')
+    expect(lookup(m, '/a.flac', 10) == 'A', 'still held: the table is seen')
+    fn(m, 'lb_release')
+    expect(lookup(m, '/a.flac', 10) is None, 'the last release: not seen')
+
+
+SECTIONS = [probe_tests, table_tests, names_probe_tests, names_limit_tests, names_table_tests, kept_tests]

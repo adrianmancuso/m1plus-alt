@@ -44,7 +44,8 @@ unsigned lb_key(const char *path);
 int lb_probe(const char *path, char *label, unsigned lsize, char *names, unsigned nsize);
 /* The table on the card is of this build's format (a missing or older one: the Home pass reads the library again). */
 int lb_current(void);
-/* The table is read on the first acquire and freed on the last release. */
+/* The table is read on the first acquire and dropped from view on the last release. A table that matched the file (its size, mtime and inode) is kept unseen (at most LB_KEEP_MAX bytes)
+ * and taken back by the next first acquire while the file's state is the same and nothing changed it in memory (lb_version); anything else reads the file. */
 void lb_acquire(void);
 void lb_release(void);
 /* path's label when its entry has this size ("" = it has none); NULL when there is no entry or the size differs (it must be read). */
@@ -77,3 +78,4 @@ void *lb_rows(unsigned max);
 void lb_extras(const char *label, char *logo, unsigned lsize, char *about, unsigned asize);
 void lb_clear(void); /* the file deleted and the table in memory emptied */
 unsigned lb_epoch(void); /* counts the clears */
+unsigned lb_version(void); /* counts the clears and the changes made in memory (a merge, a pass that dropped entries) */

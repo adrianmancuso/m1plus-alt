@@ -92,6 +92,8 @@ static struct {
     unsigned cls; /* the stock class listed: CLASS_ARTISTS, CLASS_GENRES or CLASS_COMPOSERS */
     const lib_src_t *src; /* the library source the list comes from (artists_open_src); NULL = the stock library */
     int split; /* the rows are patch/artsplit.c's (the artist split setting is on): built from the songs, not the stock query */
+    unsigned sig
+        [AS_RSIG]; /* with split: what the rows were made from (as_rows_sig), so Back to the page knows them unchanged (as_rows_same) */
     unsigned gen, rows, gen_timer; /* the source's gen and gen_rows at the last read, and the timer that watches it */
     int home; /* its Home tile (HOME_GENRE, HOME_COMPOSER; 0 for Artists): where a window that will not open falls back */
     void *chev; /* the chevron bitmap */
@@ -456,15 +458,22 @@ static int ar_on_scroll(void *ctx, void *e) {
 }
 
 /* The local list is read once at open: songs deleted elsewhere (an album page above) leave an artist (genre, composer) that has none, and a row then opens another one. Back on the page the stock query is read
- * again and compared with the page's rows (the capped count): 1 when they differ (a list that is now empty too). */
+ * again and compared with the page's rows (the capped count): 1 when they differ (a list that is now empty too). The split's rows are first asked whether their inputs changed (as_rows_same):
+ * unchanged, nothing is read; changed, the page builds them once (ar_load); not known, they are built and compared as the stock rows are. */
 static void ar_load(int keep);
 static int ar_local_changed(void) {
-    void *list = ar.split ? as_rows() : loadLocalClassList(ar.cls) > 0 ? *(void **)PDEQ_SHOWLIST : (void *)0;
+    unsigned now[AS_RSIG];
+    int same = ar.split ? as_rows_same(ar.sig) : -1, changed;
+    void *list = same >= 0                        ? (void *)0
+                 : ar.split                       ? as_rows_sig(now)
+                 : loadLocalClassList(ar.cls) > 0 ? *(void **)PDEQ_SHOWLIST
+                                                  : (void *)0;
     unsigned n = list ? deque_size(list) : 0;
-    int changed;
+    if (same >= 0) return !same;
     if (!n && !ar.count) return 0;
     if (n > MAX_ARTISTS) n = MAX_ARTISTS;
     changed = !(n && ar.artists && ar.count == n && ls_same_list(ar.artists, n, list, n));
+    if (ar.split && !changed) memcpy(ar.sig, now, sizeof now);
     if (list && ar.split)
         deque_destroy(list);
     else if (list)
@@ -544,7 +553,7 @@ static void ar_load(int keep) {
             ar_sort();
         }
     } else if (ar.cls == CLASS_ARTISTS && *(volatile int *)ARTIST_TYPE != 1 && as_mask() &&
-               (list = as_rows())) { /* the artist split is on: one row per name (patch/artsplit.c) */
+               (list = as_rows_sig(ar.sig))) { /* the artist split is on: one row per name (patch/artsplit.c) */
         ar.split = 1;
         ar.artists = list, ar.count = deque_size(list);
         if (ar.count > MAX_ARTISTS) ar.count = MAX_ARTISTS;

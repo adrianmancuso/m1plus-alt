@@ -192,7 +192,7 @@ static struct {
     int fresh; /* a label hop read the list: the restack's own foreground does not read it again */
     int moved; /* (al_scoped_reload for al_reload_with) the sections or the library rows changed: the tiles are made again */
     unsigned stamp
-        [AS_STAMP]; /* what the sections shown were made from (as_sect_stamp; stamped 0: none): a foreground with the same inputs keeps them */
+        [AS_STAMP]; /* what the sections shown were made from (as_sect_same; stamped 0: none): a foreground with the same inputs keeps them */
     int stamped;
 } al __attribute__((section(".scratch")));
 
@@ -1460,18 +1460,15 @@ static void al_src_reload(void) {
 /* The scoped local list again (an artist's, a composer's): the albums, their cache keys and the years, as al_open reads them. */
 /* The scoped local list (an artist's, a composer's) as al_open reads it: the albums, their cache keys and years by stock row, the count shown. A library artist's page (al.sect) by sections
  * (as_sections: *sec, *lrow and *nmem with them, the All Songs record kept with two albums or more or none, as the stock rule); where those cannot be made, the flat list (sect 0).
- * A foreground's read (fg) of sections whose inputs did not change (al.stamp), or that could not read the library (cc_list_failed): AL_KEEP, the page keeps what it shows. */
+ * A foreground's read (fg) of sections whose inputs did not change (al.stamp, as_sect_same), or that could not read the library (cc_list_failed): AL_KEEP, the page keeps what it shows. */
 #define AL_KEEP ((unsigned)-1)
 static unsigned al_scoped_read(void **albums, unsigned **keys, unsigned **years, unsigned char **sec, unsigned **lrow,
                                unsigned *nmem, int fg) {
     as_sect_t s;
     void *songs;
-    unsigned now[AS_STAMP];
     int n;
     *albums = (void *)0, *keys = *years = *lrow = (unsigned *)0, *sec = (unsigned char *)0, *nmem = 0;
-    if (al.sect && fg && al.stamped) {
-        if (!as_sect_stamp(now) || al_same_u(now, al.stamp, AS_STAMP)) return AL_KEEP;
-    }
+    if (al.sect && fg && al.stamped && as_sect_same(al.stamp)) return AL_KEEP;
     if (al.sect && as_sections(cc_str(deque_at(al.artist_row, 0), REC_TITLE), &s) >= 0) {
         n = (int)s.n - (s.n - s.nmem - 1 == 1); /* (one album: no All Songs tile, it stays past the count) */
         *albums = s.albums, *keys = s.keys, *years = s.years, *sec = s.sec, *lrow = s.lrow, *nmem = s.nmem;

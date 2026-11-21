@@ -2,8 +2,9 @@
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * Stateless: the index lives only in the Artists page's rows; every answer (an artist's albums, songs, an album's tap) is computed from the library's songs (cc_songs) at that moment,
- * so there is no second copy of the library to go stale. A row's songs are found by splitting each song's artist field with the shared splitter (m1_artist_split) and comparing the
+ * The index lives only in the Artists page's rows; an artist's albums, songs and album tap are computed from the library's songs (cc_songs). One artist's answers are kept with the state
+ * they were made at (as_state: the database's files, the labels table, the exceptions file, lb_version, the setting) and used only while all of it is the same (docs/modules/artists.md
+ * "Kept answers"). A row's songs are found by splitting each song's artist field with the shared splitter (m1_artist_split) and comparing the
  * names ASCII case-insensitively; a cheap substring test first skips the fields that cannot hold the name.
  */
 #include "offsets.inc"
@@ -16,6 +17,7 @@
 #include "labels.h"
 #include "groups.h"
 #include "artsplit.h"
+#include "fnv.h"
 
 #define AS_MAX 20000 /* distinct names kept (the Artists page's MAX_ARTISTS) */
 #define AS_PER 8 /* names taken from one field */
@@ -24,11 +26,55 @@
 #define AS_EXC_BYTES 4096 /* the exceptions file is read up to this size */
 #define AS_P(w, off) (*(char **)((char *)(w) + (off)))
 
+#define AS_DB "/mnt/data/database.db" /* the stock library's database (patch/homecover.c hc_dbsig) */
+#define AS_MEMO_MAX 4000 /* an artist's songs kept for his albums, songs and album taps (one copy of each record) */
+
 static int as_fold(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 
-/* The saved setting: on or off and the mask kept for it. Missing or empty (the default) and "1" on with the default mask, "m<n>" on with mask n, "o<n>" off keeping mask n (so a switch
- * turned off and on again keeps the separators), anything else ("0") off with the default mask. */
+/* A file's state in w[4]: size, mtime, its nanoseconds and inode (struct stat, MIPS o32: st_ino at +0x10, st_size at +0x30, st_mtime at +0x40, nanoseconds at +0x44). 1 when it stats; else
+ * zeros and 0. */
+static int as_fstat(const char *path, unsigned *w) {
+    unsigned s[40];
+    memset(s, 0, sizeof s);
+    if (__xstat(3, path, s) != 0) {
+        w[0] = w[1] = w[2] = w[3] = 0;
+        return 0;
+    }
+    w[0] = s[0x30 / 4], w[1] = s[0x40 / 4], w[2] = s[0x44 / 4], w[3] = s[0x10 / 4];
+    return 1;
+}
+
+static int as_same4(const unsigned *a, const unsigned *b) {
+    return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
+}
+
+/* The setting as last parsed, kept while the file's state is the same (a save forgets it: one in the same second at the same size would not show in the state). */
+static struct {
+    unsigned st[4], mask;
+    int ok, on;
+} asp __attribute__((section(".scratch")));
+
+static void as_parse_file(int *on, unsigned *mask);
+
+/* The saved setting: on or off and the mask kept for it (as_parse_file). */
 static void as_parse(int *on, unsigned *mask) {
+    unsigned st[4];
+    if (!as_fstat(AS_FILE, st)) { /* (missing: read, which is cheap, and nothing kept) */
+        asp.ok = 0;
+        as_parse_file(on, mask);
+        return;
+    }
+    if (!asp.ok || !as_same4(st, asp.st)) {
+        as_parse_file(&asp.on, &asp.mask);
+        memcpy(asp.st, st, sizeof st);
+        asp.ok = 1;
+    }
+    *on = asp.on, *mask = asp.mask;
+}
+
+/* Missing or empty (the default) and "1" on with the default mask, "m<n>" on with mask n, "o<n>" off keeping mask n (so a switch turned off and on again keeps the separators), anything else
+ * ("0") off with the default mask. */
+static void as_parse_file(int *on, unsigned *mask) {
     unsigned n, v = M1_SPLIT_DEFAULT;
     char *s = m1_read_file(AS_FILE, 32, &n), *p = s;
     *on = 1;
@@ -69,6 +115,7 @@ static int as_save(int on, unsigned mask) {
     while (mask && i < sizeof d);
     while (i) buf[k++] = d[--i];
     buf[k++] = '\n', buf[k] = 0;
+    asp.ok = 0; /* (read again next time, whatever the file's state) */
     return home_write_atomic(AS_FILE, AS_FILE ".tmp", buf) != 0 ? -1 : on;
 }
 
@@ -98,20 +145,45 @@ int as_sep_toggle(int k) {
 /* The splitter's options: the setting's mask and the built-in exceptions plus the card's file. */
 typedef struct {
     m1_split_opts o;
-    char *buf;
+    char *buf; /* the exceptions file read for these options alone (not held) */
     const char **ex;
+    int held; /* the names are the kept file's (ase): one of its users */
 } as_opts_t;
 
+/* The exceptions file as last read and split into names, kept while its state is the same; not replaced while options point into it (users). */
+static struct {
+    unsigned st[4], n, users;
+    int ok;
+    char *buf;
+    const char *ex[AS_EXC_MAX];
+} ase __attribute__((section(".scratch")));
+
 static void as_opts_free(as_opts_t *a) {
+    if (a->held && ase.users) --ase.users;
     free(a->buf);
     free((void *)a->ex);
-    a->buf = (char *)0, a->ex = (const char **)0;
+    a->buf = (char *)0, a->ex = (const char **)0, a->held = 0;
+}
+
+/* The file's lines (n bytes in buf, cut in place) as names into ex (at most max): blank lines and lines starting with # skipped, each trimmed. The count. */
+static unsigned as_exc_parse(char *buf, unsigned n, const char **ex, unsigned max) {
+    unsigned i = 0, k = 0;
+    while (buf && i < n && k < max) {
+        unsigned s = i, e;
+        while (i < n && buf[i] != '\n') ++i;
+        e = i;
+        if (i < n) buf[i++] = 0;
+        while (s < e && (buf[s] == ' ' || buf[s] == '\t')) ++s;
+        while (e > s && (buf[e - 1] == ' ' || buf[e - 1] == '\t' || buf[e - 1] == '\r')) buf[--e] = 0;
+        if (e > s && buf[s] != '#') ex[k++] = buf + s;
+    }
+    return k;
 }
 
 /* The options for this mask filled (the caller as_opts_free's them). */
 static void as_opts_mask(as_opts_t *a, unsigned mask) {
     const char *const *b = m1_artist_split_exceptions();
-    unsigned nb = 0, ne, n = 0, i;
+    unsigned nb = 0, ne, n = 0, i, st[4];
     memset(a, 0, sizeof *a);
     a->o.mask = mask;
     a->o.except = b;
@@ -119,15 +191,19 @@ static void as_opts_mask(as_opts_t *a, unsigned mask) {
     a->ex = calloc(nb + AS_EXC_MAX + 1, sizeof *a->ex);
     if (!a->ex) return; /* the built-in names alone */
     for (ne = 0; ne < nb; ++ne) a->ex[ne] = b[ne];
-    a->buf = m1_read_file(AS_EXCEPTIONS, AS_EXC_BYTES, &n);
-    for (i = 0; a->buf && i < n && ne < nb + AS_EXC_MAX;) {
-        unsigned s = i, e;
-        while (i < n && a->buf[i] != '\n') ++i;
-        e = i;
-        if (i < n) a->buf[i++] = 0;
-        while (s < e && (a->buf[s] == ' ' || a->buf[s] == '\t')) ++s;
-        while (e > s && (a->buf[e - 1] == ' ' || a->buf[e - 1] == '\t' || a->buf[e - 1] == '\r')) a->buf[--e] = 0;
-        if (e > s && a->buf[s] != '#') a->ex[ne++] = a->buf + s;
+    if (as_fstat(AS_EXCEPTIONS, st) && (ase.ok && as_same4(st, ase.st) ? 1 : !ase.users)) {
+        if (!ase.ok || !as_same4(st, ase.st)) { /* (read again: no options point into the old copy) */
+            free(ase.buf);
+            ase.buf = m1_read_file(AS_EXCEPTIONS, AS_EXC_BYTES, &n);
+            ase.n = as_exc_parse(ase.buf, n, ase.ex, AS_EXC_MAX);
+            memcpy(ase.st, st, sizeof st);
+            ase.ok = 1;
+        }
+        for (i = 0; i < ase.n; ++i) a->ex[ne++] = ase.ex[i];
+        a->held = 1, ++ase.users;
+    } else { /* no state (absent, or the card's file cannot be stat'ed), or a new copy while the old one is in use: read for these options alone */
+        a->buf = m1_read_file(AS_EXCEPTIONS, AS_EXC_BYTES, &n);
+        ne += as_exc_parse(a->buf, n, a->ex + ne, AS_EXC_MAX);
     }
     a->o.except = a->ex;
 }
@@ -138,6 +214,27 @@ static int as_opts(as_opts_t *a) {
     memset(a, 0, sizeof *a);
     if (!mask) return 0;
     as_opts_mask(a, mask);
+    return 1;
+}
+
+/* What the answers are made from (patch/artsplit.h AS_SIG), taken before a query: the library database's files (words 0..11), whether database.db stats (12; the return value: only then is
+ * an answer kept), the labels table file (13..16), the exceptions file (17..20), the labels' changes in memory (21, lb_version), the setting (22, 23). */
+static int as_state(unsigned *st) {
+    unsigned v;
+    int on;
+    st[12] = (unsigned)as_fstat(AS_DB, st);
+    as_fstat(AS_DB "-wal", st + 4);
+    as_fstat(AS_DB "-journal", st + 8);
+    as_fstat(LB_FILE, st + 13);
+    as_fstat(AS_EXCEPTIONS, st + 17);
+    as_parse(&on, &v);
+    st[21] = lb_version(), st[22] = (unsigned)on, st[23] = v;
+    return (int)st[12];
+}
+
+static int as_same_w(const unsigned *a, const unsigned *b, unsigned n) {
+    while (n--)
+        if (a[n] != b[n]) return 0;
     return 1;
 }
 
@@ -329,7 +426,34 @@ void *as_first_row(const char *field, const char *path) {
     return q;
 }
 
-void *as_rows(void) {
+/* The songs' count and their paths and artist fields hashed in order into w[2]: what the rows take from the library. */
+static void as_songs_sum(void *all, unsigned *w) {
+    unsigned n = deque_size(all), i, h = FNV_SEED;
+    for (i = 0; i < n; ++i) {
+        void *rec = deque_at(all, i);
+        h = m1_fnv(m1_fnv(h, cc_str(rec, REC_PATH)) * FNV_PRIME, cc_str(rec, REC_ARTIST)) * FNV_PRIME;
+    }
+    w[0] = n, w[1] = h;
+}
+
+void *as_rows(void) { return as_rows_sig((unsigned *)0); }
+
+int as_rows_same(unsigned *sig) {
+    unsigned now[AS_SIG], w[2];
+    void *all;
+    if (!sig[12] || !as_state(now)) return -1;
+    if (!as_same_w(now + AS_LIBW, sig + AS_LIBW, AS_SIG - AS_LIBW))
+        return 0; /* the labels, the exceptions or the setting */
+    if (as_same_w(now, sig, AS_LIBW)) return 1;
+    if (!(all = cc_songs())) return -1; /* the database written (a play, a rescan): the songs looked at */
+    as_songs_sum(all, w);
+    deque_destroy(all);
+    if (w[0] != sig[AS_SIG] || w[1] != sig[AS_SIG + 1]) return 0;
+    memcpy(sig, now, AS_LIBW * sizeof *sig);
+    return 1;
+}
+
+void *as_rows_sig(unsigned *sig) {
     as_opts_t op;
     m1_split_opts so;
     as_src_t s;
@@ -338,14 +462,20 @@ void *as_rows(void) {
     void *all, *out = (void *)0;
     unsigned n, i, k, capn, tsize, nn = 0, unk = 0, bad = 0, *tab = (unsigned *)0;
     m1_artist_span *nm = (m1_artist_span *)0, sp[AS_PER];
-    if (!as_rule(&op, &so)) return (void *)0;
+    if (sig) memset(sig, 0, AS_RSIG * sizeof *sig), as_state(sig); /* (before anything is read) */
+    if (!as_rule(&op, &so)) {
+        if (sig) sig[12] = 0;
+        return (void *)0;
+    }
     lb_acquire(); /* (the name spans point into the table until the rows are copied) */
     all = cc_songs();
     if (!all) {
         lb_release();
         as_opts_free(&op);
+        if (sig) sig[12] = 0;
         return (void *)0;
     }
+    if (sig && sig[12]) as_songs_sum(all, sig + AS_SIG);
     n = deque_size(all);
     capn = n >= AS_MAX / AS_PER ? AS_MAX : n * AS_PER + 1; /* a file names up to AS_PER */
     for (tsize = 64; tsize < capn * 2; tsize <<= 1) {
@@ -389,6 +519,7 @@ void *as_rows(void) {
     free(nm);
     deque_destroy(all);
     as_opts_free(&op);
+    if (sig && !out) sig[12] = 0;
     return out;
 }
 
@@ -397,7 +528,64 @@ static const char *as_bare(const char *s, unsigned *n);
 /* The artist's songs: copies of the library's records (a deque the caller destroys), or NULL when none or no memory. A song is his when the rule names him (as as_rows, so every row has
  * songs); Unknown Artist's are those it names no one. With Split Artists off only a group's Members record reaches here (patch/albums.c al_member): the rule then splits with the
  * sections' separators and compares artist keys, as the sections name a track's artists. */
+static void *as_tracks_read(const char *name, int unknown);
+
+/* One artist's answers kept (docs/modules/artists.md "Kept answers"): his songs (at most AS_MEMO_MAX) and the library album rows they name, with their keys and rows, made at sig. The page
+ * reads them for its albums, its songs and an album's tap; anything in the state changed (as_state) and they are made again. */
+static struct {
+    unsigned sig[AS_SIG], na, *kl; /* kl: na keys, then na library rows (cc_albums) */
+    char name[AS_NAME + 1];
+    int unknown, ok, aok;
+    void *tracks, *albums; /* copies (the stock copy): the songs, the album rows (no All Songs record) */
+} am __attribute__((section(".scratch")));
+
+static void as_memo_drop(void) {
+    if (am.tracks) deque_destroy(am.tracks);
+    if (am.albums) deque_destroy(am.albums);
+    free(am.kl);
+    memset(&am, 0, sizeof am);
+}
+
+/* A copy of the deque's records (the stock copy), or NULL. */
+static void *as_copy(void *q) {
+    unsigned n = deque_size(q), i;
+    void *out = as_new();
+    for (i = 0; out && i < n; ++i) _deque_push_back(out, deque_at(q, i));
+    if (out && deque_size(out) != n) deque_destroy(out), out = (void *)0;
+    return out;
+}
+
+/* 1 when the kept answers are this artist's at this state. */
+static int as_memo_is(const char *name, int unknown, const unsigned *st) {
+    return am.ok && am.unknown == unknown && !strcmp(am.name, name) && as_same_w(am.sig, st, AS_SIG);
+}
+
+/* 1 when answers for this name at the state (st filled, taken now) may be kept. */
+static int as_keepable(const char *name, unsigned *st) { return as_state(st) && strlen(name) <= AS_NAME; }
+
+/* The artist's songs (as_tracks_read), from the kept copy when it is his at state st (kept: as_keepable's answer); a new answer kept when it may be. */
+static void *as_tracks_at(const char *name, int unknown, const unsigned *st, int kept) {
+    void *res;
+    if (kept && as_memo_is(name, unknown, st) && (res = as_copy(am.tracks)) != (void *)0) return res;
+    res = as_tracks_read(name, unknown);
+    if (kept && res && deque_size(res) <= AS_MEMO_MAX) {
+        void *c = as_copy(res);
+        as_memo_drop();
+        if ((am.tracks = c) != (void *)0) {
+            memcpy(am.sig, st, sizeof am.sig);
+            memcpy(am.name, name, strlen(name) + 1);
+            am.unknown = unknown, am.ok = 1;
+        }
+    }
+    return res;
+}
+
 static void *as_tracks(const char *name, int unknown) {
+    unsigned st[AS_SIG];
+    return as_tracks_at(name, unknown, st, as_keepable(name, st));
+}
+
+static void *as_tracks_read(const char *name, int unknown) {
     as_opts_t op;
     m1_split_opts so;
     as_src_t s;
@@ -462,12 +650,22 @@ void *as_load(void *row) {
     return as_fill(name, unknown) ? *(void **)PDEQ_SHOWLIST : (void *)0;
 }
 
-int as_albums(void *row, int keep_card, void **albums, unsigned **keys) {
-    int unknown;
+/* as_albums; lrow (may be NULL) set to the kept library rows of the albums when the answer is the kept one (am.kl: good until the next answer), else NULL. */
+static int as_albums_in(void *row, int keep_card, void **albums, unsigned **keys, const unsigned **lrow) {
+    int unknown, kept;
     const char *name = as_row_name(row, &unknown);
-    void *tr = as_tracks(name, unknown), *lib, *res = (void *)0;
-    unsigned nt = tr ? deque_size(tr) : 0, nl, i, j, tsize, n, card, *tab;
+    void *tr, *lib, *res = (void *)0;
+    unsigned nt, nl, i, j, tsize, n, card, *tab, *lr = (unsigned *)0, st[AS_SIG];
     *albums = (void *)0, *keys = (unsigned *)0;
+    if (lrow) *lrow = (const unsigned *)0;
+    kept = as_keepable(name, st);
+    if (kept && am.aok && as_memo_is(name, unknown, st) && (res = as_copy(am.albums)) != (void *)0) {
+        n = deque_size(res); /* (his albums kept with his songs) */
+        if (lrow) *lrow = am.kl + am.na;
+        goto card;
+    }
+    tr = as_tracks_at(name, unknown, st, kept);
+    nt = tr ? deque_size(tr) : 0;
     if (!tr) return 0;
     lib = cc_albums();
     for (tsize = 16; tsize < nt * 2; tsize <<= 1) {
@@ -482,19 +680,36 @@ int as_albums(void *row, int keep_card, void **albums, unsigned **keys) {
     }
     nl = lib ? deque_size(lib) : 0;
     if (tab) res = as_new();
-    for (i = 0; res && i < nl; ++i) {
+    kept = kept && as_memo_is(name, unknown, st); /* (his songs kept: his albums are kept with them) */
+    if (kept && res) lr = calloc(nl + 1, sizeof *lr);
+    for (i = 0, n = 0; res && i < nl; ++i) {
         void *r = deque_at(lib, i);
         const char *a = cc_str(r, REC_ALBUM);
         if (I(r, REC_ID) == -1 || !*a) continue; /* "Unknown Album": its songs are in All Songs only */
         j = as_hash(a, strlen(a)) & (tsize - 1);
         while (tab[j] && cc_nocase(cc_str(deque_at(tr, tab[j] - 1), REC_ALBUM), a)) j = (j + 1) & (tsize - 1);
-        if (tab[j]) _deque_push_back(res, r);
+        if (tab[j]) {
+            _deque_push_back(res, r);
+            if (lr && n < deque_size(res)) lr[n++] = i;
+        }
     }
     free(tab);
     if (lib) deque_destroy(lib);
     deque_destroy(tr);
-    if (!res) return 0;
+    if (!res) {
+        free(lr);
+        return 0;
+    }
+    if (lr && n == deque_size(res) && !am.aok && (am.kl = calloc(2 * n + 1, sizeof *am.kl)) != (unsigned *)0 &&
+        (am.albums = as_copy(res)) != (void *)0) { /* kept: the rows, their keys and library rows */
+        for (i = 0; i < n; ++i) am.kl[i] = cc_album_key(deque_at(res, i)), am.kl[n + i] = lr[i];
+        am.na = n, am.aok = 1;
+        if (lrow) *lrow = am.kl + n;
+    } else if (!am.aok)
+        free(am.kl), am.kl = (unsigned *)0;
+    free(lr);
     n = deque_size(res);
+card:
     { /* the All Songs record always ends the list (the stock list does: Cover Flow's Songs button reads it); it counts only when kept and with two albums or more (or none, so the page has a tile that opens his songs) */
         unsigned rec[REC_SIZE / 4];
         memset(rec, 0, sizeof rec);
@@ -507,16 +722,24 @@ int as_albums(void *row, int keep_card, void **albums, unsigned **keys) {
     card = keep_card && (n >= 2 || !n); /* with no named album the card is the only route to his songs */
     *albums = res;
     if (n + card) *keys = calloc(n + card, sizeof **keys); /* none: each album keys itself */
-    for (i = 0; *keys && i < n; ++i) (*keys)[i] = cc_album_key(deque_at(res, i));
+    j = kept && am.aok && n == am.na && as_memo_is(name, unknown, st); /* (the kept keys) */
+    for (i = 0; *keys && i < n; ++i) (*keys)[i] = j ? am.kl[i] : cc_album_key(deque_at(res, i));
     return (int)(n + card);
+}
+
+int as_albums(void *row, int keep_card, void **albums, unsigned **keys) {
+    return as_albums_in(row, keep_card, albums, keys, (const unsigned **)0);
 }
 
 int as_open_album(void *row, int index) {
     void *albums;
     unsigned *keys;
+    const unsigned *lrow;
     char name[AS_NAME + 1];
-    int n = as_albums(row, 0, &albums, &keys), r = -1;
-    if (index >= 0 && index < n) {
+    int n = as_albums_in(row, 0, &albums, &keys, &lrow), r = -1;
+    if (index >= 0 && index < n && lrow)
+        r = (int)lrow[index]; /* the kept library row: the album's Albums row (cc_albums keeps loadAlbumList's order) */
+    else if (index >= 0 && index < n) {
         const char *a = cc_str(deque_at(albums, (unsigned)index), REC_ALBUM);
         unsigned i;
         for (i = 0; a[i] && i < AS_NAME; ++i) name[i] = a[i];
@@ -664,28 +887,33 @@ int as_sectioned(void *rec, unsigned scope) {
     return scope == CLASS_ARTISTS && *(volatile int *)ARTIST_TYPE != 1 && rec && I(rec, REC_ID) != -1;
 }
 
-/* The stamp's words: groups.txt's and the labels table's size, mtime and nanoseconds (0 when absent; struct stat, MIPS o32: st_size at +0x30, st_mtime at +0x40, nanoseconds at +0x44), the
- * labels' clears, the setting (on, mask), the library's album rows (count, cover keys hashed in order: lrow stays good). */
-static void as_stamp_of(void *lib, int on, unsigned mask, unsigned *st) {
-    static const char *const path[2] = {GR_FILE, LB_FILE};
-    unsigned s[40], i, n = lib ? deque_size(lib) : 0, h = 0;
-    for (i = 0; i < 2; ++i) {
-        memset(s, 0, sizeof s);
-        if (__xstat(3, path[i], s) != 0) memset(s, 0, sizeof s);
-        st[3 * i] = s[0x30 / 4], st[3 * i + 1] = s[0x40 / 4], st[3 * i + 2] = s[0x44 / 4];
-    }
+/* The stamp's last two words: the library's album rows (count, cover keys hashed in order: lrow stays good). */
+static void as_albums_sum(void *lib, unsigned *w) {
+    unsigned i, n = lib ? deque_size(lib) : 0, h = 0;
     for (i = 0; i < n; ++i) h = h * 31 + cc_album_key(deque_at(lib, i));
-    st[6] = lb_epoch(), st[7] = (unsigned)on, st[8] = mask, st[9] = n, st[10] = h;
+    w[0] = n, w[1] = h;
 }
 
-int as_sect_stamp(unsigned st[AS_STAMP]) {
-    int on;
-    unsigned v;
-    void *lib = cc_albums();
-    if (!lib && cc_list_failed()) return 0;
-    as_parse(&on, &v);
-    as_stamp_of(lib, on, v, st);
+/* The stamp's state words (before anything is read): as_state, then groups.txt's state. */
+static int as_sect_state(unsigned *st) {
+    int ok = as_state(st);
+    as_fstat(GR_FILE, st + AS_SIG);
+    return ok;
+}
+
+int as_sect_same(unsigned st[AS_STAMP]) {
+    unsigned now[AS_STAMP], w[2];
+    int ok = as_sect_state(now);
+    void *lib;
+    if (!as_same_w(now + AS_LIBW, st + AS_LIBW, AS_SIG + 4 - AS_LIBW))
+        return 0; /* groups, labels, exceptions or setting */
+    if (ok && as_same_w(now, st, AS_LIBW)) return 1; /* the library database not written */
+    lib = cc_albums();
+    if (!lib && cc_list_failed()) return 1; /* (the page keeps what it shows) */
+    as_albums_sum(lib, w);
     if (lib) deque_destroy(lib);
+    if (w[0] != st[AS_SIG + 4] || w[1] != st[AS_SIG + 5]) return 0;
+    memcpy(st, now, AS_LIBW * sizeof *st);
     return 1;
 }
 
@@ -703,6 +931,7 @@ int as_sections(const char *name, as_sect_t *out) {
     void *lib = (void *)0, *songs = (void *)0, *res = (void *)0;
     memset(out, 0, sizeof *out);
     if (!k) return -1; /* Unknown Artist: no name to key */
+    as_sect_state(out->stamp); /* (before anything is read) */
     nm = as_bare(name, &nn);
     as_parse(&on, &v);
     as_opts_mask(&op, v | M1_SPLIT_COMMA);
@@ -738,7 +967,7 @@ int as_sections(const char *name, as_sect_t *out) {
     lib = bad ? (void *)0 : cc_albums();
     if (bad || (!lib && cc_list_failed())) goto done;
     nl = lib ? deque_size(lib) : 0;
-    as_stamp_of(lib, on, v, out->stamp);
+    as_albums_sum(lib, out->stamp + AS_SIG + 4);
     for (tsize = 16; tsize < nl * 2; tsize <<= 1) {
     }
     tab = calloc(tsize, sizeof *tab);

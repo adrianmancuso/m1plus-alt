@@ -1385,6 +1385,18 @@ def label_tests(ctx):
         print(f'album page open: {cost["none"]:,} payload instructions without a labels table; with 2,000 files / 300 labels +{cost["table"] - cost["none"]:,} (names sharing a prefix), '
               f'+{cost["varied"] - cost["none"]:,} (names that differ early)')
         expect(cost['varied'] - cost['none'] < 5000000 and cost['table'] - cost['none'] < 20000000, f'the table adds under 5M instructions to the open, 20M with shared prefixes ({cost})')
+        # the page opened again: the table kept since the last release (the file's state unchanged) is taken back, not read
+        again = {}
+        for what, data in (('none', None), ('table', sibling('labels').table(rows, [f'Label Records {k}' for k in range(300)]))):
+            m = album_machine()
+            if data: m.fs[LBF] = data; m.db = dict(m.db); m.db[LBF] = [7, 0, len(data)]
+            open_album(m); m.call(PSYMS['ab_on_destroy'], count=4000000)
+            m.count()
+            r, _ = open_album(m)
+            again[what] = m.icount
+            expect(r == 0 and t(m, 'ab_label') == ('Label Records 0' if data else ''), f'{what}: the page opens again ({r}, {t(m, "ab_label")!r})')
+        print(f'album page opened again: {again["none"]:,} payload instructions without a labels table; with the kept 2,000 files / 300 labels +{again["table"] - again["none"]:,}')
+        expect(again['table'] - again['none'] < 1000000, f'the kept table adds under 1M instructions to the open again ({again})')
 
 
 SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, label_tests]   # tools/check.py runs each as its own task

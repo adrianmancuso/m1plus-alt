@@ -1970,6 +1970,12 @@ def reread_tests(ctx):
 
 
 SPLIT_FILE, SPLIT_EXC = '/mnt/data/m1plus/library-artist-split', '/mnt/mmc/artist-exceptions.txt'
+DB_FILE = '/mnt/data/database.db'   # the library database: its state (size, mtime) keeps the split's answers (patch/artsplit.c as_state)
+
+
+def stat_as(m, path, mtime, size=None):
+    """__xstat answers path with this mtime (the machine's own dict: the class default is shared)."""
+    m.db = dict(m.db); m.db[path] = [mtime, 0, len(m.fs.get(path, b'')) if size is None else size]
 SPLIT_SONGS = [   # (artist field, album, title)
     ('Miles Davis feat. John Coltrane', 'Kind of Blue', 'So What'),
     ('Miles Davis', 'Bitches Brew', 'Pharaoh'),
@@ -2002,9 +2008,10 @@ class SplitMachine(ListMachine):
         return super()._hook(u, address, size, _)
 
 
-def split_machine(setting=b'1\n', exceptions=None, songs=SPLIT_SONGS, view=b'0\n', albums_page=True):
-    """The Artists page over a library whose artist fields name several artists, the split setting as given (None: no file)."""
+def split_machine(setting=b'1\n', exceptions=None, songs=SPLIT_SONGS, view=b'0\n', albums_page=True, db=False):
+    """The Artists page over a library whose artist fields name several artists, the split setting as given (None: no file); db: the library database stat's (what keeps answers)."""
     m = artists_machine(albums_page=albums_page, artists=('Miles Davis', 'Nina Simone', 'Unknown Artist'), cls=SplitMachine)
+    m.db = {DB_FILE: [100, 0, 4096]} if db else {}
     if len(songs) > 2000: m.next = m.malloc(12 << 20)   # (the records and their texts: more than the small data area holds)
     recs, albums, seen = [], [], set()
     for n, (artist, album, title) in enumerate(songs):
@@ -2178,6 +2185,137 @@ def split_tests(ctx):
     expect(m.played and all(m.read_cstr(m.word(r + O['REC_ARTIST'])).startswith('Artist 0042') or 'Artist 0042' in m.read_cstr(m.word(r + O['REC_ARTIST'])) for r in m.played[0]) and len(m.played[0]) >= 3, 'the big library: Play queues only his songs')
 
 
+def song_queries(m): return len([c for c in m.calls if c[0] == 'loadLocalClassList' and c[1] == 0xf001])
+
+
+def split_cache_tests(ctx):
+    """The split's kept answers (docs/modules/artists.md "Kept answers"): Back to Artists keeps the rows while their inputs (the library database, the labels table, the exceptions file, the
+    setting) are unchanged, checks the songs once after a play, and builds once for each input that changed; an artist's songs, albums and album taps share one song query."""
+    expect = ctx.expect
+    def back(m):
+        m.calls = []; fired(m, 'ar_on_fg', count=2000000000)
+        return song_queries(m), len([c for c in m.calls if c[0] == 'as_rows_sig'])
+    def fresh():
+        m = split_machine(db=True); m.watch[PSYMS['as_rows_sig']] = 'as_rows_sig'; return m
+    m = fresh(); n0 = split_names(m)
+    expect(back(m) == (0, 0) and back(m) == (0, 0) and split_names(m) == n0, 'Back to Artists, nothing changed: no song query, no rows built')
+    stat_as(m, DB_FILE, 101)
+    expect(back(m) == (1, 0) and split_names(m) == n0, 'a play wrote the database, the songs are the same: one song query, the rows kept')
+    expect(back(m) == (0, 0), 'and the next Back is free again')
+    m.class_lists[0xf001] = [r for r in m.class_lists[0xf001] if m.read_cstr(m.word(r + O['REC_ARTIST'])) != 'Custom & Band']
+    stat_as(m, DB_FILE, 102, 4000)
+    got = back(m); names = split_names(m)
+    expect(got == (2, 1) and 'Custom' not in names and 'Band' not in names and 'Beyoncé' in names, f'a rescan: the songs differ, the rows built once ({got}, {names})')
+    expect(back(m) == (0, 0), 'and kept after it')
+    # each input of the rows: built again once
+    m.call(PSYMS['as_sep_toggle'], a0=0, count=40000000)   # (; off)
+    got = back(m); names = split_names(m)
+    expect(got[1] == 1 and 'Jay-Z; Beyoncé' in names and 'Jay-Z' not in names, f'a separator toggled: built again ({got}, {names})')
+    m.call(PSYMS['as_sep_toggle'], a0=0, count=40000000)
+    back(m)
+    m.fs[SPLIT_EXC] = b'Miles Davis; John Coltrane & Cannonball Adderley\n'; stat_as(m, SPLIT_EXC, 5)
+    got = back(m); names = split_names(m)
+    expect(got[1] == 1 and any(n.startswith('Miles Davis; John Coltrane') for n in names), f'the exceptions file written: built again ({got}, {names})')
+    expect(back(m) == (0, 0), 'and kept after it')
+    m.fs[SPLIT_EXC] = b'Simon\n'; stat_as(m, SPLIT_EXC, 6)
+    got = back(m); names = split_names(m)
+    expect(got[1] == 1 and not any(n.startswith('Miles Davis; John Coltrane') for n in names), f'the exceptions file edited again: built again ({got})')
+    m.fs[LB_TABLE] = names_table({'/mnt/mmc/Lib/1.flac': 'Miles Davis\x1fTagged Person\x1e'}); stat_as(m, LB_TABLE, 7)
+    got = back(m); names = split_names(m)
+    expect(got[1] == 1 and 'Tagged Person' in names, f'the labels table written (the Home pass): built again ({got}, {names})')
+    expect(back(m) == (0, 0), 'and kept after it')
+    m.call(PSYMS['lb_clear'], count=4000000)
+    got = back(m); names = split_names(m)
+    expect(got[1] == 1 and 'Tagged Person' not in names, f'the labels table cleared: built again ({got}, {names})')
+    m.call(PSYMS['as_toggle'], count=40000000)
+    back(m)
+    expect(split_names(m) == ['Miles Davis', 'Nina Simone', 'Unknown Artist'], f'Split Artists off: the stock rows ({split_names(m)})')
+    # the setting file kept parsed by its state: a toggle saved in the same second, at the same size, is still seen
+    m = fresh(); stat_as(m, SPLIT_FILE, 9, 3)
+    before = m.call(PSYMS['as_mask'], count=4000000)
+    m.call(PSYMS['as_sep_toggle'], a0=1, count=40000000)
+    after = m.call(PSYMS['as_mask'], count=4000000)
+    expect(before == 0x17 and after == 0x15, f'a separator toggle invalidates the parsed setting ({before:#x}, {after:#x})')
+    m.call(PSYMS['as_toggle'], count=40000000)
+    expect(m.call(PSYMS['as_mask'], count=4000000) == 0 and m.call(PSYMS['as_setting'], count=4000000) == 0, 'and the switch toggle')
+    m.fs[SPLIT_FILE] = b'm1\n'; stat_as(m, SPLIT_FILE, 10, 3)
+    expect(m.call(PSYMS['as_mask'], count=4000000) == 1, 'a setting file written elsewhere (a restore) is read again')
+
+    # an artist's page: the songs read once for the albums, the songs list and an album's tap; the same answers as without a kept copy
+    def row_of(m, name):
+        r = artist_rec(m, name, 3); m.setword(r + O['REC_CLASS'], 0x41535031); return r
+    def page(m, name):
+        row = row_of(m, name)
+        out, outk = m.alloc(4), m.alloc(4); m.setword(out, 0); m.setword(outk, 0)
+        n = m.call(PSYMS['as_albums'], a0=row, a1=1, a2=out, a3=outk, count=400000000)
+        q = song_queries(m)   # (each call starts its own record of calls)
+        albs = [(m.read_cstr(m.word(r + O['REC_ALBUM'])), m.word(r + O['REC_ID'])) for r in m.deques.get(m.word(out), [])]
+        keys = [m.word(m.word(outk) + 4 * i) for i in range(n)] if m.word(outk) else []
+        m.call(PSYMS['songs_artist_list'], a0=row, a1=O['CLASS_ARTISTS'], count=400000000)
+        songs = [m.read_cstr(m.word(r + O['REC_PATH'])) for r in m.deques.get(m.word(pod.DATA['PDEQ_SHOWLIST'][0]), [])]
+        q += song_queries(m)
+        m.call(PSYMS['cc_open_album'], a0=m.new_deque([row]), a1=O['CLASS_ARTISTS'], a2=1, count=400000000)
+        nav = [c[2:] for c in m.calls if c[0] == 'navigator_to_with_context' and c[1] == 'albuminfo_page']
+        return (n, albs, keys, songs, nav), q, song_queries(m)
+    plain, q0, _ = page(split_machine(), 'John Coltrane')
+    m = split_machine(db=True)
+    kept, q, qo = page(m, 'John Coltrane')
+    expect(kept == plain and plain[4] == [(0xf003, 2)], f'kept: the same albums, keys, songs and album tap as without ({kept} vs {plain})')
+    expect(q0 == 2 and q == 1 and qo == 0, f'one song query for the albums and the songs (two without), none for the album tap ({q0}, {q}, {qo})')
+    again, q, qo = page(m, 'John Coltrane')
+    expect(again == plain and q == 0 and qo == 0, f'the page again (Back on it): no song query ({q}, {qo})')
+    other, q, _ = page(m, 'Miles Davis')
+    expect(other == page(split_machine(), 'Miles Davis')[0] and q == 1, f'another artist: his own songs ({other})')
+    stat_as(m, DB_FILE, 200)
+    got, q, _ = page(m, 'Miles Davis')
+    expect(got == other and q == 1, f'the database written: read again ({q})')
+    m.fs[SPLIT_EXC] = b'Miles Davis feat. John Coltrane\n'; stat_as(m, SPLIT_EXC, 3)
+    got, q, _ = page(m, 'Miles Davis')
+    expect(q == 1 and got[3] == ['/mnt/mmc/Lib/1.flac', '/mnt/mmc/Lib/9.flac'], f'the exceptions file written: read again, his songs without the kept name ({got[3]})')
+    # no memory for the kept copy: the answers as before, read each time
+    m = split_machine(db=True)
+    m.calloc_fail_size = 20   # (the kept copy's keys and library rows of his two albums: patch/artsplit.c as_memo_albums)
+    got, q, _ = page(m, 'John Coltrane')
+    m.calloc_fail_size = 0
+    expect(got == plain and q >= 1, f'no memory to keep: the same answers ({got})')
+    # an artist with more songs than are kept: answered each time
+    many = [('Prolific', f'Album {i // 10}', f'T{i}') for i in range(4100)]
+    m = split_machine(songs=many, db=True)
+    out, outk = m.alloc(4), m.alloc(4)
+    q = 0
+    for _ in range(2):
+        m.call(PSYMS['as_albums'], a0=row_of(m, 'Prolific'), a1=1, a2=out, a3=outk, count=2000000000)
+        q += song_queries(m)
+    expect(q == 2, f'past the kept cap: read each time ({q})')
+
+
+def split_cache_perf_tests(ctx):
+    """PERF=1: the kept answers over 20,000 songs (the split's big library): Back to Artists, an artist tap, his page again, against the same library whose database does not stat."""
+    expect = ctx.expect
+    if not PERF: return
+    songs = []
+    for i in range(20000):
+        a = f'Artist {i % 6000:04d}'
+        if i % 5 == 0: a += f' feat. Guest {i % 1500:04d}'
+        elif i % 7 == 0: a += f'; Artist {(i * 7) % 6000:04d} & Artist {(i * 13) % 6000:04d}'
+        songs.append((a, f'Album {i % 2500:04d}', f'Title {i}'))
+    res = {}
+    for db in (False, True):
+        m = split_machine(songs=songs, db=db)
+        r = {}
+        m.calls = []; m.count(); fired(m, 'ar_on_fg', count=2000000000); r['back'] = (m.icount, song_queries(m))
+        if db:
+            stat_as(m, DB_FILE, 101)
+            m.calls = []; m.count(); fired(m, 'ar_on_fg', count=2000000000); r['back after a play'] = (m.icount, song_queries(m))
+        m.calls = []; m.count(); m.call(PSYMS['ar_open'], a0=42, count=2000000000); r['artist tap'] = (m.icount, song_queries(m))
+        m.calls = []; m.count(); fired(m, 'al_on_fg', count=2000000000); r['his page again'] = (m.icount, song_queries(m))
+        res[db] = r
+        for k, (n, q) in r.items(): print(f'artist split kept ({"database stats" if db else "no database state"}): {k}: {n:,} payload instructions, {q} song queries')
+    expect(res[True]['back'][1] == 0 and res[True]['back'][0] < 2000000, f'Back to Artists, nothing changed: no song query, under 2 M ({res[True]["back"]})')
+    expect(res[True]['back after a play'][0] < res[False]['back'][0] / 4, f'after a play: the songs hashed, not split ({res[True]["back after a play"]})')
+    expect(res[True]['artist tap'][1] <= 1 and res[True]['his page again'][1] == 0, f'an artist tap reads the songs once, his page again none ({res[True]})')
+
+
 def split_lookup_tests(ctx):
     """The split's other entry point (docs/modules/artists.md "Split index"): Now Playing's Look up artist gets the first name's row (as_first_row)."""
     expect = ctx.expect
@@ -2259,7 +2397,7 @@ def artist_names_tests(ctx):
 
 GR_FILE, LB_TABLE = '/mnt/mmc/groups.txt', '/mnt/mmc/.m1plus/labels'
 SEC_NAMES = ['members', 'albums', 'collab', 'appears', 'groups', 'aka', 'all']   # patch/artsplit.h AS_SEC_*, display order
-AS_STAMP = 11   # patch/artsplit.h: as_sect_stamp's words
+AS_STAMP = 30   # patch/artsplit.h: as_sect_t.stamp words (AS_SIG 24, then 6)
 
 
 def set_groups(m, text, mtime=1, size=None):
@@ -2517,6 +2655,42 @@ def sections_scope_tests(ctx):
         expect(sorted(a for s, a, *_ in rows[:-1]) == sorted(as_albums_set(m, name)), f'{name}: the sections hold as_albums\' albums ({rows})')
     rows, _, _ = sections(m, 'John Coltrane')
     expect([(s, a) for s, a, *_ in rows[:-1]] == [('albums', 'Blue Train'), ('collab', 'Kind of Blue')], f'Coltrane: his own album, and Kind of Blue (Miles Davis feat. John Coltrane) a collaboration ({rows})')
+
+
+def sect_stamp_tests(ctx):
+    """The sections' stamp (as_sect_same): a foreground keeps the page while the library database is not written and groups.txt, the labels table, the exceptions file and the setting are
+    the same; a written database is checked by the album list (one query), anything else makes the sections again."""
+    expect = ctx.expect
+    solo = [('Miles Davis', 'Kind of Blue', 'So What'), ('Nina Simone', 'Pastel Blues', 'Be My Husband'), ('Miles Davis', 'Bitches Brew', 'Pharaoh')]
+    def album_queries(m): return len([c for c in m.calls if c[0] == 'loadLocalClassList' and c[1] == O['CLASS_ALBUMS']])
+    def stamped(m):
+        out = m.alloc(4 * (8 + AS_STAMP)); m.u.mem_write(out, bytes(4 * (8 + AS_STAMP)))
+        m.call(PSYMS['as_sections'], a0=m.cstr('Miles Davis'), a1=out, count=400000000)
+        return out
+    def same(m, out):
+        r = m.call(PSYMS['as_sect_same'], a0=out + 32, count=400000000)
+        return r, album_queries(m)
+    def machine():
+        m = sect_machine(solo, groups=b'Band: Miles Davis; Nina Simone\n'); stat_as(m, DB_FILE, 100, 4096)
+        return m
+    m = machine(); out = stamped(m)
+    expect(same(m, out) == (1, 0), 'nothing written: the same, no album query')
+    stat_as(m, DB_FILE, 101, 4096)
+    expect(same(m, out) == (1, 1), 'the database written (a play), the same albums: the same, after one album query')
+    expect(same(m, out) == (1, 0), 'and the next foreground: no query (the database\'s state taken)')
+    m.class_lists[O['CLASS_ALBUMS']] = m.class_lists[O['CLASS_ALBUMS']][:1]; stat_as(m, DB_FILE, 102, 4096)
+    expect(same(m, out)[0] == 0, 'the database written, an album gone: made again')
+    for what, edit in (('groups.txt edited', lambda m: (set_groups(m, b'Band: Miles Davis\n', 2), stat_as(m, DB_FILE, 100, 4096))),
+                       ('the labels table written', lambda m: (m.fs.__setitem__(LB_TABLE, names_table({'/mnt/mmc/Lib/0.flac': 'Miles Davis\x1e'})), stat_as(m, LB_TABLE, 5))),
+                       ('the labels table cleared', lambda m: m.call(PSYMS['lb_clear'], count=4000000)),
+                       ('the exceptions file written', lambda m: (m.fs.__setitem__(SPLIT_EXC, b'Miles Davis & Nina Simone\n'), stat_as(m, SPLIT_EXC, 5))),
+                       ('a separator toggled', lambda m: m.call(PSYMS['as_sep_toggle'], a0=0, count=40000000)),
+                       ('Split Artists toggled', lambda m: m.call(PSYMS['as_toggle'], count=40000000))):
+        m = machine(); out = stamped(m)
+        edit(m)
+        expect(same(m, out)[0] == 0, f'{what}: made again')
+    m = sect_machine(solo); out = stamped(m)
+    expect(same(m, out) == (1, 1), 'a database that does not stat: checked by the album list each time')
 
 
 def sections_members_tests(ctx):
@@ -2824,4 +2998,4 @@ def label_page_tests(ctx):
     expect(said[-1:] == ['No labels'] and shown(m) == [], f'no labels read yet: the page says No labels ({said})')
 
 
-SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, scoped_head_tests, reread_tests, split_tests, split_lookup_tests, artist_names_tests, groups_parse_tests, sect_order_tests, sections_classify_tests, sections_scope_tests, sections_members_tests, sections_perf_tests, split_liner_tests, split_liner_perf_tests, label_page_tests]
+SECTIONS = [artists_tests, scoped_albums_tests, scoped_nextalbum_tests, scoped_pills_tests, scoped_sort_tests, genre_composer_tests, index_tests, sort_tests, name_order_tests, source_tests, source_photo_tests, scoped_head_tests, reread_tests, split_tests, split_cache_tests, split_cache_perf_tests, split_lookup_tests, artist_names_tests, groups_parse_tests, sect_order_tests, sections_classify_tests, sections_scope_tests, sect_stamp_tests, sections_members_tests, sections_perf_tests, split_liner_tests, split_liner_perf_tests, label_page_tests]

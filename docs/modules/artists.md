@@ -223,7 +223,8 @@ field with the setting's separators. A file with neither is the "Unknown Artist"
 table is held (`lb_acquire` / `lb_release`) for each pass, so a name set stays valid while it is read;
 without a table every file falls back to its field. Extra never-split names come from the card file `/mnt/mmc/artist-exceptions.txt`
 (`AS_EXCEPTIONS`): one name per line, trimmed, `#` lines and blanks skipped, at most 64 names and the
-first 4096 bytes, read once per build or tap.
+first 4096 bytes. It and the setting file are kept parsed while their state (size, mtime,
+nanoseconds, inode) is the same; a toggle forgets the parsed setting.
 
 - **Rows** (`as_rows`): one pass over `cc_songs()`, one `lb_names` per song; each file's names (at
   most 8) are merged ASCII case-insensitively in a hash table (linear in the songs). **The first
@@ -266,8 +267,8 @@ first 4096 bytes, read once per build or tap.
   synthetic ids), and a wrapper would have to switch each of those off again. The row marker keeps
   the local library's covers, workers, select, sheet and Cover Flow and replaces only the four calls
   keyed on the whole field (`coverflow_artist_albums`, `songs_artist_list`, `cc_open_album`, the
-  Songs page's read and play). Nothing is stored: every answer is computed from the library when
-  asked, so there is no copy to go stale.
+  Songs page's read and play). Answers are computed from the library; the only copies kept are
+  those under [Kept answers](#kept-answers), each tied to the state it was made at.
 - **Limits**: an Artists page already open under Settings keeps its rows until opened again; the Pod's Artists menu still uses
   the stock queries and shows no albums for a secondary name; names beyond 20,000 are not listed.
 - **Cost**: at most a 256 KB hash table and 160 KB of name spans while rows are built; peak memory is
@@ -275,6 +276,28 @@ first 4096 bytes, read once per build or tap.
   where it found a separator, which keeps a 20,000-song build cheap. Reading the name sets adds
   about 15% to `as_rows`; an artist's songs and albums test a file's names for the name's bytes
   before splitting them.
+
+### Kept answers
+
+`as_state` (`patch/artsplit.c`) takes, before a query, what the split's answers depend on
+(`AS_SIG` words): the state (size, mtime, nanoseconds, inode) of `/mnt/data/database.db`, its
+`-wal` and its `-journal`; the labels table file; `artist-exceptions.txt`; `lb_version()` (the
+labels' clears, merges and pruning passes in memory); the setting (on, mask). Nothing is kept when
+`database.db` does not stat.
+
+- **Rows** (`as_rows_sig`, `ar.sig`): the state plus the songs' count and a hash of their paths
+  and artist fields. On foreground `as_rows_same` keeps the rows when the state is the same. A
+  change outside the database rebuilds them. A database change alone (a play, a rescan) reads
+  `cc_songs` and rebuilds only when the count or hash differ. -1 (no state, or a failed read)
+  falls back to the stock list comparison.
+- **One artist's page** (`am`): his songs (at most `AS_MEMO_MAX`, 4000) and his album rows with
+  their keys and `cc_albums` rows, made at one state. `as_albums`, `songs_artist_list` /
+  `as_fill` and `as_open_album` copy them while the name and the whole state are the same; an
+  album tap then opens the kept library row with no query. Another artist, any state change, more
+  songs than the cap or no memory: computed as before.
+- **Residual case**: an answer is kept while none of the three database files changes state. A
+  library write that leaves all three with the same size, mtime and nanoseconds is not seen until
+  the next write. That needs a same-size write within one timestamp tick of the last one kept.
 
 ### Sections
 
@@ -302,10 +325,12 @@ the page then keeps the flat `coverflow_artist_albums`.
   `loadLocalClassList(0xf004)` row, else an artist field split as the sections split; then a name
   tag (album or track side), spelled as `groups.txt` spells it. Each record is an artist row as
   `as_rows` makes it (`REC_CLASS` `AS_MARK`, `REC_ID` 1 + index). At most `GR_PER` (16).
-- `stamp` (`AS_STAMP` words) records the inputs: `groups.txt` and the labels table (size, mtime),
-  `lb_epoch`, the Split Artists setting and the library albums (count, a hash of their keys in
-  order). `as_sect_stamp(st)` computes the same without building, 0 when the list fails; the
-  Albums page compares the two on foreground.
+- `stamp` (`AS_STAMP` words) records the inputs: `as_state` ([Kept answers](#kept-answers)),
+  `groups.txt`'s state, and the library albums (count, a hash of their keys in order).
+  `as_sect_same(st)` answers on foreground without building: 0 when `groups.txt`, the labels, the
+  exceptions or the setting changed; 1 with no query while the database's files are the same;
+  otherwise it reads `cc_albums` and compares the albums (a failed list keeps the page). A track
+  retagged without changing the album list is not seen.
 - `as_sect_order(order, sec, n)` partitions a sorted display order by section, stably (Members
   first, All Songs last; with no memory an in-place insertion sort gives the same order). `as_sectioned(rec, scope)` decides whether a page is by sections. The
   Albums page and Cover Flow share both, so Cover Flow and Next Album follow the page's order.
@@ -327,7 +352,8 @@ Graham Lambkin = Kye
 line with neither is ignored. Names compare by `m1_artist_key`, so "Shadow Ring" is "The Shadow Ring". A
 name equal to the rule's own, a repeat within a rule and a blank name are skipped.
 
-- Read again when its size or mtime changes (`gr_load`), else the rules are held.
+- Read again when its size or mtime changes (`gr_load`), else the rules are held. Its state is in
+  the sections' stamp, so an edit makes an open artist page again on foreground.
 - Limits: the first `GR_MAX_BYTES` (64 KB), cut back to whole lines; `GR_MAX_RULES` (512) rules;
   `GR_PER` (16) names a rule. Past a limit the rest is dropped. One artist takes at most `AS_GR`
   (64) groups and 64 aliases.
@@ -346,4 +372,5 @@ The local list (Artists, Album Artists, Genres, Composers) is read once at open 
 page returns to the foreground (`ar_on_fg`, `ar_local_changed`): the stock query is compared with the
 page's rows (`ls_same_list`) and a different or now-empty list is read again with the scroll position
 kept (`ar_load(1)`). Songs deleted on an album page above leave an artist that has none, and a row
-never opens a stale one. The same list is not copied again.
+never opens a stale one. The same list is not copied again. Split rows are compared by
+`as_rows_same` instead ([Kept answers](#kept-answers)).

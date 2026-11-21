@@ -22,7 +22,9 @@ typedef struct {
     unsigned key, size, lab, set;
 } lb_ent_t;
 
-static struct {
+#define LB_KEEP_MAX (2u << 20) /* a table kept between acquires comes from a file of at most this size */
+
+typedef struct {
     lb_ent_t *tab;
     unsigned n, users;
     char **names; /* nlab labels, strdup'd; an entry's lab is 1 + its index */
@@ -32,9 +34,16 @@ static struct {
     char *spool; /* the name sets, each with its NUL: set i at spool + soff[i]; an entry's set is 1 + i */
     unsigned *soff, nset, scap, sbytes, spcap;
     unsigned short *shash; /* LB_SLOTS slots: 0 empty, else 1 + a set index */
-} lb __attribute__((section(".scratch")));
+    /* sok: the table is the file whose state (size, mtime, nanoseconds, inode) is st, at lb_ver sver */
+    unsigned st[4], sver;
+    int sok;
+} lb_t;
+
+static lb_t lb __attribute__((section(".scratch")));
+static lb_t lbk __attribute__((section(".scratch"))); /* the table kept unseen after the last release (lb_acquire) */
 
 static unsigned lb_clears __attribute__((section(".scratch")));
+static unsigned lb_ver __attribute__((section(".scratch"))); /* lb_version */
 
 unsigned lb_key(const char *path) {
     unsigned k = cc_fnv(FNV_SEED, path);
@@ -648,10 +657,16 @@ static void lb_read(void) {
         const char *pool = (const char *)(buf + LB_HDR + n * 16), *s = pool, *spool = pool + pb;
         for (i = 0; ok && i < n; ++i)
             if ((i && e[i - 1].key >= e[i].key) || e[i].lab > nl || e[i].set > ns) ok = 0;
-        for (i = 0; ok && i < nl; ++i) { /* nl strings, each with its NUL, filling the pool exactly */
+        if (ok && nl && !(lb.names = calloc(nl, sizeof *lb.names))) ok = 0;
+        lb.cap = lb.names ? nl : 0;
+        /* nl strings, each with its NUL, filling the pool exactly (distinct: lb_write writes lb_intern's) */
+        for (i = 0; ok && i < nl; ++i) {
             unsigned l = 0;
             while (s + l < pool + pb && s[l]) ++l;
-            if (s + l >= pool + pb || !l || lb_intern(s) != i + 1) ok = 0;
+            if (s + l >= pool + pb || !l || !(lb.names[lb.nlab] = strdup(s)))
+                ok = 0;
+            else
+                ++lb.nlab;
             s += l + 1;
         }
         if (ok && s != pool + pb) ok = 0;
@@ -671,12 +686,17 @@ static void lb_read(void) {
     free(buf);
 }
 
-void lb_acquire(void) {
-    if (lb.users++ == 0) lb_read();
+/* The file's state in w[4] (as patch/artsplit.c as_fstat): 1 when it stats. */
+static int lb_fstat(unsigned *w) {
+    unsigned s[40];
+    memset(s, 0, sizeof s);
+    if (!m1_card_mounted() || __xstat(3, LB_FILE, s) != 0) return 0;
+    w[0] = s[0x30 / 4], w[1] = s[0x40 / 4], w[2] = s[0x44 / 4], w[3] = s[0x10 / 4];
+    return 1;
 }
 
-void lb_release(void) {
-    if (!lb.users || --lb.users) return;
+/* The table in lb freed (lb zeroed). */
+static void lb_free_all(void) {
     free(lb.tab);
     free(lb.seen);
     lb_free_names();
@@ -684,11 +704,55 @@ void lb_release(void) {
     memset(&lb, 0, sizeof lb);
 }
 
+/* The kept table freed. */
+static void lb_drop_kept(void) {
+    lb_t cur;
+    if (!lbk.tab && !lbk.names && !lbk.spool && !lbk.soff && !lbk.shash) return;
+    cur = lb, lb = lbk;
+    lb_free_all();
+    lb = cur;
+    memset(&lbk, 0, sizeof lbk);
+}
+
+void lb_acquire(void) {
+    unsigned st[4];
+    int ok;
+    if (lb.users++) return;
+    ok = lb_fstat(st); /* (before the file is read) */
+    /* the kept table is the file's */
+    if (ok && lbk.sok && lbk.sver == lb_ver && lbk.st[0] == st[0] && lbk.st[1] == st[1] && lbk.st[2] == st[2] &&
+        lbk.st[3] == st[3]) {
+        lb = lbk, lb.users = 1;
+        memset(&lbk, 0, sizeof lbk);
+        return;
+    }
+    lb_drop_kept();
+    lb_read();
+    if (ok) memcpy(lb.st, st, sizeof st), lb.sver = lb_ver, lb.sok = 1;
+}
+
+void lb_release(void) {
+    if (!lb.users || --lb.users) return;
+    free(lb.seen);
+    lb.seen = (unsigned char *)0;
+    lb_drop_kept();
+    /* kept unseen: the next acquire takes it back while the file is the same */
+    if (lb.sok && lb.sver == lb_ver && lb.n && lb.st[0] <= LB_KEEP_MAX) {
+        lbk = lb, lbk.users = 0;
+        memset(&lb, 0, sizeof lb);
+    } else
+        lb_free_all();
+}
+
 unsigned lb_epoch(void) { return lb_clears; }
+
+unsigned lb_version(void) { return lb_ver; }
 
 void lb_clear(void) {
     if (m1_card_mounted()) unlink(LB_FILE), unlink(LB_TMP);
-    ++lb_clears;
+    ++lb_clears, ++lb_ver;
+    lb.sok = 0;
+    lb_drop_kept();
     free(lb.seen);
     lb.seen = (unsigned char *)0;
     lb.n = 0;
@@ -790,6 +854,7 @@ static int lb_write(void) {
     unsigned *map = lb.nlab ? calloc(lb.nlab, sizeof *map) : (unsigned *)0, i, k = 0, pb = 0, h[7];
     unsigned char *body;
     int r;
+    lb.sok = 0; /* (until the table is written) */
     if ((lb.nlab && !map) || lb_prune_sets()) {
         free(map);
         return -1;
@@ -820,6 +885,9 @@ static int lb_write(void) {
     h[6] = lb_sum(body, k, FNV_SEED);
     r = m1_card_write(CARD_DIR, LB_FILE, LB_TMP, h, LB_HDR, body, k);
     free(body);
+    /* the table is the file just written; a failed write leaves it the table alone */
+    lb.sok = !r && lb_fstat(lb.st);
+    lb.sver = lb_ver;
     return r;
 }
 
@@ -880,6 +948,7 @@ int lb_merge_by(unsigned n, int (*get)(void *ctx, unsigned i, lb_add_t *e), void
     lb.seen = (unsigned char *)0;
     lb.tab = out;
     lb.n = k;
+    ++lb_ver;
     return lb_write();
 }
 
@@ -911,6 +980,7 @@ unsigned lb_pass_end(void) {
     lb.seen = (unsigned char *)0;
     if (gone) {
         lb.n = k;
+        ++lb_ver;
         lb_write();
     }
     return gone;

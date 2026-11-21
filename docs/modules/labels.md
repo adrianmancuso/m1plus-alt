@@ -91,6 +91,12 @@ its size changes.
   prunes nothing.
 - `lb_count` / `lb_name(i)` list the distinct labels.
 - `lb_clear` deletes the file and bumps `lb_epoch`, which resets the Home pass's complete mark.
+- `lb_acquire` reads the file on the first hold; `lb_release` drops it from view on the last.
+  The read trusts the pool's distinct labels (a written file has them). A table that is the file
+  (its size, mtime, nanoseconds and inode taken before the read or after a write) is kept unseen
+  after the last release, for a file of at most `LB_KEEP_MAX` (2 MB). The next first acquire takes
+  it back while the file's state and `lb_version()` are the same; otherwise it is freed and the file
+  read. `lb_version()` counts clears, merges and pruning passes.
 - `lb_path(path)`: the label of the file's entry of any size; NULL when it has none or no entry.
   `lb_same(a, b)`: ASCII case-insensitive equality (0 when either is NULL).
 
