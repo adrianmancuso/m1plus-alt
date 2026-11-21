@@ -22,7 +22,7 @@ the rows are arranged, and `menu.c` sums it into `virtual_h`.
 |---|---|
 | header `pod_sh_head` | label at (10, 17), 300 x 22, 20 px white, never scrolls (ellipsis), insensitive; text key `Recently Played`, so all 13 languages follow. Ink 20..36: 20 px of air above, 8 px below |
 | cell | the Albums grid's own: `GRID_COVER` 144 at x 12 and 164 (`GRID_GAP` 8), first row at y 44 (`SH_TOP`), pitch `GRID_CELL_H` 190 + `GRID_ROW_GAP` 10 |
-| cover | 144 x 144, four 8 px (`GRID_R`) corners blended into black, tile opaque |
+| cover | 144 x 144, four 8 px (`GRID_R`) corners blended into the page colour (`m1_under`), tile opaque |
 | album line | 4 px under the cover, 144 x 22, 18 px white, one line, ellipsis (style from hidden label `pod_sh_title`) |
 | artist line | directly under, 144 x 20, 15 px `#AAAAAA`, one line, ellipsis (`pod_sh_sub`) |
 | below | none (`SH_BOTTOM` 0): scrolled to the end with the bar up, the last line is `MB_GAP` (8) above the pill |

@@ -1245,7 +1245,7 @@ static int al_first(void) {
     return a < 0 ? 0 : a;
 }
 
-/* The covers of a mode: the grid's GRID_COVER px with the shelf's GRID_R corners blended into black (the view is black, tiles stay opaque);
+/* The covers of a mode: the grid's GRID_COVER px with the shelf's GRID_R corners blended into the page's colour (grid_under; tiles stay opaque);
  * the list's LIST_ART px with LIST_R corners cut in the alpha (a pressed row's fill lies behind them). */
 static void al_shape(int list) { grid_shape(&al.g, list ? LIST_ART : GRID_COVER, list ? LIST_R : GRID_R, list); }
 

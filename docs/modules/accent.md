@@ -278,7 +278,9 @@ at the three places the painter gets them instead of editing assets.
 One UI-thread timer (`LIGHT_TICK_MS`, a minute) exists while the background is not Black or the
 accent is not Neutral. Each tick re-evaluates Auto's hour, the kill switch and the bad-boot note.
 A change goes through `pal_apply`: cached images dropped, open tinted pages relit, the window
-manager repainted. Nothing runs per paint but a flag test. This is the payload's one global timer.
+manager repainted. Opaque rounded covers (the grids' tiles, the Daily Mix card) and the Now Playing
+corners are blended into `m1_under()`, the page colour (`pal_map` of black). A page's own paint
+re-blends its kept bitmaps in place when that colour changes; Black gives the old bytes. Nothing runs per paint but a flag test. This is the payload's one global timer.
 
 ## Safety
 

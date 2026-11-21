@@ -14,7 +14,8 @@
  *   paint    grid_paint: the covers, then the album pass and the artist pass (one text style at a time, widget_prepare_text_style on the
  *            user's two hidden labels), for cells first..last in one view's EVT_AFTER_PAINT; grid_blit / grid_text for the Albums list mode.
  *   hit      grid_cell_at: the cell under a point: the cover or its two lines; the gaps and margins are dead.
- *   corners  g->round: the radius of the cover's corners in px (GRID_R for both grids, 0 for the Albums list's small covers), blended into black in the pixels: the tiles stay opaque.
+ *   corners  g->round: the radius of the cover's corners in px (GRID_R for both grids, 0 for the Albums list's small covers), blended in the pixels into the colour the
+ *            page paints (black, or the palette's mapping of it: g->under, grid_under): the tiles stay opaque.
  * The user supplies the albums (the Albums page its sorted stock list, the shelf its recent entries with their cover keys) and the position
  * (origin y of the first row in the view); the scrolling, the timers and the touch stay with the user.
  */
@@ -56,7 +57,8 @@ typedef struct {
     int side; /* the cover size (GRID_COVER, or the Albums list mode's) */
     int round; /* corner radius in px, 0: square */
     int blend; /* 1: the corners are cut in the bitmap's alpha (drawn over a background that changes, the Albums list's
-                                    * pressed row); 0: blended into black once, the tile opaque (both grids lie on black) */
+                                    * pressed row); 0: blended into the page's colour once, the tile opaque (the grids lie on the page) */
+    unsigned under; /* the page's colour the rounded bitmaps are blended into (0x..BBGGRR, m1_under; 0 black) */
     unsigned char corner[GRID_MAX_ROUND * GRID_MAX_ROUND]; /* the top left corner's coverage outside the arc, 0..255 */
     grid_tile_t *tiles; /* n tiles, heap */
     int n;
@@ -79,6 +81,9 @@ void grid_shape(grid_t *g, int side, int round, int blend);
 void grid_free(grid_t *g);
 void grid_drop(grid_t *g); /* every tile and the placeholder dropped (the cover size changes) */
 void grid_placeholder(grid_t *g); /* the placeholder bitmap: the theme's disc reduced like a cover, else flat grey */
+/* The rounded bitmaps (finished tiles and the placeholder) re-blended into the page's colour when it changed (a background, scheme or Light Auto flip); grid_blit and every new
+ * bitmap call it first. Nothing for a grid that cuts its corners in the alpha or has none. */
+void grid_under(grid_t *g);
 
 /* Round artist pictures (a source's Artists rows and artist header, docs/modules/artists.md "Source artists"). */
 #define GRID_PERSON_D 40 /* the Artists rows' circle */

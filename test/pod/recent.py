@@ -1368,4 +1368,72 @@ def refresh_and_fallback_tests(ctx):
     expect(cost[4000] < 20000000 and cost[1000] < cost[4000], f'the payload\'s part of an album-list load is {cost[4000]} instructions for 4000 albums')
 
 
-SECTIONS = [file_and_layout_tests, grid_and_tap_tests, refresh_and_fallback_tests]   # tools/check.py runs each as its own task
+BG_FILE, SCHEME_FILE = '/mnt/data/m1plus/appearance-background', '/mnt/data/m1plus/appearance-scheme'
+NIGHT = 1800000000 + 12 * 3600   # 20:00 (the harness' clock is 08:00 UTC, day)
+
+
+def rgb_word(x): return (x >> 16 & 255, x >> 8 & 255, x & 255)   # offsets.inc 0xRRGGBB
+
+
+class LST(ST):
+    """The shelf with the palette's apply mocked (patch/palette.c pal_apply: the image manager's cache dropped, as the palette's own test has it)."""
+
+    def _hook(self, u, address, size, _):
+        name = self.handlers.get(address)
+        if name in ('image_manager', 'image_manager_unload_all'):
+            self.calls.append((name,))
+            u.reg_write(UC_MIPS_REG_V0, 0x7f000 if name == 'image_manager' else 0)
+            u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+            return
+        return super()._hook(u, address, size, _)
+
+
+def under_tests(ctx):
+    """The rounded corners of the shelf's opaque tiles are blended into the colour the page paints (black as the palette maps it), not into black: Light's paper, a riso scheme's
+    cream by day and its dark paper by night; Black as before, to the byte. A background that changes moves the corners of the tiles made already (the next paint), with no decode."""
+    expect = ctx.expect
+    rgb = (200, 40, 40)
+    cov = minibar.corner_coverage(SH_R)
+    div = lambda t: (t + 1 + (t >> 8)) >> 8   # grid.c's v * a / 255, rounded
+    want = lambda u: [tuple(div(ch * (255 - c)) + div(p * c) for ch, p in zip(rgb, u)) for c in cov]
+    def shelf(fs, wall=None, kill=False):
+        m = LST(ents(1), start=False)
+        m.fs.update(fs)
+        if kill: m.present.add('/mnt/mmc/m1plus-off')
+        if wall is not None: m.wall = wall
+        m.cover(*ALBUMS[0][:2], rgb=rgb)
+        m.start(); m.decode_all(); m.paint()
+        return m
+    def corner(m, bmp=None):
+        data, w, h = m.bitmaps[bmp or next(iter(m.bitmaps))]
+        p = bytes(m.u.mem_read(data, w * h * 4))
+        word = lambda x, y: struct.unpack_from('<I', p, 4 * (y * w + x))[0]
+        return [minibar.rgb_of(word(x, y)) for y in range(SH_R) for x in range(SH_R)], {word(x, y) >> 24 for y in range(SH_R) for x in range(SH_R)}
+    paper, cream, navy = (O['LIGHT_PAPER'],) * 3, rgb_word(O['SCHEME_PAPER']), rgb_word(O['SCH1_NIGHT'])
+    expect(cream == (0xf4, 0xf1, 0xea) and navy != (0, 0, 0), f'the papers: Light {paper}, the riso cream {cream}, Navy & Coral\'s night paper {navy}')
+    for name, fs, wall, u in (('Black', {}, None, (0, 0, 0)), ('Black (saved)', {BG_FILE: b'0\n'}, None, (0, 0, 0)), ('Light', {BG_FILE: b'2\n'}, None, paper),
+                              ('Light Auto by day', {BG_FILE: b'3\n'}, None, paper), ('Light Auto by night', {BG_FILE: b'3\n'}, NIGHT, (0, 0, 0)),
+                              ('Navy & Coral by day', {SCHEME_FILE: b'1\n'}, None, cream), ('Navy & Coral by night', {SCHEME_FILE: b'1\n'}, NIGHT, navy),
+                              ('Light under the kill switch', {BG_FILE: b'2\n'}, None, (0, 0, 0))):
+        m = shelf(fs, wall, kill='kill' in name)
+        got, alpha = corner(m)
+        expect(got == want(u) and got[0] == u and got[-1] == rgb and alpha == {255}, f'{name}: the shelf tile\'s corners are blended into {u}, every pixel opaque ({got[0]}, {got[1]})')
+    # the placeholder (no cache file) the same
+    m = ST(ents(1), start=False); m.fs[BG_FILE] = b'2\n'; m.start(); m.decode_all(); m.paint()
+    expect(len(m.bitmaps) == 1 and corner(m)[0][0] == paper, 'Light: the placeholder\'s corners too')
+    # Light Auto turns dark at 19:00 by the clock: the tiles made by day follow at the next paint, moved in place (no decode)
+    m = shelf({BG_FILE: b'3\n'}, NIGHT - 3600 - 30)   # 18:59:30
+    expect(corner(m)[0] == want(paper), 'Light Auto at 18:59: paper corners')
+    tick = [t for t, ms in m.timers if ms == O['LIGHT_TICK_MS']]
+    expect(len(tick) == 1, 'the palette\'s one-minute tick runs')
+    m.wall += 60; m.calls = []
+    m.call(tick[0], a0=0, count=4000000); m.paint()
+    got = corner(m)[0]
+    expect(all(abs(a - b) <= 1 for g, w_ in zip(got, want((0, 0, 0))) for a, b in zip(g, w_)) and got[0] == (0, 0, 0) and got[-1] == rgb,
+           f'at 19:00 the corners are black again (within 1 of a fresh blend) at the next paint ({got[:2]})')
+    expect(not [c for c in m.calls if c[0] in ('widget_load_image', 'bitmap_create_ex')], 'with no decode and no new bitmap')
+    m.wall += 12 * 3600; m.call(tick[0], a0=0, count=4000000); m.paint()
+    expect(all(abs(a - b) <= 1 for g, w_ in zip(corner(m)[0], want(paper)) for a, b in zip(g, w_)), 'and at 7:00 paper again')
+
+
+SECTIONS = [file_and_layout_tests, grid_and_tap_tests, refresh_and_fallback_tests, under_tests]   # tools/check.py runs each as its own task

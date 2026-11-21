@@ -52,10 +52,32 @@ void grid_free(grid_t *g) {
     g->tiles = (grid_tile_t *)0;
 }
 
+/* The corners of the tiles made so far (the finished ones, art 1, and the placeholder) moved to the page's colour when it is no longer the one they were blended into (g->under):
+ * the background, the scheme or Light Auto's clock changed. A tile is moved in place, never decoded again; an unfinished mosaic is rounded when it is finished. */
+static void grid_move_one(grid_t *g, void *b, unsigned to) {
+    unsigned *px = b ? (unsigned *)bitmap_lock_buffer_for_write(b) : (unsigned *)0;
+    if (!px) return;
+    m1_round_move(px, (unsigned)g->side, (unsigned)g->side, g->corner, (unsigned)g->round, g->under, to);
+    bitmap_unlock_buffer(b);
+}
+
+void grid_under(grid_t *g) {
+    unsigned u;
+    int i;
+    if (g->blend || !g->round || (u = m1_under()) == g->under) return;
+    for (i = 0; g->tiles && i < g->n; ++i)
+        if (g->tiles[i].art == 1) grid_move_one(g, g->tiles[i].bmp, u);
+    grid_move_one(g, g->placeholder, u);
+    g->under = u;
+}
+
 /* A side x side RGBA bitmap, its pixels locked in *px for the caller to fill (then bitmap_unlock_buffer), flagged opaque (a plain blit: the
- * rounded corners are blended into black in the pixels, grid_round) unless the corners are cut in the alpha (g->blend); NULL if it cannot be made. */
+ * rounded corners are blended into the page's colour in the pixels, grid_round) unless the corners are cut in the alpha (g->blend); NULL if it cannot be made. The tiles made
+ * before are moved to the page's colour first (grid_under), so every rounded bitmap of the grid is blended into g->under. */
 static void *grid_bitmap(grid_t *g, unsigned **px) {
-    void *b = bitmap_create_ex(g->side, g->side, g->side * 4, BITMAP_RGBA8888);
+    void *b;
+    grid_under(g);
+    b = bitmap_create_ex(g->side, g->side, g->side * 4, BITMAP_RGBA8888);
     unsigned *d = b ? (unsigned *)bitmap_lock_buffer_for_write(b) : (unsigned *)0;
     if (b && (!d || bitmap_get_line_length(b) != (unsigned)g->side * 4)) {
         if (d) bitmap_unlock_buffer(b);
@@ -67,23 +89,20 @@ static void *grid_bitmap(grid_t *g, unsigned **px) {
     return b;
 }
 
-/* The four corners blended into black, the colour both grids lie on (the Albums view, the menu's list): each channel keeps 255 less the
- * coverage outside the arc, alpha stays 255. Done once per tile, so a frame blits opaque tiles and blends nothing. Pixels the arc leaves
- * whole are skipped; v * a / 255 is (t + 1 + (t >> 8)) >> 8 with t = v * a, exact for every t up to 255 * 255 (no division). */
-#define GRID_DIV255(t) (((t) + 1 + ((t) >> 8)) >> 8)
+/* The four corners blended into the colour the page paints under the grid (g->under: black, or the palette's mapping of it, m1_under), alpha 255 (m1_round_into). Done once per
+ * tile, so a frame blits opaque tiles and blends nothing. With g->blend the corners are cut in the alpha instead: whatever lies behind shows. */
 static void grid_round(grid_t *g, unsigned *px) {
     unsigned k, x, y, r = (unsigned)g->round, s = (unsigned)g->side;
+    if (!g->blend) {
+        m1_round_into(px, s, s, g->corner, r, g->under);
+        return;
+    }
     for (k = 0; r && k < 4; ++k)
         for (y = 0; y < r; ++y)
             for (x = 0; x < r; ++x) {
                 unsigned *p = px + (k & 2 ? s - 1 - y : y) * s + (k & 1 ? s - 1 - x : x),
                          a = 255u - g->corner[y * r + x];
-                if (a == 255) continue;
-                if (g->blend)
-                    *p = (*p & 0xffffff) | a << 24; /* cut in the alpha: whatever lies behind shows */
-                else
-                    *p = 0xff000000u | GRID_DIV255((*p & 255) * a) | GRID_DIV255((*p >> 8 & 255) * a) << 8 |
-                         GRID_DIV255((*p >> 16 & 255) * a) << 16;
+                if (a != 255) *p = (*p & 0xffffff) | a << 24;
             }
 }
 
@@ -459,8 +478,10 @@ void grid_wave_draw(void *canvas, void *wave, int x, int top, int view_h) {
 }
 
 void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h) {
-    void *bmp = t->art == 1 ? t->bmp : g->placeholder;
+    void *bmp;
     int src[4], dst[4];
+    grid_under(g);
+    bmp = t->art == 1 ? t->bmp : g->placeholder;
     grid_blit_from(canvas, bmp, 0, 0, g->side, g->side, x, y, view_h);
     if (bmp && t->load && t->art != 1 &&
         g->spin

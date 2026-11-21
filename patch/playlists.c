@@ -1234,7 +1234,7 @@ static int pl_on_bg(void *ctx, void *e) {
  */
 static int pl_use_grid(void) { return set_read(PLAYLISTS_FILE, '1') != '0'; }
 
-/* The covers of a mode: GRID_COVER px with GRID_R corners blended into black, or LIST_ART px with LIST_R corners cut in the alpha (a pressed row lies behind). */
+/* The covers of a mode: GRID_COVER px with GRID_R corners blended into the page's colour, or LIST_ART px with LIST_R corners cut in the alpha (a pressed row lies behind). */
 static void pl_shape(int list) { grid_shape(&pl.g, list ? LIST_ART : GRID_COVER, list ? LIST_R : GRID_R, list); }
 
 static int pl_first(void) {

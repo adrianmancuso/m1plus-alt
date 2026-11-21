@@ -1228,6 +1228,24 @@ def findings_tests(ctx):
     wash19 = teal(raw)
     expect(wash19 != raw and corners('home_page', b'4\n', b'1\n') == [wash19] * 16, 'on any other page the same call is washed like the page it sits on')
     expect(corners('playing_page', b'4\n', b'0\n') == [raw] * 16 and corners('playing_page', b'0\n', b'1\n') == [raw] * 16, 'Black + Teal and Tinted + Neutral: raw')
+    # the corners under the scrim: the window's colour darkened toward black as the palette maps it (the scrim is a fade the image hook maps to the paper), not toward black
+    def grad_corners(tone, day, bg=None, scheme=None):
+        """m1_corners with a 1 x 1 corner, r 1, side 1, a_top = a_bot = 128 (the scrim's middle), rows 100: the fill colours (the one pixel, once per corner)."""
+        c = LM(bg, scheme=scheme, hook=True)
+        if not day: c.wall = NIGHT
+        t = c.alloc(4); c.u.mem_write(t, b'\xff')
+        for k, v in enumerate((tone, 0, 128, 128, 100)): c.setword(STACK + 16 + 4 * k, v)
+        c.on_top('playing_page'); c.fills = []
+        c.call(PSYMS['m1_corners'], a0=0x7000a000, a1=t, a2=1, a3=1, count=200000)
+        return [f[0] for f in c.fills]
+    tone, keep = 0x2a40a0, 255 - 128   # a cover's tone (a hue: no mapping leaves it) and the scrim's keep
+    mix = lambda c, u: 0xff000000 | sum(((c >> s & 255) * keep + (u >> s & 255) * (255 - keep)) // 255 << s for s in (0, 8, 16))
+    for name, bg, scheme, day, under in (('Black', None, None, True, (0, 0, 0)), ('Light', b'2\n', None, True, (L.PAPER,) * 3),
+                                         ('Navy & Coral by day', None, b'1\n', True, L.scheme_ends('navy-coral', True)[0]),
+                                         ('Navy & Coral by night', None, b'1\n', False, L.scheme_ends('navy-coral', False)[0])):
+        u = word(tuple(under) + (0,))
+        got = grad_corners(tone, day, bg, scheme)
+        expect(got == [mix(tone, u)] * 4, f'{name}: a cover tone\'s corner under the scrim is blended into the page\'s colour {tuple(under)} ({got[0] if got else None:#x})')
 
 
 def press_tests(ctx):
