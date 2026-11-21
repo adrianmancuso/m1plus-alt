@@ -1776,7 +1776,8 @@ int albums_show_label(const char *name, void *over) {
 
 /* An album page's artist tap (patch/albumpage.c; `over` its window): the artist `name`'s albums as the Artists page lists them. Split Artists on (and not the Album Artists view) the split row of
  * that name (as_name_row), else the stock Artists row of that name (none: -1). With our page open (the library's) it swaps in place as albums_show_label does (the same artist shown already: only
- * `over` closes); else albums_open_artist's new page over the album page, Cover Flow if that will not open. 0 once shown, -1 if it could not be. */
+ * `over` closes); else albums_open_artist's new page over the album page, Cover Flow if that window will not open (-1). 0 once shown, -1 if it could not be (`over` stays), -2 when the new page's
+ * asset is not ours (it backed out, as every albums_open_artist caller leaves it: no Cover Flow over a broken install; `over` stays). */
 int albums_show_artist(const char *name, void *over) {
     void *d;
     int r, hop = 0;

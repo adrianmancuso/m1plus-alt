@@ -9,12 +9,13 @@
 int albums_open_src(const lib_src_t *src, void *artist);
 
 int albums_open(void); /* Albums, our page in the mode used last (grid or list) */
-int albums_open_artist(void *artists, unsigned index, unsigned scope); /* 0 once up, -1 when the window will not open */
+/* 0 once up, -1 when the window will not open, -2 asset not ours */
+int albums_open_artist(void *artists, unsigned index, unsigned scope);
 int albums_open_label(
     const char *
         name); /* a record label's albums (patch/labels.h; the name is copied): 0 once up, -1 when the window will not open */
 /* An album page's label tap (`over` its window): our open page swaps in place onto the label (Back returns) and comes over `over`, which closes; else albums_open_label. 0 once shown, -1 not. */
 int albums_show_label(const char *name, void *over);
 /* An album page's artist tap (`over` its window): the artist's albums, Split Artists on its split row, else the stock row of that name; our open page swaps in place as albums_show_label does.
- * 0 once shown, -1 not. */
+ * 0 once shown, -1 not (nothing opened, `over` stays), -2 the new page's asset is not ours (it backed out; nothing else opens, `over` stays). */
 int albums_show_artist(const char *name, void *over);

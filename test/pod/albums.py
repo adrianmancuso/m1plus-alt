@@ -3589,6 +3589,12 @@ def artist_hop_tests(ctx):
                f'{setting!r}: the page closed: a new artist page, nothing restacked ({r}, {nm})')
     r, calls = show(m, '', over)
     expect(r == -1 and not restack(calls), f'an empty name: nothing ({r})')
+    # the page closed and its asset not ours: the new page backs out (-2, as albums_open_artist), no Cover Flow over it, the album page stays
+    m = machine(); m.fs[ALBUMS_FILE] = b'1\n'; m.strings = {'local_allsong': 'All Songs'}; page_tree(m); del m.widgets['label_row_sub']
+    over = m.alloc(0x80)
+    r, calls = show(m, 'Mem B', over)
+    expect(r == -2 and ('navigator_back',) in [c[:1] for c in calls] and not restack(calls) and [c[1] for c in calls if c[0] == 'window_open'] == ['m1plus_albums'],
+           f'an asset that is not ours: -2, the page backs out, nothing else opens, the album page stays ({r}, {[c for c in calls if c[0] == "window_open"]})')
 
 
 SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests,
