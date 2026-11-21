@@ -368,6 +368,8 @@ def table_tests(ctx):
         'a label index past the pool': table([('/a.flac', 10, 3)], pool),
         'a pool short of its count': table(rows, pool)[:-2],
         'an empty name in the pool': table([('/a.flac', 10, 1)], ['']),
+        'a name twice in the pool': table(rows, ['A', 'A']),
+        'a name twice in the pool, case aside': table(rows, ['Warp', 'WARP']),
         'garbage': b'\xff' * 64,
     }
     for what, data in bad.items():
@@ -380,6 +382,12 @@ def table_tests(ctx):
     m = Machine(); m.fs[LBF] = table(rows, pool)
     fn(m, 'lb_acquire')
     expect(lookup(m, '/a.flac', 10) == 'A' and lookup(m, '/b.flac', 20) == 'B', 'a valid file written by the test reads')
+    fn(m, 'lb_release')
+    # many distinct names: the duplicate check is not quadratic (a pairwise check of 4000 names is ~8M compares)
+    many = [f'Label {i:04d}' for i in range(4000)]
+    m = Machine().count(); m.fs[LBF] = table([('/a.flac', 10, 4000)], many)
+    before = m.icount; fn(m, 'lb_acquire', count=400000000); cost = m.icount - before
+    expect(lookup(m, '/a.flac', 10) == 'Label 3999' and fn(m, 'lb_count') == 4000 and cost < 3000000, f'4000 distinct names read, the check linear ({cost} instructions)')
     fn(m, 'lb_release')
 
     # the card out: nothing read, nothing written

@@ -625,6 +625,33 @@ static unsigned lb_sintern(const char *s) {
     return lb.nset;
 }
 
+/* FNV of s with ASCII case folded (cc_nocase's equality): equal names, case aside, hash the same. */
+static unsigned lb_fold_hash(const char *s) {
+    unsigned h = FNV_SEED;
+    for (; *s; ++s) h = (h ^ (unsigned)(*s >= 'A' && *s <= 'Z' ? *s + 32 : (unsigned char)*s)) * FNV_PRIME;
+    return h;
+}
+
+/* 1 when the nl names in lb.names are distinct, case aside (lb_intern's rule: lb_write never writes two): one pass over an open-addressed hash of the folded names, not a pairwise check;
+ * 0 for a duplicate or no memory for the hash. */
+static int lb_names_distinct(unsigned nl) {
+    unsigned slots = 64, i, j;
+    unsigned short *hs;
+    while (slots < nl * 2) slots *= 2;
+    if (!nl) return 1;
+    if (!(hs = calloc(slots, sizeof *hs))) return 0;
+    for (i = 0; i < nl; ++i) {
+        for (j = lb_fold_hash(lb.names[i]) & (slots - 1); hs[j]; j = (j + 1) & (slots - 1))
+            if (!cc_nocase(lb.names[hs[j] - 1], lb.names[i])) {
+                free(hs);
+                return 0;
+            }
+        hs[j] = (unsigned short)(i + 1);
+    }
+    free(hs);
+    return 1;
+}
+
 static void lb_read(void) {
     long size = m1_card_mounted() ? cc_file_size(LB_FILE) : 0;
     unsigned char *buf;
@@ -669,7 +696,7 @@ static void lb_read(void) {
                 ++lb.nlab;
             s += l + 1;
         }
-        if (ok && s != pool + pb) ok = 0;
+        if (ok && (s != pool + pb || !lb_names_distinct(nl))) ok = 0;
         for (i = 0; ok && i < ns; ++i) { /* the same for the sets, each distinct */
             unsigned l = 0;
             while (s + l < spool + sb && s[l]) ++l;
