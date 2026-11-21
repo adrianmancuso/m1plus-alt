@@ -41,6 +41,7 @@
 #include "stock.h"
 #include "home.h"
 #include "covercache.h"
+#include "labels.h"
 #include "common.h"
 #include "grid.h"
 #include "podcasts.h"
@@ -526,6 +527,15 @@ static int rc_tried(unsigned id) {
     return 0;
 }
 
+/* The entry's artist from its album row: the album's artist (labels.h lb_album_artist: the row's first track's album side while the caller holds
+ * the table, else the row's artist). 1 when it changed. */
+static int rc_artist(ent_t *e, void *row) {
+    char aa[LB_ALBUM_ARTIST], was[RC_STR];
+    memcpy(was, e->artist, sizeof was);
+    rc_copy(e->artist, sizeof e->artist, lb_album_artist(row, aa, sizeof aa));
+    return strcmp(was, e->artist) != 0;
+}
+
 static void rc_resolve(unsigned i) {
     ent_t *e = &rc.ent[i];
     void *albums, *row;
@@ -539,7 +549,9 @@ static void rc_resolve(unsigned i) {
     if (row) {
         e->ckey = cc_album_key(row);
         e->res = 1;
-        rc_copy(e->artist, sizeof e->artist, cc_str(row, REC_ARTIST));
+        lb_acquire();
+        rc_artist(e, row);
+        lb_release();
     }
     deque_destroy(albums);
     if (row) rc_save();
@@ -554,18 +566,20 @@ int recent_rekey(void *albums, unsigned *rows) {
     int n = 0;
     if (!albums) return 0;
     if (!rc.loaded) rc_load();
+    if (rc.n) lb_acquire(); /* the albums' artists */
     for (i = 0; i < rc.n; ++i) {
         ent_t *e = &rc.ent[i];
         int at = rc_find(albums, e, 0);
         void *row = at >= 0 ? deque_at(albums, (unsigned)at) : (void *)0;
         if (!row) continue;
         if (rows && i < SH_TILES) rows[n++] = (unsigned)at;
+        changed |= rc_artist(e, row); /* (a name the labels scan read since is taken too) */
         if (e->res && e->ckey == cc_album_key(row)) continue;
         e->ckey = cc_album_key(row);
         e->res = 1;
-        rc_copy(e->artist, sizeof e->artist, cc_str(row, REC_ARTIST));
         changed = 1;
     }
+    if (rc.n) lb_release();
     if (changed) {
         rc_save();
         recent_refresh();

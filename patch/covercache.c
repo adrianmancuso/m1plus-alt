@@ -908,10 +908,12 @@ static int so_tkey_cmp(unsigned a, unsigned b) {
     return d ? (so_rev ? -d : d) : a < b ? -1 : a > b;
 }
 
-/* The key texts of the albums being sorted: even i the artist of row i / 2, odd i its title. */
+/* The key texts of the albums being sorted: even i the artist of row i / 2 (a library row's first track's album side, labels.h lb_album_side, the table held by so_order; else its
+ * REC_ARTIST), odd i its title. */
 static const char *so_text(const void *ctx, unsigned i) {
     void *r = ((void *const *)ctx)[i / 2];
-    return cc_str(r, i & 1 ? REC_ALBUM : REC_ARTIST);
+    const char *s = i & 1 || so_src ? (const char *)0 : lb_album_side(cc_str(r, REC_PATH));
+    return s ? s : cc_str(r, i & 1 ? REC_ALBUM : REC_ARTIST);
 }
 
 /* The album titles being sorted: i the title of row i. */
@@ -1094,6 +1096,7 @@ static void so_rec_stats(unsigned n) {
 static unsigned *so_order(void *albums, int mode, int rev, int src, unsigned **ykeep) {
     unsigned n = albums ? deque_size(albums) : 0, i;
     unsigned *v;
+    int held = 0;
     if (!n) return (unsigned *)0;
     so_rev = rev, so_src = src;
     v = calloc(n, sizeof *v);
@@ -1102,9 +1105,10 @@ static unsigned *so_order(void *albums, int mode, int rev, int src, unsigned **y
     so_rank = so_year = (unsigned *)0;
     if (v && so_rec) {
         for (i = 0; i < n; ++i) v[i] = i, so_rec[i] = deque_at(albums, i);
-        if (mode == CC_SORT_ARTIST)
+        if (mode == CC_SORT_ARTIST) {
+            if (!src) lb_acquire(), held = 1; /* the album sides (the keys point into the table until they are freed) */
             so_key = cc_name_keys(2 * n, so_text, so_rec);
-        else if (mode == CC_SORT_TITLE)
+        } else if (mode == CC_SORT_TITLE)
             so_key = cc_name_keys(n, so_title, so_rec);
         else {
             so_rank = calloc(n, sizeof *so_rank), so_year = calloc(n, sizeof *so_year);
@@ -1123,6 +1127,7 @@ static unsigned *so_order(void *albums, int mode, int rev, int src, unsigned **y
                                              : so_year_cmp);
     free(so_rec);
     if (mode == CC_SORT_ARTIST || mode == CC_SORT_TITLE) free((void *)so_key);
+    if (held) lb_release();
     free(so_rank);
     if (ykeep && v && mode == CC_SORT_YEAR && so_year)
         *ykeep = so_year; /* (the Year order's scan already read them) */

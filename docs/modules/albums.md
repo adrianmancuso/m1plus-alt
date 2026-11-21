@@ -62,8 +62,9 @@ headings in this order, each only when it has albums: **Members**, **Albums**, *
   rail (`az.norail`). With Section Headers off the sections' order stays, without headings. Headings
   are not tappable. The heading keys (`al_sec_keys`) are translated in 13 languages.
 - Second line (`al_tile`, grid and list): under **Albums** the album's year, as on a flat artist
-  page; under Collaborations, Appears on, Groups and Also known as the album row's artist
-  (`REC_ARTIST`), as on the library's Albums page, or the year when that field is empty.
+  page; under Collaborations, Appears on, Groups and Also known as the album's artist
+  ([labels](labels.md#album-artist) `lb_album_artist`), as on the library's Albums page, or the year
+  when that is empty.
 - **Members** (a group's page only): one tile or row per member the library names
   ([artists](artists.md#sections)), in `groups.txt` order, with the placeholder cover and no second
   line. A tap swaps the page to that member in place, from its top: with Split Artists on, or off
@@ -145,6 +146,7 @@ header without it. The library page keeps the large title.
 | Scrolling | `albums_listview` > `albums_scrollview` > `view_grid`, plus `scroll_bar_m` |
 | Large title | `al_title`, first child of `view_grid`: 32 px white at x 12, 296 wide, `SG_TITLE_H` 52 px high, insensitive; "Albums", or the artist's name. It scrolls with the content, so every row, cell and hit test starts `AL_TOP` (= `SG_TITLE_H`) down; `al_coff()` (offset less 52) is what paint, loader and `al_first` use. A touch on it opens nothing. A mode switch keeps the first album at the top |
 | Small title | `label_title` in the navbar, hidden at rest; shown from `SG_COLLAPSE` 46 (`m1_title_gone`; 132 under a source artist's circle, 36 under a header without one) from the scroll_view's `EVT_SCROLL`, with `img_nb_fade` while the offset is above 0. Without scroll events it stays shown |
+| Artist line | the album's artist ([labels](labels.md#album-artist) `lb_album_artist`): a local page holds the labels table from open to destroy; a source's page shows the row's artist |
 | Grid | two 144 px covers, 12 px margins, 8 px column gap; 190 px cells on a 200 px pitch; album 18 px white, artist 15 px grey, one ellipsized line each; corners 8 px blended into black |
 | List | 64 px rows, 52 px covers at (10, 6), text from x 74 to x 278 (`LIST_TEXT_W_CHEV`), title 21 px, artist 18 px; hairline to x 310 (`LIST_HAIR_END`); grey chevron at x 288 (`LIST_CHEV_X`) marks that a row opens a page; corners 4 px in the bitmap alpha |
 | Navbar | Back, small title (x 58 to 168), one glass capsule: Cover Flow 168, "..." 214, Now Playing 260 (46 / 46 / 60 px). No Search button (it is the card's first row). A library source without Cover Flow (`LS_CAP_COVERFLOW`) hides 168, the "..." takes the left cap at 214 and the title runs to 214; without `LS_CAP_SEARCH` the card has sorts and Grid / List only |
@@ -260,8 +262,11 @@ Title and Artist A-Z, Recently Added and Year newest first.
   by value, symbols and scripts with no initial first under "#"; ties keep the stock position; with no memory for the keys, the stock list, backwards for Z-A).
   Stock's own title comparator puts symbol-led titles after Z and kana after Latin, which no section
   labelling can show.
-- **Artist**: the album row's artist, then title, each by the name order
-  ([artists](artists.md) "Order and the album Artist rule"). Unknown Album (id -1) is last.
+- **Artist**: the album's artist (a local row's first-track album side, `lb_album_side`, else the
+  row's artist; [labels](labels.md#album-artist)), then title, each by the name order
+  ([artists](artists.md) "Order and the album Artist rule"). Unknown Album (id -1) is last. The
+  sort holds the labels table while it builds its keys; 4,000 albums cost about 37.9M payload
+  instructions with an album side each, against 34.6M without a table.
 - **Recently Added** ranks each album by its newest song (`time_create`), **Year** by the earliest
   year tag (1000..2999) among its tracks, newest first, albums with no year last. Both read the
   library song list once (`loadLocalClassList(0xf001)` under `sort_flag` 3; the flag and browsing

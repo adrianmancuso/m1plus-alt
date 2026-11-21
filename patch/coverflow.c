@@ -40,6 +40,7 @@
 #include "home.h"
 #endif
 #include "covercache.h"
+#include "labels.h"
 #include "nextalbum.h"
 #include "common.h"
 #include "fnv.h"
@@ -319,6 +320,7 @@ static struct {
     /* the snap animation: from and to offsets, its start (time_now_ms) and length, and its timer */
     int snap_from, snap_to, snap_ms;
     unsigned snap_t0, snap_timer;
+    int lbheld; /* the labels table is held for the captions' album artists (album_artist), released with the page */
 } cf __attribute__((section(".scratch")));
 
 /* The depth renderer's state: the frame, the textures of the covers around the visual position
@@ -649,13 +651,20 @@ static void caption_line(unsigned *d, int pitch, void *canvas, void *label, cons
     caption(d, pitch, canvas, s, (int)len, y, rgb);
 }
 
+/* An album's artist line: its album artist (labels.h lb_album_artist: its first track's album side, else REC_ARTIST); the card's artist as it is. */
+static const char *album_artist(void *r, char *buf, unsigned size) {
+    return cf.lbheld && !is_card(r) ? lb_album_artist(r, buf, size) : cc_str(r, REC_ARTIST);
+}
+
 /* The centre album's two caption lines, in the labels' own sizes and colours (tools/pod_ui.py). */
 static void captions_land(unsigned *d, int pitch, void *canvas) {
+    char aa[LB_ALBUM_ARTIST];
     void *r = album_at((unsigned)cf.album);
     if (!r) return;
     caption_line(d, pitch, canvas, cf.name, is_card(r) ? TR("All albums") : cc_str(r, REC_ALBUM), CFL_ALBUM_Y,
                  ui_ink(0xffffffffu) & 0xffffffu);
-    caption_line(d, pitch, canvas, cf.artist, cc_str(r, REC_ARTIST), CFL_ARTIST_Y, ui_ink(0xffaaaaaau) & 0xffffffu);
+    caption_line(d, pitch, canvas, cf.artist, album_artist(r, aa, sizeof aa), CFL_ARTIST_Y,
+                 ui_ink(0xffaaaaaau) & 0xffffffu);
 }
 
 /* The touch layer's EVT_AFTER_PAINT: the frame, from resident textures only (an artist's shelf
@@ -699,8 +708,9 @@ static void flat_cover(void *img, unsigned i, int near) {
 
 /* Album over artist under the covers; the card is All albums over the artist. */
 static void captions(void *r) {
+    char aa[LB_ALBUM_ARTIST];
     widget_set_text_utf8(cf.name, is_card(r) ? TR("All albums") : cc_str(r, REC_ALBUM));
-    widget_set_text_utf8(cf.artist, cc_str(r, REC_ARTIST));
+    widget_set_text_utf8(cf.artist, album_artist(r, aa, sizeof aa));
 }
 
 static void show_album(void) {
@@ -1386,6 +1396,8 @@ static int on_destroy(void *ctx, void *e) {
     free(cf.lrow);
     cf.albums = cf.artist_row = (void *)0;
     cf.keys = cf.order = cf.lrow = (unsigned *)0;
+    if (cf.lbheld) lb_release();
+    cf.lbheld = 0;
     cf.win = cf.covers = cf.slide = cf.input = cf.name = cf.artist = (void *)0;
     cf.status = cf.cancel = cf.songs = (void *)0;
     cf.screen = CF_COVERS;
@@ -1438,6 +1450,7 @@ static int open_page(void) {
     cf.win = window_open("m1plus_cover");
     if (!cf.win) return -1;
     widget_on(cf.win, EVT_DESTROY, on_destroy, (void *)0);
+    lb_acquire(), cf.lbheld = 1; /* the captions' album artists (released with the page) */
     widget_on(cf.win, EVT_KEY_DOWN, on_volkey, (void *)0);
     widget_on(cf.win, EVT_KEY_UP, on_volkey, (void *)0);
     m1_bind(cf.win, "btn_return", on_back, (void *)0);

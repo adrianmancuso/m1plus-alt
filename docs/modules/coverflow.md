@@ -43,7 +43,10 @@ album-artist/folder, the audiobook filter, the ffmpeg WebP fallback, wheel/ringn
 - **Captions:** `label_album` / `label_artist` are `hscroll_label`s set up like Now Playing's info
   lines (22 px white, 18 px `#AAAAAA`, centred, back-and-forth scroll for long titles). They are
   insensitive and never hidden, and lie over the frame's black rows, so a tap on the name reaches
-  the touch layer.
+  the touch layer. The artist caption is the album's artist ([labels](labels.md#album-artist)
+  `lb_album_artist`; a card keeps its own text): the page holds the labels table from open to
+  destroy. The album list (`patch/covlist.c`) and the iPod's Cover Flow screen (`patch/ipod_cf.c`)
+  do the same while open.
 - **Repaint:** AWTK paints dirty rectangles only and the stock `slide_menu` invalidates just its
   own rectangle, so every offset or album change calls `widget_invalidate_force` on the touch layer
   (`redraw()`, always the frame's rectangle).

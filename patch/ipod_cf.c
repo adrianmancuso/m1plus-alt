@@ -17,6 +17,7 @@
 #include "stock.h"
 #include "home.h"
 #include "covercache.h"
+#include "labels.h"
 #include "coverflow.h"
 #include "common.h"
 #include "i18n.h"
@@ -51,11 +52,13 @@ static struct {
     unsigned count;
     unsigned bg;
     unsigned t0; /* the last time the slide moved (ms) */
+    int lbheld; /* the labels table is held for the caption's album artist (labels.h lb_album_artist) while it is up */
 } ipcf __attribute__((section(".scratch")));
 
 void ipcf_close(void) {
     if (ipcf.frame) bitmap_destroy(ipcf.frame);
     if (ipcf.tex) free(ipcf.tex);
+    if (ipcf.lbheld) lb_release();
     memset(&ipcf, 0, sizeof ipcf);
 }
 
@@ -76,6 +79,7 @@ int ipcf_open(void *win) {
     for (i = 0; i < TEXELS; ++i) p[i] = 0xff2b2b2bu; /* until the theme's disc loads */
     cc_decode(win, "ipod_placeholder", 0, ART_SIZE, 1, p);
     ipcf.dir = 1, ipcf.more = 1;
+    lb_acquire(), ipcf.lbheld = 1;
     return 1;
 }
 
@@ -206,6 +210,7 @@ static void caption(void *canvas, const char *utf8, int y) {
  * centre cover and its artist in style (the list rows' dark text). list is NULL while the stock list is stale (nothing). */
 void ipcf_paint(void *canvas, void *list, unsigned count, void *style) {
     const unsigned *ring[CF_RING];
+    char aa[LB_ALBUM_ARTIST];
     int c, frac, j, src[4], dst[4];
     void *r;
     if (!ipcf.frame || !list) return;
@@ -239,5 +244,5 @@ void ipcf_paint(void *canvas, void *list, unsigned count, void *style) {
     canvas_draw_image(canvas, ipcf.frame, src, dst);
     r = deque_at(list, (unsigned)c);
     caption(canvas, cc_str(r, REC_ALBUM), IPCF_CAP_Y);
-    caption(canvas, cc_str(r, REC_ARTIST), IPCF_CAP_Y + IPCF_CAP_H);
+    caption(canvas, ipcf.lbheld ? lb_album_artist(r, aa, sizeof aa) : cc_str(r, REC_ARTIST), IPCF_CAP_Y + IPCF_CAP_H);
 }

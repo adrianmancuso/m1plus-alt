@@ -65,6 +65,7 @@ static struct {
     void *hlabel; /* ab_label (optional): the record label after the meta line's text, in the accent */
     char lb[LB_MAX]; /* that label (the first track's, lb_path), "" for none: the line is today's, no tap */
     int lbheld; /* the labels table is acquired (the stock library's page) */
+    char aa[LB_ALBUM_ARTIST]; /* the artist line's album artist (ab_line) */
     int down_lb; /* a press began on the meta line while it names a label */
     char an[LB_NAMES + AB_NAMES]; /* the artist line's names (ab_artist_ranges), each ended by a NUL */
     struct {
@@ -638,6 +639,13 @@ static const char *ab_artist(void) {
     return (const char *)ab.ci + (ab.cls == CLASS_14 ? CLASSINFO_ARTIST_14 : CLASSINFO_ARTIST);
 }
 
+/* The artist line of the stock library's page: the album's artist (its first track's album side, labels.h lb_album_artist) when it has one, else the field; a composer's album keeps
+ * the field. */
+static const char *ab_line(void) {
+    void *t = ab.lbheld && ab.cls != CLASS_14 && ab.count && ab.list ? deque_at(ab.list, 0) : (void *)0;
+    return t && lb_album_side(cc_str(t, REC_PATH)) ? lb_album_artist(t, ab.aa, sizeof ab.aa) : ab_artist();
+}
+
 /* "1959 . 8 tracks" when a track carries a year (the first that does), else "8 tracks". */
 static void ab_meta(char *out, unsigned size) {
     int year = 0;
@@ -743,7 +751,7 @@ static int ab_prefix_w(unsigned *w, int n) {
  * the text does not hold has no target; none found, the whole line is the first name's. Else the whole line is the field's (the stock Artists row of it; in the Artists view only when a
  * track carries the field). None on a source's page, a composer's album or while the tracks are not read. */
 static void ab_artist_ranges(void) {
-    const char *field = ab_artist(), *p;
+    const char *field = ab_line(), *p;
     const unsigned *t;
     unsigned w[AB_AW + 1], i;
     int n = 0, k, j, s[AB_NAMES], e[AB_NAMES], x0[AB_NAMES], x1[AB_NAMES], off[AB_NAMES], m = 0;
@@ -795,7 +803,7 @@ static void ab_texts(void) {
         widget_set_text_utf8(ab.hartist, cc_str(row, REC_ARTIST));
     } else {
         widget_set_text_utf8(ab.hname, (const char *)ab.ci + CLASSINFO_ALBUM);
-        widget_set_text_utf8(ab.hartist, ab_artist());
+        widget_set_text_utf8(ab.hartist, ab_line());
     }
     ab_artist_ranges();
     if (ab.wait)
@@ -1310,7 +1318,7 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
         return -2;
     }
     ab.fg = 1;
-    if (!src && ab.hlabel) { /* the record labels' table for the meta line (released with the page) */
+    if (!src) { /* the labels table for the artist line and the meta line's label (released with the page) */
         lb_acquire();
         ab.lbheld = 1;
     }

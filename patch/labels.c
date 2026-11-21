@@ -831,6 +831,41 @@ const char *lb_names(const char *path) {
     return at >= 0 && lb.tab[at].set ? lb.spool + lb.soff[lb.tab[at].set - 1] : (const char *)0;
 }
 
+const char *lb_album_side(const char *path) {
+    const char *t = lb_names(path);
+    if (!t) return (const char *)0;
+    while (*t && *t != LB_SEP_SIDE) ++t;
+    if (!*t) return (const char *)0;
+    if (*++t == LB_SPLIT) ++t;
+    return *t ? t : (const char *)0;
+}
+
+/* n bytes of s after out's used bytes, as many as fit before size - 1 (not inside a character); 0 when it did not all fit. */
+static int lb_join(char *out, unsigned size, unsigned *used, const char *s, unsigned n) {
+    unsigned room = size - 1 - *used, k = n < room ? n : room;
+    if (k < n)
+        while (k && ((unsigned char)s[k] & 0xc0) == 0x80) --k;
+    memcpy(out + *used, s, k);
+    *used += k;
+    out[*used] = 0;
+    return k == n;
+}
+
+const char *lb_album_artist(void *rec, char *out, unsigned size) {
+    const char *s = rec ? lb_album_side(cc_str(rec, REC_PATH)) : (const char *)0, *p, *e;
+    unsigned used = 0, names = 1, k = 0;
+    if (!s || !out || size < 2) return rec ? cc_str(rec, REC_ARTIST) : "";
+    for (p = s; *p; ++p) names += *p == LB_SEP_NAME;
+    out[0] = 0;
+    for (p = s;; p = e + 1, ++k) {
+        for (e = p; *e && *e != LB_SEP_NAME; ++e) {
+        }
+        if (k && !lb_join(out, size, &used, k + 1 == names ? " & " : ", ", k + 1 == names ? 3 : 2)) break;
+        if (!lb_join(out, size, &used, p, (unsigned)(e - p)) || !*e) break;
+    }
+    return out;
+}
+
 int lb_current(void) {
     unsigned m = 0;
     int fd = open(LB_FILE, O_RDONLY, 0), ok;

@@ -51,6 +51,10 @@ the label, comes to the top and this page closes; Back there returns to the Albu
 view ([albums](albums.md#by-sections)). A drag scrolls,
 and select mode, no label or the title line open nothing.
 
+The artist line of a library page is the album's artist (`ab_line`: the first track's album side
+joined by [labels](labels.md#album-artist) `lb_album_artist`), else the class row's artist field; a
+composer's album and a source's page keep the field. The taps below read the line as shown.
+
 A tap on the artist line (content y 246..265, x 17..303; the line stays grey) opens that artist's
 albums (`albums_show_artist(name, ab.win)`), with Back as for the label. With Split Artists on (not
 Album Artists) the names are `as_album_names` ([artists](artists.md#split-index)): the first track's
@@ -62,8 +66,8 @@ line open the first name. Split off or Album Artists: the whole line opens the l
 field. In the Artists view the line is a target only when a track of the album carries the field
 as its artist (that track's Artists row exists); in Album Artists the rows are not known without a
 query that would replace the page's list, so the line stays a target (no row: nothing). A source's page, a composer's album (`CLASS_14`), select mode, loading and a
-drag open nothing. Preview: `tools/preview/preview_albumartist.py`. The page holds the labels
-table (`lb_acquire` / `lb_release`) while it is open. Reading it when nothing else holds it adds
+drag open nothing. Preview: `tools/preview/preview_albumartist.py`. A library page holds the labels
+table (`lb_acquire` / `lb_release`) while it is open, with or without the label widget. Reading it when nothing else holds it adds
 about 0.4M payload instructions to the open's 7.3M with 2,000 files and 300 labels; a table kept
 since the last release ([labels](labels.md)) is taken back for a few hundred.
 

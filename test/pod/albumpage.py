@@ -1455,17 +1455,22 @@ def artist_tests(ctx):
     for field in ('Simon & Garfunkel', 'Miles Davis'):
         m = artist_machine(field)
         expect(at(m, tx) == field and at(m, tx + tw - 1) == field, f'one name ({field!r}: an exception is one): the whole line is its target')
-    # the tags: the album side (ALBUMARTISTS) first, else the track side (ARTISTS)
+    # the tags: the album side (ALBUMARTISTS) first, else the track side (ARTISTS); the line shows the album side (album_artist_tests), so its names are all in the text
+    tagged = 'Graham Lambkin, Jason Lescalleet & Kye'
     m = artist_machine('Graham Lambkin & J. L. & Kye', names='Nobody\x1eGraham Lambkin\x1fJason Lescalleet\x1fKye')
+    x0 = tx   # (304 px: wider than the line, so it starts at the left)
+    expect(utf(m.wtext[m.widgets['ab_artist']]) == tagged and (at(m, x0 + 119), at(m, x0 + 120), at(m, x0 + 267), at(m, x0 + 268)) == ('Graham Lambkin', 'Jason Lescalleet', 'Jason Lescalleet', 'Kye'),
+           f'ALBUMARTISTS: the line is the tag names and each opens its own page ({at(m, x0 + 119)}, {at(m, x0 + 120)}, {at(m, x0 + 267)}, {at(m, x0 + 268)})')
+    m = artist_machine('Graham Lambkin & J. L. & Kye', names='Graham Lambkin\x1fJason Lescalleet\x1fKye\x1e')
     x0 = org('Graham Lambkin & J. L. & Kye')
     expect((at(m, x0 + 155), at(m, x0 + 156), at(m, tx + tw - 1)) == ('Graham Lambkin', 'Kye', 'Kye'),
-           f'ALBUMARTISTS: the tag names; one the text does not hold ("Jason Lescalleet" as "J. L.") has no target, its neighbours meet in the middle ({at(m, x0 + 155)}, {at(m, x0 + 156)})')
+           f'ARTISTS: the field shown; a name the text does not hold ("Jason Lescalleet" as "J. L.") has no target, its neighbours meet in the middle ({at(m, x0 + 155)}, {at(m, x0 + 156)})')
     m = artist_machine('Kye feat. Graham Lambkin', names='Graham Lambkin\x1fKye\x1e')
     x0 = org('Kye feat. Graham Lambkin')
     expect((at(m, x0 + 51), at(m, x0 + 52)) == ('Kye', 'Graham Lambkin'), 'ARTISTS (no album side): the track side\'s names, placed where the text has them')
     m = artist_machine('Graham Lambkin', names='Darren Smith\x1eGraham Lambkin')
     expect(at(m, tx) == 'Graham Lambkin', 'the album side wins over the track side')
-    m = artist_machine('Graham Lambkin', names='\x1eSomeone Else\x1fAnother')
+    m = artist_machine('Graham Lambkin', names='Someone Else\x1fAnother\x1e')
     expect(at(m, tx) == 'Someone Else' and at(m, tx + tw - 1) == 'Someone Else', 'no name found in the text: the whole line is the first name\'s')
     m = artist_machine('Graham Lambkin & Jason Lescalleet', names='\x1e\x1dGraham Lambkin & Jason Lescalleet')
     x0 = org(duo)
@@ -1506,5 +1511,48 @@ def artist_tests(ctx):
     expect(at(m, tx) is None and at(m, tx + tw - 1) is None, 'a source\'s page: nothing')
 
 
+def album_artist_tests(ctx):
+    """15. The artist line is the album's artist (docs/modules/labels.md "Album artist"): the first track's album side (ALBUMARTISTS / album artist), joined "A & B", "A, B & C",
+    a split single value as it is; else the field (no entry, no album side). Gentle Fire's Explorations (the tracks' artist the composer) and Sub Rosa's Spectra Ex Machina
+    (a compilation whose first track names its reader) as tagged."""
+    expect = ctx.expect
+    tx, tw = O['AH_TEXT_X'], O['AH_TEXT_W']
+    line = lambda m: utf(m.wtext[m.widgets['ab_artist']])
+    def at(m, x):
+        m.calls.clear(); tap(m, x, O['AH_ARTIST_Y'] + 8)
+        got = [c[1] for c in m.calls if c[0] == 'albums_show_artist']
+        return got[0] if len(got) == 1 else got or None
+    for field, names, want, why in (('Christian Wolff', 'Christian Wolff\x1eGentle Fire', 'Gentle Fire', 'Explorations: aART / ALBUMARTISTS Gentle Fire, the first track by Christian Wolff'),
+                                    ('Sir Arthur Conan Doyle', 'Sir Arthur Conan Doyle\x1e\x1dVarious Artists', 'Various Artists', 'Spectra Ex Machina: TPE2 Various Artists (one value)'),
+                                    ('Anna', 'Anna\x1eAnna\x1fBen', 'Anna & Ben', 'two album artists'),
+                                    ('Anna', '\x1eAnna\x1fBen\x1fCara', 'Anna, Ben & Cara', 'three album artists'),
+                                    ('Graham Lambkin, Jason Lescalleet', '\x1e\x1dGraham Lambkin, Jason Lescalleet', 'Graham Lambkin, Jason Lescalleet', 'a split single value as it is'),
+                                    ('Miles Davis', 'Miles Davis\x1e', 'Miles Davis', 'no album side: the field'),
+                                    ('Miles Davis', None, 'Miles Davis', 'no labels entry: the field')):
+        m = artist_machine(field, names=names)
+        expect(line(m) == want, f'{why}: the line says {want!r} ({line(m)!r})')
+        m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # its taps: Split Artists on, each name; the Album Artists view, the name shown; Split off in the Artists view, the name when a track of the album carries it
+    m = artist_machine('Christian Wolff', names='Christian Wolff\x1eGentle Fire')
+    expect(at(m, tx) == 'Gentle Fire' and at(m, tx + tw - 1) == 'Gentle Fire', f'Split Artists on: the line opens Gentle Fire ({at(m, tx)})')
+    m = artist_machine('Christian Wolff', names='Christian Wolff\x1eGentle Fire', atype=1)
+    expect(at(m, tx) == 'Gentle Fire', f'the Album Artists view: the line opens Gentle Fire ({at(m, tx)})')
+    for last, want in (('Christian Wolff', None), ('Gentle Fire', 'Gentle Fire')):
+        m = album_machine(artist='Christian Wolff')
+        m.setword(m.songs[-1] + O['REC_ARTIST'], m.cstr(last))
+        m.fs[SPLIT_OFF[0]] = b'0\n'; m.setword(pod.DATA['ARTIST_TYPE'][0], 0)
+        m.fs[LBF] = sibling('labels').table([('/mnt/mmc/m/0.flac', 10, 0, 1)], [], sets=['Christian Wolff\x1eGentle Fire'])
+        m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
+        assert open_album(m)[0] == 0
+        expect(line(m) == 'Gentle Fire' and at(m, tx) == want,
+               f'Split off, the Artists view, the last track by {last}: {"Gentle Fire" if want else "no target (no Artists row)"} ({at(m, tx)})')
+    # the table is held for the page's life and released with it
+    m = artist_machine('Christian Wolff', names='Christian Wolff\x1eGentle Fire')
+    held = lambda: m.call(PSYMS['lb_names'], a0=m.cstr('/mnt/mmc/m/0.flac'), count=400000) != 0
+    up = held()
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    expect(up and not held(), f'the labels table is held while the page is up and released with it ({up})')
+
+
 SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, label_tests,
-            artist_tests]   # tools/check.py runs each as its own task
+            artist_tests, album_artist_tests]   # tools/check.py runs each as its own task

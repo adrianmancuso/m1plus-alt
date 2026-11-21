@@ -23,6 +23,7 @@
 #include "stock.h"
 #include "home.h"
 #include "covercache.h"
+#include "labels.h"
 #include "libsrc.h"
 #include "ipod_theme.h"
 #include "ipod_render.h"
@@ -167,6 +168,7 @@ static struct {
     unsigned pc_img[32]; /* bitmap_t is 0x48 bytes */
     int pc_img_ok, pc_any;
     unsigned sig[5]; /* the last painted values of the timer's look: battery, play state, track, position, queue */
+    int lbheld; /* an album list is in front: the labels table is held for its rows' album artists (labels.h lb_album_artist) */
 } ip __attribute__((section(".scratch")));
 
 /* ---------------------------------------------------------------------------
@@ -476,6 +478,10 @@ static int ip_run(int d) {
 static void ip_load(void) {
     struct lvl *l = ip_top();
     void *list;
+    int albums = l->kind == K_ALBUMS || l->kind == K_ARTIST_ALBUMS;
+    if (albums && !ip.lbheld) lb_acquire();
+    if (!albums && ip.lbheld) lb_release();
+    ip.lbheld = albums;
     ip.list = ip.first = (void *)0;
     ip.count = 0;
     ip_pc_trim();
@@ -1377,8 +1383,10 @@ static void ip_paint_list(void *canvas, int kind) {
                     ip_fill(canvas, 0, y, IP_ROW_ART, IP_ROW_ART, ip_theme_colors()->rule);
                 if (kind == K_PLAYLISTS)
                     snprintf(sub, sizeof sub, "%s", TR("Playlists"));
-                else
-                    snprintf(sub, sizeof sub, "%s", cc_str(rec, REC_ARTIST));
+                else { /* the album's artist (its first track's album side, else the field) */
+                    const char *aa = ip.lbheld ? lb_album_artist(rec, sub, sizeof sub) : cc_str(rec, REC_ARTIST);
+                    if (aa != sub) snprintf(sub, sizeof sub, "%s", aa);
+                }
                 widget_prepare_text_style(sel ? ip.st_subsel : ip.st_small, canvas);
                 ip_text(canvas, sub, IP_ROW_ART + 8, y + 30, right - IP_TEXT_X - 22 - IP_ROW_ART - 8, 20);
                 widget_prepare_text_style(pass ? ip.st_sel : ip.st_row, canvas);
@@ -2191,6 +2199,7 @@ static int ip_on_destroy(void *ctx, void *e) {
         if (ip.mode_bmp[m]) bitmap_destroy(ip.mode_bmp[m]);
     ipcf_close();
     ip_pc_free();
+    if (ip.lbheld) lb_release();
     memset(&ip, 0, sizeof ip);
     return RET_OK;
 }

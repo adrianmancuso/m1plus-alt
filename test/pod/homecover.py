@@ -712,7 +712,17 @@ def covlist_tests(ctx):
     expect(m.call(PSYMS['homecover_list_open'], a0=3, count=6000000) == 0xffffffff, 'a second list while one is up is refused')
     m.call(PSYMS['cv_on_destroy'], a0=0, a1=0, count=3000000)
     freed = [c for c in m.calls if c[0] in ('free', 'deque_destroy')]
-    expect([c[0] for c in freed] == ['deque_destroy', 'free', 'free'], f'destroy frees the album copy, the order and the rows ({[c[0] for c in freed]})')
+    expect([c[0] for c in freed][:3] == ['deque_destroy', 'free', 'free'], f'destroy frees the album copy, the order and the rows ({[c[0] for c in freed]})')
+    # the rows' album artists (labels.h lb_album_artist): the first track's album side, the table held while the page is up
+    m = world(); count(m)
+    first = m.read_cstr(m.word(m.showlist[2] + O['REC_PATH']))
+    m.fs['/mnt/mmc/.m1plus/labels'] = sibling('artists').names_table({first: 'Artist 2\x1eGentle Fire'})
+    open_list(m, 3)
+    texts = paint(m)
+    held = m.call(PSYMS['lb_names'], a0=m.cstr(first), count=400000) != 0
+    m.call(PSYMS['cv_on_destroy'], a0=0, a1=0, count=3000000)
+    expect(texts[4:] == ['Gentle Fire', 'Artist 4', 'Artist 6', 'Artist 7'] and held and not m.call(PSYMS['lb_names'], a0=m.cstr(first), count=400000),
+           f'a row is its album\'s artist (its first track\'s album side), the table held until the page goes ({texts}, {held})')
     open_list(m, 3)
     expect(('window_open', 'm1plus_covlist') in m.calls, 'a list can be opened again after the first closed')
     m.call(PSYMS['cv_on_destroy'], a0=0, a1=0, count=3000000)

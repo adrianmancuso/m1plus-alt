@@ -96,7 +96,9 @@ instance only.
   asked once and stays unresolved.
 - **Re-keying** (`recent_rekey`): the Home cover build ([homecover.md](homecover.md)) hands over its
   album list, and every entry takes its row's key and artist again, so the tile never keeps a disc
-  for a key the builder does not make.
+  for a key the builder does not make. The artist is the album's ([labels](labels.md#album-artist)
+  `lb_album_artist`, the table held for the pass), as is a resolved entry's; a new entry shows its
+  track's artist until then.
 - **Lazy decode:** a cell is made only when its top is less than one row (`POD_ROW_H` 52) below
   the viewport's bottom. Cells go row by row, top first, one cover per `RC_TICK_MS` (30 ms) tick,
   never in paint. `EVT_SCROLL` and the to-foreground re-check. At the top of the default menu only

@@ -2988,16 +2988,18 @@ def sect_subs(m, title_sty, sub_sty):
 
 
 def sections_artist_line_tests(ctx):
-    """By sections, an album in Collaborations, Appears on, Groups or Also known as has its album row's artist as its grey line (as the library's Albums page); the page artist's own
-    albums (Albums) keep their year; grid and list alike."""
+    """By sections, an album in Collaborations, Appears on, Groups or Also known as has the album's artist as its grey line (as the library's Albums page: its first track's
+    album side, else the row's artist); the page artist's own albums (Albums) keep their year; grid and list alike."""
     expect = ctx.expect
     A = sibling('artists')
+    paths = {f'/mnt/mmc/Lib/{i}.flac': s for i, s in A.LAMBKIN_NAMES.items()}
     for view, title_sty, sub_sty in ((b'1\n', 'label_grid_title', 'label_grid_sub'), (b'0\n', 'label_row_title', 'label_row_sub')):
         what = 'grid' if view == b'1\n' else 'list'
         m = sect_open(A.lambkin_machine(), 'Graham Lambkin', view=view)
         subs = sect_subs(m, title_sty, sub_sty)
         rows = m.class_lists[O['CLASS_ALBUMS']]
-        artist = {m.read_cstr(m.word(a + O['REC_ALBUM'])): m.read_cstr(m.word(a + O['REC_ARTIST'])) for a in rows}
+        artist = {m.read_cstr(m.word(a + O['REC_ALBUM'])): A.album_artist(paths.get(m.read_cstr(m.word(a + O['REC_PATH']))), m.read_cstr(m.word(a + O['REC_ARTIST'])))
+                  for a in rows}
         others = [a for s, al in SECT_LAMBKIN if s != 'Albums' for a in al if a != 'All Songs']
         fits = lambda got, want: got == want or (got or '').endswith('\u2026') and want.startswith(got[:-1])   # (a long one cut to the tile, as the library's page)
         bad = [(a, subs.get(a), artist[a]) for a in others if not fits(subs.get(a), artist[a])]
@@ -3005,6 +3007,54 @@ def sections_artist_line_tests(ctx):
                f'{what}: Collaborations, Appears on, Groups and Also known as: the album\'s artist under each ({bad})')
         expect(subs.get('Solo One') == '1997', f'{what}: his own album keeps its year ({subs.get("Solo One")!r})')
         expect(not subs.get('All Songs'), f'{what}: All Songs has no line ({subs.get("All Songs")!r})')
+
+
+# The album artist (docs/modules/labels.md "Album artist"): (album, the row's artist field = its first track's) as the library lists them, and the first tracks' name sets
+AA_LIB = [('Explorations', 'Christian Wolff'), ('Spectra Vol. 1', 'Sir Arthur Conan Doyle'), ('Spectra Vol. 2', 'Konstantin Raudive'),   # (titles short of a tile's cut)
+          ('Kind of Blue', 'Miles Davis'), ('Trio', 'Zed')]
+AA_NAMES = {0: 'Christian Wolff\x1eGentle Fire',                     # Gentle Fire's M4A: aART / ALBUMARTISTS Gentle Fire, the tracks' artist the composer
+            1: 'Sir Arthur Conan Doyle\x1e\x1dVarious Artists',       # Sub Rosa's AIFF: TPE2 Various Artists, one value
+            2: 'Konstantin Raudive\x1eVarious Artists',
+            4: 'Zed\x1eAnna\x1fBen\x1fCara'}                          # (Kind of Blue: no entry, the field)
+AA_SHOWN = ['Gentle Fire', 'Various Artists', 'Various Artists', 'Miles Davis', 'Anna, Ben & Cara']
+AA_ARTIST_ORDER = ['Trio', 'Explorations', 'Kind of Blue', 'Spectra Vol. 1', 'Spectra Vol. 2']   # Anna, Gentle Fire, Miles Davis, Various Artists x2
+
+
+def album_artist_tests(ctx):
+    """The library's Albums page shows each album's artist: its first track's album side (labels.h lb_album_artist), else the row's artist field; grid and list alike, and the Artist
+    order sorts by it. The Gentle Fire album stays in Gentle Fire's Albums and in Christian Wolff's Appears on, with Gentle Fire under it."""
+    expect = ctx.expect
+    A = sibling('artists')
+    table = A.names_table({f'/mnt/mmc/m/{i}/1.flac': s for i, s in AA_NAMES.items()})
+    fits = lambda got, want: got == want or (got or '').endswith('…') and want.startswith(got[:-1])
+    for view, title_sty, sub_sty in ((b'1\n', 'label_grid_title', 'label_grid_sub'), (b'0\n', 'label_row_title', 'label_row_sub')):
+        what = 'grid' if view == b'1\n' else 'list'
+        m = sort_machine(AA_LIB, [], list_mode=False, **{ALBUMS_FILE: view, SORT_FILE: b'0\n', '/mnt/mmc/.m1plus/labels': table})
+        open_grid(m)
+        subs = sect_subs(m, title_sty, sub_sty)
+        bad = [(a, subs.get(a), w) for (a, _), w in zip(AA_LIB, AA_SHOWN) if not fits(subs.get(a), w)]
+        expect(not bad, f'{what}: each album\'s artist under it ({bad})')
+    m = sort_machine(AA_LIB, [], **{SORT_FILE: b'1\n', '/mnt/mmc/.m1plus/labels': table})
+    open_grid(m)
+    expect(shown(m) == AA_ARTIST_ORDER, f'the Artist order sorts by the album\'s artist ({shown(m)})')
+    m = sort_machine(AA_LIB, [], **{SORT_FILE: b'1\n'})
+    open_grid(m)
+    expect(shown(m) == ['Explorations', 'Spectra Vol. 2', 'Kind of Blue', 'Spectra Vol. 1', 'Trio'],
+           f'no labels table: the row\'s artist field, as before ({shown(m)})')
+    # the artist pages: the album in Gentle Fire's Albums and in Christian Wolff's Appears on, Gentle Fire under it either way
+    album = 'Explorations'
+    songs = [('Christian Wolff', album, 'Edges', 1973), ('Karlheinz Stockhausen', album, 'Intuitive Music', 1973), ('Gentle Fire', album, 'Group Composition IV', 1973),
+             ('Christian Wolff', 'For Ruth Crawford', 'For Ruth Crawford', 1993)]
+    names = {0: 'Christian Wolff\x1eGentle Fire', 1: 'Karlheinz Stockhausen\x1eGentle Fire', 2: 'Gentle Fire\x1eGentle Fire'}
+    for who, section in (('Gentle Fire', 'Albums'), ('Christian Wolff', 'Appears on')):
+        m = sect_open(A.sect_machine(songs, names=names), who, view=b'0\n')
+        head, where = None, {}
+        for y, sty, t, x in sect_flow(m):
+            if sty == 'label_hdr': head = t
+            else: where[t] = head
+        subs = sect_subs(m, 'label_row_title', 'label_row_sub')
+        line = subs.get(album) if section != 'Albums' else 'Gentle Fire'   # (his own albums show their year)
+        expect(where.get(album) == section and line == 'Gentle Fire', f'{who}: the album is in {section} ({where}), Gentle Fire under it ({subs.get(album)!r})')
 
 
 def sections_list_tests(ctx):
@@ -3598,5 +3648,5 @@ def artist_hop_tests(ctx):
 
 
 SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests,
-            sections_grid_tests, sections_list_tests, sections_artist_line_tests, sections_plain_tests, sections_tap_tests, sections_widgets_tests,
+            sections_grid_tests, sections_list_tests, sections_artist_line_tests, album_artist_tests, sections_plain_tests, sections_tap_tests, sections_widgets_tests,
             sections_order_tests, sections_cover_tests, sections_nextalbum_tests, sections_members_only_tests, sections_members_off_tests, sections_cache_tests, label_hop_tests, artist_hop_tests]   # tools/check.py runs each as its own task

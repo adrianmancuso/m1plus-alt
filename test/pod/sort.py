@@ -173,6 +173,16 @@ def run(ctx):
     mdl = model(big)
     print(f'  sort of 4000 albums on open: {spent:,} payload instructions')
     expect(rows == mdl[::401] and spent < 120000000, f'4000 albums: sorted on open in {spent:,} payload instructions, and in the model\'s order')
+    # The same library with a labels table naming each album's artist (the album side): the Artist order sorts by it, within the same budget.
+    A = sibling('artists')
+    aa = [(album, f'Band {(i * 53) % 4000:04d}') for i, (album, _) in enumerate(big)]
+    m = lib_machine(big).count()
+    m.fs['/mnt/mmc/.m1plus/labels'] = A.names_table({f'/mnt/mmc/m/{i}/1.flac': f'{artist}\x1e{band}' for i, ((_, artist), (_, band)) in enumerate(zip(big, aa))})
+    m.call(cover_open, count=200000000)
+    spent_aa = m.icount
+    shown, rows = shelf(m, 4000, step=401)
+    print(f'  sort of 4000 albums on open, each with an album artist in the labels table: {spent_aa:,} payload instructions')
+    expect(rows == model(aa)[::401] and spent_aa < 120000000, f'4000 albums with album artists: sorted by them on open in {spent_aa:,} payload instructions')
     m = lib_machine(big + [('Album 4000', 'Artist')]); m.call(cover_open, count=2000000)
     expect(not any(c[0] == 'calloc' and c[1] == 4001 * 4 for c in m.calls) and m.props.get((m.widgets['label_status'], 'sensitive')) == 1,
            'a library over the limit is not sorted (nothing shows)')

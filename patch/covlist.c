@@ -20,6 +20,7 @@
 #include "stock.h"
 #include "home.h"
 #include "covercache.h"
+#include "labels.h"
 #include "common.h"
 #include "grid.h"
 #include "i18n.h"
@@ -40,6 +41,7 @@ static struct {
     grid_t
         g; /* all zero: no bitmaps, no placeholder (grid_blit draws nothing); the painter only wants it for the cover */
     grid_tile_t ring[CV_RING];
+    int lbheld; /* album rows: the labels table is held for their album artists (labels.h lb_album_artist) */
 } cv __attribute__((section(".scratch")));
 
 /* The tile of row r: its texts made when the ring slot held another row. */
@@ -57,9 +59,11 @@ static grid_tile_t *cv_tile(void *ctx, int r) {
             dir[base - path] = 0;
             grid_set(t, base + 1, dir, 0);
         } else {
+            char aa[LB_ALBUM_ARTIST];
             void *rec = cc_row(cv.albums, cv.order, cv.idx[r]);
             memset(t, 0, sizeof *t);
-            grid_set(t, cc_str(rec, REC_ALBUM), cc_str(rec, REC_ARTIST), 0);
+            grid_set(t, cc_str(rec, REC_ALBUM),
+                     cv.lbheld ? lb_album_artist(rec, aa, sizeof aa) : cc_str(rec, REC_ARTIST), 0);
         }
         t->album = r + 1;
     }
@@ -175,6 +179,7 @@ static int cv_on_destroy(void *ctx, void *e) {
     if (cv.albums) deque_destroy(cv.albums);
     free(cv.order);
     free(cv.idx);
+    if (cv.lbheld) lb_release();
     memset(&cv, 0, sizeof cv);
     return RET_OK;
 }
@@ -216,6 +221,7 @@ int covlist_open(int kind, const unsigned short *idx, unsigned n) {
     } else {
         cv.albums = cc_albums();
         cv.order = cc_album_order(cv.albums);
+        lb_acquire(), cv.lbheld = 1; /* the rows' album artists, released with the page */
         m = cv.albums ? deque_size(cv.albums) : 0;
         cv.idx = n ? calloc(n, sizeof *cv.idx) : (unsigned short *)0;
         for (i = 0; cv.idx && i < n; ++i)

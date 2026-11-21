@@ -176,6 +176,7 @@ static struct {
     /* a record label's albums (albums_open_label; NULL / NULL on every other page): label the name (heap), lrow the library Albums row of each album of the page's list (cc_open_album opens that row) */
     char *label;
     unsigned *lrow;
+    int lbheld; /* the labels table is held for the albums' artists (lb_album_artist; the stock library's page), released with the page */
     /* the label's folder (lb_extras): its logo (AL_LB_LOGO px, NULL none), its about text wrapped (lb_text wide chars, lb_ln lb_nl lines); lbh the room both take under the large title */
     void *lb_logo;
     unsigned *lb_text;
@@ -324,6 +325,8 @@ static tile_t *al_tile(int a) {
     if (fresh) {
         void *rec = cc_row(al.albums, al.order, (unsigned)a);
         unsigned row = al.order ? al.order[a] : (unsigned)a; /* (keys and years are by stock row) */
+        char aa[LB_ALBUM_ARTIST];
+        const char *artist = al.lbheld ? lb_album_artist(rec, aa, sizeof aa) : cc_str(rec, REC_ARTIST);
         if (al_is_card(
                 rec)) /* All Songs over the artist: no cover file (key 0), the placeholder; an artist's page has no line under it */
             grid_set(t, TR("local_allsong"), "", 0);
@@ -331,8 +334,8 @@ static tile_t *al_tile(int a) {
                  al.sec[row] == AS_SEC_MEMBERS) /* a group's member: the name, the placeholder, no line under it */
             grid_set(t, cc_str(rec, REC_TITLE), "", 0);
         else if (al.sect && al.sec[row] != AS_SEC_ALBUMS &&
-                 *cc_str(rec, REC_ARTIST)) /* not his alone (Collaborations .. Also known as): the album's artist */
-            grid_set(t, cc_str(rec, REC_ALBUM), cc_str(rec, REC_ARTIST), al.keys ? al.keys[row] : cc_album_key(rec));
+                 *artist) /* not his alone (Collaborations .. Also known as): the album's artist */
+            grid_set(t, cc_str(rec, REC_ALBUM), artist, al.keys ? al.keys[row] : cc_album_key(rec));
         else if (
             al.artist_row) { /* an artist's or composer's album: its year as the grey line, none when no song of it has one */
             char year[5];
@@ -344,7 +347,7 @@ static tile_t *al_tile(int a) {
             year[2] = (char)('0' + y / 10 % 10), year[3] = (char)('0' + y % 10), year[4] = 0;
             grid_set(t, cc_str(rec, REC_ALBUM), year, al.keys ? al.keys[row] : cc_album_key(rec));
         } else
-            grid_set(t, cc_str(rec, REC_ALBUM), cc_str(rec, REC_ARTIST), al.keys ? al.keys[row] : cc_album_key(rec));
+            grid_set(t, cc_str(rec, REC_ALBUM), artist, al.keys ? al.keys[row] : cc_album_key(rec));
     }
     return t;
 }
@@ -1127,6 +1130,7 @@ static int al_on_destroy(void *ctx, void *e) {
     free(al.ykey);
     free(al.order);
     if (al.label) lb_release();
+    if (al.lbheld) lb_release();
     if (al.lb_logo) bitmap_destroy(al.lb_logo);
     free(al.lb_text);
     free(al.lb_ln);
@@ -1607,6 +1611,7 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
     al.list = list;
     al.artist_row = artist_row, al.scope = scope;
     al.src = src == &lib_stock ? (const lib_src_t *)0 : src; /* (the stock source is no source: today's code) */
+    if (!al.src) lb_acquire(), al.lbheld = 1; /* the albums' artists (released with the page) */
     widget_on(al.win, EVT_DESTROY, al_on_destroy, (void *)0);
     m1_bind(al.win, "btn_return", al_on_back,
             (void *)0); /* (an artist's page goes back through the members it showed first) */

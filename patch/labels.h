@@ -68,6 +68,15 @@ const char *lb_name(unsigned i);
 const char *lb_path(const char *path);
 /* path's name set (acquired), any size; NULL when it has none or no entry. */
 const char *lb_names(const char *path);
+/* path's album side (acquired): the text after LB_SEP_SIDE (a leading LB_SPLIT skipped), its names joined by LB_SEP_NAME, NUL-ended, valid while the table is held; NULL when it has
+ * none. The Artist order's key. */
+const char *lb_album_side(const char *path);
+/* lb_album_artist's out: a side of LB_PER names with ", " and " & " between them */
+#define LB_ALBUM_ARTIST (LB_NAMES + 2 * LB_PER)
+/* The artist an album row (a local library row: REC_PATH its first track) shows (docs/modules/labels.md "Album artist"): its first track's album side (acquired), the names joined
+ * "A", "A & B", "A, B & C" (a side of one value as it is) into out (cut at a character boundary to size - 1 bytes); else (no entry, no album side, a table not held) the row's
+ * REC_ARTIST. Returns out or that field. */
+const char *lb_album_artist(void *rec, char *out, unsigned size);
 /* The two labels are one (ASCII case aside): the Labels page lists them once and a label's albums take either. */
 int lb_same(const char *a, const char *b);
 /* The labels (acquired) as a new deque of class rows (REC_TYPE 4, REC_ID -3 - i, REC_TITLE lb_name(i), copied): the Labels page's rows and Search's. NULL when there is none,

@@ -2480,6 +2480,16 @@ def names_table(sets):
     return struct.pack('<7I', 0x334c314d, len(ents), 0, 0, len(pool), len(spool), fnv_plain(body)) + body
 
 
+def album_artist(names_set, field):
+    """The artist an album row shows (labels.h lb_album_artist): its first track's album side, the names joined "A", "A & B", "A, B & C" (a split single value as it is),
+    else the row's artist field."""
+    side = names_set.split('\x1e', 1)[1] if names_set and '\x1e' in names_set else ''
+    side = side[1:] if side.startswith('\x1d') else side
+    if not side: return field
+    n = side.split('\x1f')
+    return n[0] if len(n) == 1 else ', '.join(n[:-1]) + ' & ' + n[-1]
+
+
 def sect_machine(songs, setting=b'1\n', album_artists=None, names=None, groups=None):
     """A library for the artist page's sections: songs (artist field, album, title[, year]) at /mnt/mmc/Lib/<n>.flac, one album row per album name (its first song's path and
     artist field, or album_artists[album]); the stock Artists rows the distinct artist fields; names {song index: set string} as the labels table; groups the groups.txt bytes."""
