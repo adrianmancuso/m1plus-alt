@@ -25,11 +25,14 @@ CONTROL = 'http://192.168.1.50:49152/upnp/control/rendertransport1'
 HTTPHEADER, POSTFIELDS, CONNECTTIMEOUT, TIMEOUT, FAILONERROR = 10023, 10015, 78, 13, 45
 DACOFF = pod.DATA['DACOFF_TIME'][0]
 SVC = 'urn:schemas-upnp-org:service:AVTransport:1'
+RCONTROL = 'http://192.168.1.50:49152/upnp/control/rendercontrol1'
+RSVC = 'urn:schemas-upnp-org:service:RenderingControl:1'
+VOL = pod.DATA['G_VOLUME'][0]
 
 
-def ok(action, inner=''):
+def ok(action, inner='', svc=SVC):
     return {'code': 200, 'body': (f'<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>'
-                                  f'<u:{action}Response xmlns:u="{SVC}">{inner}</u:{action}Response></s:Body></s:Envelope>').encode()}
+                                  f'<u:{action}Response xmlns:u="{svc}">{inner}</u:{action}Response></s:Body></s:Envelope>').encode()}
 
 
 class CM(DS.DM):
@@ -40,9 +43,10 @@ class CM(DS.DM):
         self.net, self.mode, self.play_status, self.pt = 1, 0, 2, (0, 200, 1)
         self.soap, self.mutes, self.track_uri, self.fail, self.on_soap, self.on_usleep, self.sleeps, self.fail_worker = [], [], '', False, None, None, 0, False
         self.fail_only, self.usleeps = set(), []
+        self.wiim_vol, self.soap_urls = 30, []
 
     def site(self, url, o):
-        if url != CONTROL: return {'rc': 7}
+        if url not in (CONTROL, RCONTROL): return {'rc': 7}
         hdrs, p = [], o.get(HTTPHEADER, 0)
         while p:
             hdrs.append(self.read_cstr(self.word(p))); p = self.word(p + 4)
@@ -50,8 +54,13 @@ class CM(DS.DM):
         m = re.search(r'#(\w+)"', hdrs[0]) if hdrs else None
         action = m.group(1) if m else '?'
         self.soap.append((action, hdrs, body, o.get(CONNECTTIMEOUT), o.get(TIMEOUT), o.get(FAILONERROR)))
+        self.soap_urls.append(url)
         if self.on_soap: self.on_soap(action)
         if self.fail or action in self.fail_only: return {'code': 500, 'rc': 22, 'body': b'<s:Envelope/>'}
+        if url == RCONTROL:
+            if action == 'GetVolume': return ok(action, f'<CurrentVolume>{self.wiim_vol}</CurrentVolume>', RSVC)
+            if action == 'SetVolume': self.wiim_vol = int(arg(body, 'DesiredVolume')); return ok(action, '', RSVC)
+            return {'code': 500, 'rc': 22, 'body': b'<s:Envelope/>'}
         if action == 'GetPositionInfo':
             return ok(action, f'<Track>1</Track><TrackDuration>0:03:20</TrackDuration><TrackURI>{html.escape(self.track_uri)}</TrackURI><RelTime>0:00:10</RelTime>')
         return ok(action)
@@ -98,9 +107,9 @@ class CM(DS.DM):
         self.tick(dt)
         return self.step(0)
 
-    def dev(self, name='Living Room WiiM', control=CONTROL):
+    def dev(self, name='Living Room WiiM', control=CONTROL, volume=RCONTROL):
         d = self.alloc(DS.DEV); self.u.mem_write(d, bytes(DS.DEV))
-        self.u.mem_write(d, name.encode() + b'\0'); self.u.mem_write(d + 64, control.encode() + b'\0')
+        self.u.mem_write(d, name.encode() + b'\0'); self.u.mem_write(d + 64, control.encode() + b'\0'); self.u.mem_write(d + 384, volume.encode() + b'\0')
         return d
 
     def begin(self, **kw):
@@ -342,6 +351,53 @@ def run(ctx):
     m.play_status = 2
     acts = m.moves(0.5) + m.moves(0.5)
     expect(acts == ['Play', 'Seek'] and arg(m.soap[-1][2], 'Target') == '0:01:00', f'resumed: Play, then Seek to the local position ({acts})')
+
+    # ---- volume: the player's buttons step the renderer's own volume by as much (RenderingControl), from wherever it is
+    m = CM()
+    A = m.record(path='/mnt/mmc/Music/a.flac', title='A')
+    C = m.record(path='/mnt/mmc/Music/c.dsf', title='C')
+    m.play([A, C], 0)
+    m.setword(VOL, 40); m.wiim_vol = 25
+    m.begin()
+    expect(m.step() == ['SetAVTransportURI', 'Play'] and m.wiim_vol == 25, f'begin: the renderer\'s volume left alone ({m.wiim_vol})')
+    expect(m.moves() == [], 'no change: no volume call')
+    m.setword(VOL, 43)
+    acts = m.moves()
+    expect(acts == ['GetVolume', 'SetVolume'] and m.wiim_vol == 28, f'+3 on the player: the renderer 25 -> 28 ({acts}, {m.wiim_vol})')
+    sv = m.soap[-1] if m.soap else ('', [''], '')
+    expect(sv[1][0] == f'SOAPACTION: "{RSVC}#SetVolume"' and m.soap_urls[-1] == RCONTROL and f'<u:SetVolume xmlns:u="{RSVC}">' in sv[2]
+           and arg(sv[2], 'Channel') == 'Master' and arg(sv[2], 'InstanceID') == '0', f'SetVolume: RenderingControl:1 at its control URL, Master ({sv[1][:1]})')
+    m.wiim_vol = 50   # changed in the renderer's own app
+    m.setword(VOL, 41)
+    m.moves()
+    expect(m.wiim_vol == 48, f'-2 from the app\'s 50: 48 ({m.wiim_vol})')
+    m.wiim_vol = 98; m.setword(VOL, 46); m.moves()
+    expect(m.wiim_vol == 100, f'clamped at 100 ({m.wiim_vol})')
+    m.wiim_vol = 2; m.setword(VOL, 30); m.moves()
+    expect(m.wiim_vol == 0, f'clamped at 0 ({m.wiim_vol})')
+    m.fail_only = {'GetVolume'}
+    acts = []
+    for v in range(31, 43):
+        m.setword(VOL, v); acts += m.moves()
+    expect(acts.count('GetVolume') == 12 and 'SetVolume' not in acts and m.f('cast_active') == 1, f'volume calls failing for 6 s: not counted, casting goes on ({acts[:4]}, active {m.f("cast_active")})')
+    m.fail_only = set()
+    expect(m.moves() == [] and m.wiim_vol == 0, 'a failed step is dropped, not replayed')
+    m.play_pos = 1
+    m.cycle(0.5)
+    m.setword(VOL, 50)
+    expect('GetVolume' not in m.moves(), 'an uncastable track (playing here): the buttons are the player\'s own')
+    m.play_pos = 0
+    m.cycle(0.5)
+    expect('GetVolume' not in m.moves(), 'castable again: that change is not sent later')
+
+    m = CM()
+    A = m.record(path='/mnt/mmc/Music/a.flac', title='A')
+    m.play([A], 0)
+    m.setword(VOL, 40)
+    m.begin(volume='')
+    m.step()
+    m.setword(VOL, 45)
+    expect(m.moves() == [], 'a renderer without RenderingControl: no volume calls')
 
     # ---- a stop during a SOAP call: aborted, not counted
     m = CM()

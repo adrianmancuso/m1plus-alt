@@ -24,7 +24,7 @@ CS = sibling('castsrv')
 UFD = 51
 MSEARCH = (b'M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\n'
            b'ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n')
-DEV = 384   # struct cast_dev: name[64], control[160], loc[160]
+DEV = 544   # struct cast_dev: name[64], control[160], loc[160], volume[160]
 CONNECTTIMEOUT, TIMEOUT, FAILONERROR = 78, 13, 45
 
 

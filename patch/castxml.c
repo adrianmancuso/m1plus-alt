@@ -6,6 +6,7 @@
 #include "cast.h"
 
 #define CX_AVT "urn:schemas-upnp-org:service:AVTransport:1"
+#define CX_RC "urn:schemas-upnp-org:service:RenderingControl:1"
 
 typedef struct {
     char *o;
@@ -244,45 +245,36 @@ static unsigned cx_origin(const char *url, char *o, unsigned size) {
     return i;
 }
 
-int cx_desc_parse(const char *xml, const char *loc, struct cast_dev *d) {
-    char base[160], ctl[160];
-    const char *p = xml, *svc, *end, *t;
-    unsigned len, i;
-    cx_buf_t b;
-    d->name[0] = d->control[0] = d->loc[0] = 0;
-    t = cx_elem(xml, "friendlyName", &len);
-    if (!t || !len || len + 1 > sizeof d->name) return 0;
-    for (i = 0; i < len; ++i) d->name[i] = t[i];
-    d->name[len] = 0;
-    cx_unescape(d->name);
+/* The controlURL of the service block whose serviceType is exactly svc into ctl: 1, else 0 (ctl ""). */
+static int cx_service(const char *xml, const char *svc, char *ctl, unsigned size) {
+    const char *p = xml, *blk0, *end;
+    unsigned i, sl = cx_len(svc);
     ctl[0] = 0;
-    while ((svc = cx_find(p, "<service>"))) { /* the service block whose type is AVTransport:1 */
-        end = cx_find(svc, "</service>");
+    while ((blk0 = cx_find(p, "<service>"))) {
+        char blk[1024], type[96];
+        unsigned bl;
+        end = cx_find(blk0, "</service>");
         if (!end) break;
         p = end;
-        {
-            char blk[1024], type[96];
-            unsigned bl = (unsigned)(end - svc);
-            if (bl >= sizeof blk) continue;
-            for (i = 0; i < bl; ++i) blk[i] = svc[i];
-            blk[bl] = 0;
-            if (cx_value(blk, "serviceType", type, sizeof type) && cx_starts(type, CX_AVT) &&
-                !type[sizeof CX_AVT - 1] && cx_value(blk, "controlURL", ctl, sizeof ctl))
-                break;
-            ctl[0] = 0;
-        }
+        bl = (unsigned)(end - blk0);
+        if (bl >= sizeof blk) continue;
+        for (i = 0; i < bl; ++i) blk[i] = blk0[i];
+        blk[bl] = 0;
+        if (cx_value(blk, "serviceType", type, sizeof type) && cx_starts(type, svc) && !type[sl] &&
+            cx_value(blk, "controlURL", ctl, size))
+            return 1;
+        ctl[0] = 0;
     }
-    if (!ctl[0] || cx_len(loc) + 1 > sizeof d->loc) {
-        d->name[0] = 0;
-        return 0;
-    }
-    for (i = 0; (d->loc[i] = loc[i]); ++i) {
-    }
-    b.o = d->control, b.size = sizeof d->control, b.n = 0, b.ovf = 0;
+    return 0;
+}
+
+/* ctl made absolute into out: kept when it already is, else joined to URLBase's origin (else loc's); the length, -1 when it does not fit. */
+static int cx_absolute(const char *xml, const char *loc, const char *ctl, char *out, unsigned size) {
+    char base[160], origin[160];
+    cx_buf_t b = {out, size, 0, 0};
     if (cx_starts_i(ctl, "http://") || cx_starts_i(ctl, "https://"))
         cx_cat(&b, ctl);
     else {
-        char origin[160];
         const char *u = loc;
         if (cx_value(xml, "URLBase", base, sizeof base) && base[0]) u = base;
         cx_origin(u, origin, sizeof origin);
@@ -290,10 +282,29 @@ int cx_desc_parse(const char *xml, const char *loc, struct cast_dev *d) {
         if (ctl[0] != '/') cx_put(&b, '/');
         cx_cat(&b, ctl);
     }
-    if (cx_end(&b) < 0) {
+    return cx_end(&b);
+}
+
+int cx_desc_parse(const char *xml, const char *loc, struct cast_dev *d) {
+    char ctl[160];
+    const char *t;
+    unsigned len, i;
+    d->name[0] = d->control[0] = d->loc[0] = d->volume[0] = 0;
+    t = cx_elem(xml, "friendlyName", &len);
+    if (!t || !len || len + 1 > sizeof d->name) return 0;
+    for (i = 0; i < len; ++i) d->name[i] = t[i];
+    d->name[len] = 0;
+    cx_unescape(d->name);
+    if (!cx_service(xml, CX_AVT, ctl, sizeof ctl) || cx_len(loc) + 1 > sizeof d->loc ||
+        cx_absolute(xml, loc, ctl, d->control, sizeof d->control) < 0) {
         d->name[0] = d->control[0] = 0;
         return 0;
     }
+    for (i = 0; (d->loc[i] = loc[i]); ++i) {
+    }
+    /* the volume, when the renderer has RenderingControl:1 (none: the volume is left alone) */
+    if (!cx_service(xml, CX_RC, ctl, sizeof ctl) || cx_absolute(xml, loc, ctl, d->volume, sizeof d->volume) < 0)
+        d->volume[0] = 0;
     return 1;
 }
 
@@ -325,7 +336,7 @@ int cx_didl(char *out, unsigned size, const char *title, const char *artist, con
     return cx_end(&b);
 }
 
-int cx_soap(char *out, unsigned size, const char *action, const char *args) {
+int cx_soap(char *out, unsigned size, int rc, const char *action, const char *args) {
     cx_buf_t b = {out, size, 0, 0};
     cx_cat(
         &b,
@@ -333,7 +344,9 @@ int cx_soap(char *out, unsigned size, const char *action, const char *args) {
         "s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">"
         "<s:Body><u:");
     cx_cat(&b, action);
-    cx_cat(&b, " xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID>");
+    cx_cat(&b, " xmlns:u=\"");
+    cx_cat(&b, rc ? CX_RC : CX_AVT);
+    cx_cat(&b, "\"><InstanceID>0</InstanceID>");
     cx_cat(&b, args);
     cx_cat(&b, "</u:");
     cx_cat(&b, action);

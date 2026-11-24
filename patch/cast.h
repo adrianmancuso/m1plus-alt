@@ -10,13 +10,14 @@ struct cast_dev {
     char name[64]; /* friendlyName, XML-unescaped */
     char control[160]; /* the AVTransport:1 controlURL as an absolute URL */
     char loc[160]; /* the SSDP LOCATION the description came from */
+    char volume[160]; /* the RenderingControl:1 controlURL as an absolute URL, "" when it has none */
 };
 
 /* 1 when resp is an HTTP 200 SSDP reply or a NOTIFY with a LOCATION header (name case-insensitive, value trimmed): the value into out; else 0 (also when it does not fit). */
 int cx_ssdp_location(const char *resp, char *out, unsigned size);
 
 /* 1 when xml (a device description fetched from loc) has a friendlyName and the AVTransport:1 service's controlURL. The controlURL is made absolute: one that already is stays, a relative one
- * is joined to URLBase's origin (else loc's scheme://host:port), a missing leading '/' gets one. Else 0. */
+ * is joined to URLBase's origin (else loc's scheme://host:port), a missing leading '/' gets one. Else 0. RenderingControl:1's controlURL goes into volume the same way ("" without one). */
 int cx_desc_parse(const char *xml, const char *loc, struct cast_dev *d);
 
 /* & < > " ' to &amp; &lt; &gt; &quot; &apos; (other bytes, UTF-8 included, pass untouched): the length, -1 when it does not fit. */
@@ -30,8 +31,8 @@ int cx_unescape(char *s);
 int cx_didl(char *out, unsigned size, const char *title, const char *artist, const char *album, const char *url,
             const char *mime);
 
-/* The AVTransport:1 SOAP envelope for action with InstanceID 0 then args (raw XML, may be empty): the length, -1 when it does not fit. */
-int cx_soap(char *out, unsigned size, const char *action, const char *args);
+/* The SOAP envelope for action of AVTransport:1 (rc 0) or RenderingControl:1 (rc 1) with InstanceID 0 then args (raw XML, may be empty): the length, -1 when it does not fit. */
+int cx_soap(char *out, unsigned size, int rc, const char *action, const char *args);
 
 /* The unescaped text of the first <tag> or <prefix:tag> element: 1 found (out filled), 0 absent or too long. */
 int cx_value(const char *xml, const char *tag, char *out, unsigned size);

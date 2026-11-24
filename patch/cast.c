@@ -52,6 +52,7 @@ typedef struct {
 
 typedef struct {
     int status, pos, len; /* mclGetPlayStatus; seconds into the track; its length (0 unknown) */
+    int vol; /* the player's volume (0..100) */
     unsigned at; /* CLOCK_MONOTONIC ms when it was taken */
     ce_track_t cur, next; /* next.path "" when there is none */
 } ce_snap_t;
@@ -75,6 +76,8 @@ static struct {
     unsigned gen, seq;
     ce_snap_t s;
     char control[sizeof ce.dev.control];
+    char volume[sizeof ce.dev.volume]; /* RenderingControl ("" none) */
+    int vol_ok, vol_base; /* the player's volume the renderer's last followed */
     char cur_path[CE_PATH], cur_url[CE_URL]; /* the track the renderer was given ("" none) */
     char next_path[CE_PATH], next_url[CE_URL]; /* the one given as Next */
     int sent; /* the transport state last asked for: 1 stopped, 2 playing, 3 paused */
@@ -148,6 +151,7 @@ static void ce_snapshot(ce_snap_t *s) {
     int pos = mclGetPlayPos(), len = 0, mode, n, next;
     memset(s, 0, sizeof *s);
     s->status = mclGetPlayStatus();
+    s->vol = *(int *)G_VOLUME;
     if (get_playtimeandlength(&s->pos, &len) != 1 || s->pos < 0) s->pos = len = 0;
     s->len = len > 0 ? len : 0;
     s->at = ce_ms();
@@ -178,6 +182,7 @@ static int ce_spawn(void) {
     memset(&w, 0, sizeof w);
     w.gen = ce_gen;
     memcpy(w.control, ce.dev.control, sizeof w.control);
+    memcpy(w.volume, ce.dev.volume, sizeof w.volume);
     ce.spawned = 1;
     ce_live = 1;
     __sync_synchronize();
@@ -249,7 +254,7 @@ int cast_begin(const struct cast_dev *d) {
     if (cs_start() < 0) return 0;
     memcpy(&ce.dev, d, sizeof ce.dev);
     ce.dev.name[sizeof ce.dev.name - 1] = 0;
-    ce.dev.control[sizeof ce.dev.control - 1] = 0;
+    ce.dev.control[sizeof ce.dev.control - 1] = ce.dev.volume[sizeof ce.dev.volume - 1] = 0;
     ce_failed = 0;
     ce.why = ce.muted = ce.spawned = 0;
     ++ce_gen;
@@ -297,17 +302,23 @@ static void ce_cat(char *out, unsigned *n, const char *s) {
     *n += k;
 }
 
-/* action (args: raw XML) to the renderer; the answer into resp (rsize, may be 0). 1 done; 0 failed (counted: the third in a row is reported) or cancelled (not counted). bye: the
- * farewell Stop of an ended session (not cancelled, total 3 s, not counted). */
-static int ce_call(unsigned gen, const char *action, const char *args, char *resp, unsigned rsize, int bye) {
+#define CE_BYE 1 /* the farewell Stop of an ended session: not cancelled, total 3 s, not counted */
+#define CE_RC 2 /* a RenderingControl action (the volume): not counted */
+
+/* action (args: raw XML) to the renderer; the answer into resp (rsize, may be 0). 1 done; 0 failed (counted unless flagged: the third in a row is reported) or cancelled (not
+ * counted). flags: CE_BYE, CE_RC. */
+static int ce_call(unsigned gen, const char *action, const char *args, char *resp, unsigned rsize, int flags) {
+    int bye = flags & CE_BYE, rc = flags & CE_RC;
     char env[CE_ENV], hdr[96], sink[64];
     void *hl[6];
     ce_body_t b = {resp ? resp : sink, 0, resp ? rsize : sizeof sink};
     net_req_t q;
     unsigned n = 0;
-    int len = cx_soap(env, sizeof env, action, args);
+    int len = cx_soap(env, sizeof env, rc, action, args);
     if (len < 0) return 0;
-    ce_cat(hdr, &n, "SOAPACTION: \"urn:schemas-upnp-org:service:AVTransport:1#");
+    ce_cat(hdr, &n,
+           rc ? "SOAPACTION: \"urn:schemas-upnp-org:service:RenderingControl:1#"
+              : "SOAPACTION: \"urn:schemas-upnp-org:service:AVTransport:1#");
     ce_cat(hdr, &n, action);
     ce_cat(hdr, &n, "\"");
     /* a curl_slist of three: the action, the type, and no "Expect: 100-continue" (a renderer may not answer it: a second's stall) */
@@ -315,7 +326,7 @@ static int ce_call(unsigned gen, const char *action, const char *args, char *res
     hl[2] = (void *)"Content-Type: text/xml; charset=\"utf-8\"", hl[3] = &hl[4];
     hl[4] = (void *)"Expect:", hl[5] = (void *)0;
     memset(&q, 0, sizeof q);
-    q.url = w.control;
+    q.url = rc ? w.volume : w.control;
     q.write = ce_write;
     q.wdata = &b;
     q.headers = hl;
@@ -328,6 +339,7 @@ static int ce_call(unsigned gen, const char *action, const char *args, char *res
     b.buf[b.n] = 0;
     if (bye) return !q.rc;
     if (ce_gen != gen) return 0;
+    if (rc) return !q.rc && q.http < 400;
     if (q.rc || q.http >= 400) {
         unsigned now = ce_ms();
         if (!w.fails++) w.fail_at = now;
@@ -407,6 +419,28 @@ static int ce_take(void) {
     return w.seq != 0;
 }
 
+/* The player's volume step since the last look, made on the renderer's own level (kept when changed in its app): GetVolume, then SetVolume moved by the same step, 0..100. A failed
+ * step is dropped. */
+static void ce_volume(unsigned gen) {
+    char resp[CE_RESP], v[8], args[96];
+    unsigned n = 0;
+    int cur = 0, i, step = w.s.vol - w.vol_base;
+    w.vol_base = w.s.vol;
+    if (!step || !w.volume[0] || !ce_call(gen, "GetVolume", "<Channel>Master</Channel>", resp, sizeof resp, CE_RC) ||
+        !cx_value(resp, "CurrentVolume", v, sizeof v) || v[0] < '0' || v[0] > '9')
+        return;
+    for (i = 0; v[i] >= '0' && v[i] <= '9' && cur <= 100; ++i) cur = cur * 10 + v[i] - '0';
+    cur += step;
+    cur = cur < 0 ? 0 : cur > 100 ? 100 : cur;
+    ce_cat(args, &n, "<Channel>Master</Channel><DesiredVolume>");
+    if (cur >= 100) args[n++] = '1';
+    if (cur >= 10) args[n++] = (char)('0' + cur / 10 % 10);
+    args[n++] = (char)('0' + cur % 10);
+    args[n] = 0;
+    ce_cat(args, &n, "</DesiredVolume>");
+    ce_call(gen, "SetVolume", args, 0, 0, CE_RC);
+}
+
 /* How far (ms) the local position s is from where the clock puts it since the last look (negative: behind) */
 static int ce_drift(const ce_snap_t *s) {
     return s->pos * 1000 - (w.ref_pos * 1000 + (w.ref_play ? (int)(s->at - w.ref_at) : 0));
@@ -420,6 +454,7 @@ static void ce_round(unsigned gen) {
     if (gen != ce_gen || gen != w.gen || !ce_take()) return;
     now = ce_ms();
     st = s->status;
+    if (!w.vol_ok) w.vol_ok = 1, w.vol_base = s->vol; /* the renderer's volume is left as it is at the start */
 
     /* not castable: Stop once (only what we sent; the renderer's own music is left alone), then wait for a castable track */
     if (!s->cur.ok) {
@@ -429,8 +464,11 @@ static void ce_round(unsigned gen) {
         }
         w.cur_path[0] = w.next_path[0] = 0;
         w.sent = 1, w.waiting = w.ref_ok = 0;
+        w.vol_base = s->vol; /* the player's own volume while it is heard */
         return;
     }
+
+    ce_volume(gen);
 
     /* the same track back at its start (Repeat one, Previous, a seek to 0): the renderer may have finished it, so it is sent again */
     if (w.ref_ok && st >= 2 && s->at != w.ref_at && s->pos < CE_RESTART_S && ce_drift(s) < -CE_SEEK_MS &&
@@ -511,7 +549,7 @@ static void *ce_main(void *arg) {
         if (ce_gen != gen) break;
         usleep(w.retry ? CE_RETRY_US : CE_ROUND_US);
     }
-    if (ce_bye == gen && w.cur_url[0] && !w.stopped) ce_call(gen, "Stop", "", 0, 0, 1);
+    if (ce_bye == gen && w.cur_url[0] && !w.stopped) ce_call(gen, "Stop", "", 0, 0, CE_BYE);
     __sync_synchronize();
     ce_live = 0;
     return (void *)0;

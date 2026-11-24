@@ -11,6 +11,7 @@ DESC = '''<?xml version="1.0"?>
 </serviceList></device></root>'''
 LOC = 'http://192.168.1.171:49152/description.xml'
 CTRL = 'http://192.168.1.171:49152/upnp/control/rendertransport1'
+RCTRL = 'http://192.168.1.171:49152/upnp/control/rendercontrol1'
 DIDL = ('<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">'
         '<item id="1" parentID="0" restricted="1"><dc:title>%s</dc:title>%s%s<upnp:class>object.item.audioItem.musicTrack</upnp:class>'
         '<res protocolInfo="http-get:*:%s:*">%s</res></item></DIDL-Lite>')
@@ -56,21 +57,25 @@ def run(ctx):
     expect(r == 0 and ok, 'SSDP: a LOCATION that does not fit is none')
 
     # description
-    d = m.alloc(400); m.u.mem_write(d, b'\xAA' * 400)
+    d = m.alloc(600); m.u.mem_write(d, b'\xAA' * 600)
     xml, loc = m.cstr(DESC), m.cstr(LOC)
     r = c.sgn(m.call(PSYMS['cx_desc_parse'], a0=xml, a1=loc, a2=d, count=1 << 24))
     name, ctl, lc = (c.rd(d + o) for o in (0, 64, 224))
     expect(r == 1 and name == 'Living & Room "WiiM"', f'description: friendlyName unescaped ({r} {name!r})')
     expect(ctl == CTRL, f'description: relative controlURL is made absolute from LOCATION ({ctl!r})')
     expect(lc == LOC, f'description: the LOCATION is kept ({lc!r})')
+    vc = c.rd(d + 384)
+    expect(vc == RCTRL, f'description: the RenderingControl:1 controlURL made absolute as well ({vc!r})')
 
     def parse(x, l=LOC):
-        d = m.alloc(400)
+        d = m.alloc(600); m.u.mem_write(d, b'\xAA' * 600)
         r = c.sgn(m.call(PSYMS['cx_desc_parse'], a0=m.cstr(x), a1=m.cstr(l), a2=d, count=1 << 24))
+        parse.volume = c.rd(d + 384)
         return r, c.rd(d + 64)
     svc = lambda u: ('<root><device><friendlyName>X</friendlyName><serviceList><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>%s</controlURL></service></serviceList></device></root>' % u)
     expect(parse(svc('http://1.2.3.4:5/ctl')) == (1, 'http://1.2.3.4:5/ctl'), 'description: an absolute controlURL is kept')
     expect(parse(svc('ctl'))[1] == 'http://192.168.1.171:49152/ctl', 'description: a controlURL without / gets one')
+    expect(parse.volume == '', f'description: no RenderingControl service: no volume URL ({parse.volume!r})')
     r, u = parse('<root><URLBase>http://9.9.9.9:8080/</URLBase>' + svc('/c')[6:])
     expect(u == 'http://9.9.9.9:8080/c', f'description: URLBase wins over LOCATION ({u!r})')
     expect(parse('<root><device><friendlyName>X</friendlyName></device></root>')[0] == 0, 'description: no AVTransport service is not found')
@@ -103,11 +108,15 @@ def run(ctx):
     expect(r == -1 and ok, 'didl: overflow is -1')
 
     # SOAP
-    r, s, ok = c.out('cx_soap', 'OUT', 'SIZE', 'Play', '<Speed>1</Speed>', size=1000)
+    r, s, ok = c.out('cx_soap', 'OUT', 'SIZE', 0, 'Play', '<Speed>1</Speed>', size=1000)
     want = ('<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
             '<s:Body><u:Play xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play></s:Body></s:Envelope>')
     expect(s == want and r == len(want), 'soap: exact envelope')
-    r, s, ok = c.out('cx_soap', 'OUT', 50, 'Play', '', size=1000)
+    r, s, ok = c.out('cx_soap', 'OUT', 'SIZE', 1, 'SetVolume', '<Channel>Master</Channel><DesiredVolume>7</DesiredVolume>', size=1000)
+    want = ('<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
+            '<s:Body><u:SetVolume xmlns:u="urn:schemas-upnp-org:service:RenderingControl:1"><InstanceID>0</InstanceID><Channel>Master</Channel><DesiredVolume>7</DesiredVolume></u:SetVolume></s:Body></s:Envelope>')
+    expect(s == want and r == len(want), f'soap: a RenderingControl:1 envelope ({s!r})')
+    r, s, ok = c.out('cx_soap', 'OUT', 50, 0, 'Play', '', size=1000)
     expect(r == -1 and ok, 'soap: overflow is -1')
 
     # values

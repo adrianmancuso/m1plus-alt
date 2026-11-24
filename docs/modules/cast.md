@@ -51,6 +51,11 @@ when the page leaves the front and resumed on return; a 200 ms page timer refres
   to adopt it before the URL is resent. A skip to it in mid-track is sent at once.
   The next track follows the play mode: order is position + 1, repeat-all wraps, repeat-one and
   random have none.
+- **Volume:** each change of the player's volume moves the renderer's by the same step: `GetVolume`
+  then `SetVolume` (RenderingControl:1, Channel Master), clamped to 0..100. The renderer's level is
+  left as it is at the start, and a change made in its own app is kept. Only while the track is
+  castable; a renderer without RenderingControl:1 is left alone. Volume calls do not count toward
+  the failures, and a failed step is dropped.
 - **Mute** follows the 500 ms tick (`mclSetMute(1)`); the engine unmutes only what it muted.
 
 ## Media server
@@ -79,17 +84,18 @@ casting session, the serial counts the tracks sent, and the server keeps the las
 (`ST: urn:schemas-upnp-org:device:MediaRenderer:1`, `MX: 2`, TTL 2) and collects replies for 3 s
 (at most 16 distinct `LOCATION`s). Each description is fetched (connect 2 s, total 4 s, first
 32 KB) and kept when it has a `friendlyName` and an `AVTransport:1` service; its `controlURL`
-is made absolute (against `URLBase`, else the `LOCATION`'s origin). Results are unique by
+(and `RenderingControl:1`'s, when present) is made absolute (against `URLBase`, else the
+`LOCATION`'s origin). Results are unique by
 control URL. Cancel ends the thread within 1 s or at the next transfer callback.
 
 ## SOAP
 
 One `net_perform` POST per action ([network](network.md)): `SOAPACTION`
-`"urn:schemas-upnp-org:service:AVTransport:1#<Action>"`, `Content-Type: text/xml;
+`"urn:schemas-upnp-org:service:AVTransport:1#<Action>"` (RenderingControl:1 for the volume), `Content-Type: text/xml;
 charset="utf-8"`, `Expect:` empty, InstanceID 0, connect 2 s, total 5 s, HTTP errors fail. Title,
 artist and album are escaped once inside the DIDL and the whole DIDL again inside the envelope.
 Actions: `SetAVTransportURI`, `SetNextAVTransportURI`, `Play`, `Pause`, `Stop`, `Seek`,
-`GetPositionInfo`.
+`GetPositionInfo`; `GetVolume`, `SetVolume`.
 
 ## Standby
 
@@ -119,7 +125,8 @@ NAME" for the two error ends.
 
 ## Limits
 
-- Volume stays on the renderer; the player's is unused (local audio is muted).
+- The volume follows steps only: at 0 or Max Volume the player's buttons do nothing, so the
+  renderer cannot be moved further from the player.
 - Muting follows the 500 ms tick, so up to 0.5 s of local audio can be heard at the start.
 - A renderer that rejects a command counts toward the failures; one that refuses a track's format
   ends casting.

@@ -6,7 +6,7 @@ import awtk_ui
 
 UI = os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui/m1plus_cast.bin') if WORK else None
 CAST = ('cd_start', 'cd_state', 'cd_count', 'cd_get', 'cd_cancel', 'cast_begin', 'cast_end', 'cast_active', 'cast_name', 'cast_status', 'cast_why')
-NAME, CTL, DEV = 64, 160, 64 + 160 + 160   # struct cast_dev: name[64], control[160], loc[160]
+NAME, CTL, DEV = 64, 160, 64 + 160 + 160 + 160   # struct cast_dev: name[64], control[160], loc[160], volume[160]
 ROOM = ('Living Room', 'http://192.168.1.20:49152/upnp/control/rendertransport1', 'http://192.168.1.20:49152/description.xml')
 KITCHEN = ('Kitchen', 'http://192.168.1.31:59152/upnp/control/AVTransport1', 'http://192.168.1.31:59152/desc.xml')
 OFFICE = ('Office WiiM', 'http://192.168.1.40:49152/upnp/control/rendertransport1', 'http://192.168.1.40:49152/desc.xml')
@@ -37,7 +37,7 @@ class CM(Machine):
         elif name == 'cd_get':
             if self.cd == 2 and 0 <= a0 < len(self.devs):
                 d = self.devs[a0]
-                self.u.mem_write(a1, d[0].encode().ljust(NAME, b'\0') + d[1].encode().ljust(CTL, b'\0') + d[2].encode().ljust(CTL, b'\0')); ret = 1
+                self.u.mem_write(a1, d[0].encode().ljust(NAME, b'\0') + d[1].encode().ljust(CTL, b'\0') + d[2].encode().ljust(CTL, b'\0') + bytes(CTL)); ret = 1
         elif name == 'cd_cancel':
             self.calls.append((name,))
             if self.cd == 2: self.cd = 0   # done results dropped; a running search ends later (the test sets cd 0)
