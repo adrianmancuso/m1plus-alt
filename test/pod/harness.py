@@ -1413,6 +1413,7 @@ class Machine:
         callback), dbg ((type, text) pairs for the debug callback), eff, ip, redirects, verify, err and the times in microseconds (dns, conn, tls,
         first, total). The payload's write callback runs for every chunk and its debug callback for every line, inside this call."""
         o = self.curl[h]
+        if o.get(10015): o['post'] = bytes(self.u.mem_read(o[10015], o.get(60, 0)))   # a POST body (patch/net.c post / post_len): its bytes, for the scripted server
         r = {'rc': 0, 'code': 200, 'body': b'', 'chunk': 16384, 'dbg': [], 'eff': o[10002], 'ip': '93.184.216.34', 'redirects': 0, 'verify': 0, 'err': '',
              'dns': 1000, 'conn': 2000, 'tls': 3000, 'first': 4000, 'total': 5000, **(self.curl_site(o[10002], o) if self.curl_site else {'rc': 6})}
         for typ, text in r['dbg']:

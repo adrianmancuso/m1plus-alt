@@ -93,6 +93,10 @@ int net_perform(net_req_t *r) {
     }
     if (r->range) SET(CURLOPT_RANGE, r->range);
     if (r->headers) SET(CURLOPT_HTTPHEADER, r->headers);
+    if (r->post) {
+        SET(CURLOPT_POSTFIELDS, r->post);
+        SET(CURLOPT_POSTFIELDSIZE, (long)r->post_len);
+    }
     r->h = h;
     r->rc = bad ? CURLE_FAILED_INIT : curl_easy_perform(h); /* an option libcurl refused: nothing is sent */
     if (curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &r->http) != CURLE_OK) r->http = 0;
