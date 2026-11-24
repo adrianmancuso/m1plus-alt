@@ -650,6 +650,86 @@ def sc_tests(ctx):
     expect(view(m)['unplug_at'] == m.wall and view(m)['since_on'] == 1 and sc(view(m)) == (0, 0, 0), 'the setting off and on again: the old run is gone, a new one starts on battery')
 
 
+def reboot(saved, gauge, wall, status=b'Discharging\n', fs=None):
+    """The player started again with the file saved, the gauge and the status: the recorder loaded and its first sample taken."""
+    m = BM(); m.fs = {FILE: b'1\n', DATA: saved, GAUGE: f'{gauge}\n'.encode(), STATUS: status, **(fs or {})}
+    m.wall = wall; m.clock_ids = {1: 7, 7: 7}; m.screen(False); m.play_status = 1
+    m.call(PSYMS['bh_poll'], count=200000); m.call(PSYMS['bh_load'], count=2000000); step(m, 0)
+    return m
+
+
+def rise_tests(ctx):
+    """A charge nobody saw (the player off, or a USB disk, on the charger): the gauge higher by BH_RISE or more on battery than the last reading starts a new run, so two discharges are never added up."""
+    expect = ctx.expect
+    RISE = DEFS['BH_RISE']
+    sd = lambda v: (v['sc_d_on'], v['sc_d_play'], v['sc_d_idle'])
+    expect(RISE == 3, f'BH_RISE is 3 % ({RISE})')
+    # the device case: recording from 61 %, down to 40 %, switched off and charged, on again at 93 % on battery
+    m = machine(gauge=61); step(m, 0)
+    for g in range(60, 39, -1): step(m, 300, lit=False, play=2, gauge=g)
+    v = view(m)
+    expect(v['since_on'] == 1 and v['unplug_lvl'] == 61 and sum(sd(v)) == 21, f'the first discharge: 61 -> 40, 21 % ({sd(v)})')
+    m2 = reboot(m.fs[DATA], 93, (v['head'] + 8) * SECS + 100)
+    v2 = view(m2)
+    expect(v2['unplug_at'] == m2.wall and v2['unplug_lvl'] == 93 and v2['since_on'] == 1 and sd(v2) == (0, 0, 0) and (v2['sc_play'], v2['sc_on'], v2['sc_total']) == (0, 0, 0),
+           f'on again 53 % higher: a new run from that sample, at 93 % ({v2["unplug_at"] - m2.wall}, {v2["unplug_lvl"]}, {sd(v2)})')
+    for g in (92, 91, 90): step(m2, 300, lit=False, play=2, gauge=g)
+    expect(sd(view(m2)) == (0, 3, 0), f'and only its own drops count ({sd(view(m2))})')
+    # on again a little higher (the gauge settles after a rest): the same run
+    m3 = reboot(m.fs[DATA], 40 + RISE - 1, (v['head'] + 8) * SECS + 100)
+    expect(view(m3)['unplug_at'] == v['unplug_at'] and sum(sd(view(m3))) == 21, 'on again 2 % higher: the run goes on')
+    m3 = reboot(m.fs[DATA], 40 + RISE, (v['head'] + 8) * SECS + 100)
+    expect(view(m3)['unplug_at'] == m3.wall and view(m3)['unplug_lvl'] == 40 + RISE, 'on again 3 % higher: a new run')
+    # on the charger at the start, the rise is the charger's: the old run is kept until the unplug (as before)
+    m3 = reboot(m.fs[DATA], 93, (v['head'] + 8) * SECS + 100, status=b'Charging\n')
+    expect(view(m3)['unplug_at'] == v['unplug_at'], 'on again on the charger: the old run, frozen')
+    # while running: a wobble of a percent or two is not a charge, a jump of three is
+    m = machine(gauge=50); step(m, 0)
+    for g in (49, 50, 49, 51, 49): step(m, 60, lit=True, gauge=g)
+    v = view(m)
+    expect(v['unplug_at'] == T0 + 60 and v['since_on'] == 1, f'a gauge wobbling by 1-2 %: the same run ({v["unplug_at"] - T0})')
+    step(m, 60, lit=True, gauge=52)
+    v = view(m)
+    expect(v['unplug_at'] == m.wall and v['unplug_lvl'] == 52 and sd(v) == (0, 0, 0), f'up 3 % on battery: a new run at 52 % ({v["unplug_lvl"]}, {sd(v)})')
+    step(m, 60, lit=True, gauge=51)
+    expect(sd(view(m)) == (1, 0, 0), 'counting from there')
+    # no run yet (started on the charger, status unreadable since): a rise starts none
+    m = machine(status=b'Charging\n', gauge=50); step(m, 0); step(m, 60, status=b'Weird\n', gauge=50); step(m, 60, gauge=60)
+    expect(view(m)['unplug_at'] == 0, 'a rise with the status unreadable and no run: still none')
+
+
+def export_tests(ctx):
+    """The copy on the card: with the empty file BH_EXPORT_ON on the card, every write of the history also writes the same bytes to BH_EXPORT; tools/batthist_dump.py reads it."""
+    expect = ctx.expect
+    ON, OUT, OTMP = DEFS['BH_EXPORT_ON'], DEFS['BH_EXPORT'], DEFS['BH_EXPORT_TMP']
+    expect(ON.startswith('/mnt/mmc/') and OUT.startswith('/mnt/mmc/') and OTMP.startswith('/mnt/mmc/'), 'the switch and the copy are on the card')
+    m = machine(gauge=80); step(m, 0)
+    for i in range(4): step(m, 300, lit=True, gauge=80 - i)
+    expect(DATA in m.fs and OUT not in m.fs and OTMP not in m.fs, 'no switch file: no copy')
+    m.fs[ON] = b''
+    for i in range(4): step(m, 300, lit=True, gauge=76 - i)
+    expect(m.fs.get(OUT) == m.fs[DATA] and OTMP not in m.fs, 'the switch file there: the card copy is the history file, byte for byte')
+    step(m, 15, lit=True)
+    expect(not renames(m) and not [c for c in m.calls if c[0] == 'rename' and c[2] == OUT], 'written with the history, not every sample')
+    step(m, 900, lit=True)
+    expect(len(renames(m)) == 1 and len([c for c in m.calls if c[0] == 'rename' and c[2] == OUT]) == 1 and m.fs[OUT] == m.fs[DATA], 'a new bucket: both written once')
+    import batthist_dump as D
+    f = D.parse(m.fs[OUT])
+    v = view(m)
+    expect(f['head'] == v['head'] and f['unplug_at'] == v['unplug_at'] and f['unplug_lvl'] == 80 and len(f['buckets']) == N, 'tools/batthist_dump.py reads the copy')
+    expect(f['buckets'][-1]['level'] == v['b'][-1][0] and f['buckets'][-1]['start'] == v['head'] * SECS, 'the newest bucket last, with its start time')
+    rows = D.csv_rows(f)
+    expect(rows[0].startswith('start,') and len(rows) == 1 + len([k for k in v['b'] if not k[1] & GAP]), 'the CSV: a header and one row per bucket with data')
+    # the setting off deletes the history; the card copy is the user's and stays
+    m.fs[FILE] = b'0\n'
+    m.call(PSYMS['bh_main'], count=20000000)
+    expect(DATA not in m.fs and OUT in m.fs, 'the setting off: the history goes, the card copy stays')
+    # a card that is not there (a USB disk): the write fails, the history file is still written
+    m = machine(gauge=80); m.fs[ON] = b''; m.fail.add(('open', OTMP)); step(m, 0)
+    for i in range(4): step(m, 300, lit=True)
+    expect(DATA in m.fs and OUT not in m.fs, 'the card copy failing does not stop the history')
+
+
 # ---- the History page (patch/bhpage.c, tools/batthist_model.py)
 HEAD = T0 // SECS + 3          # 08:45 UTC
 NAMES = ('pod_sec0 pod_sec1 pod_sec2 pod_note0 pod_note1 pod_note2 pod_note3 pod_hist0 pod_hist1 pod_hist2 pod_hs_cap pod_hs_dur pod_hs_left pod_hs_d0 pod_hs_d1 pod_hs_d2 pod_hs_p0 pod_hs_p1 pod_hs_p2 '
@@ -980,4 +1060,4 @@ def visibility_tests(ctx):
     expect(set(sens.values()) == {'false'}, 'the History charts never take a touch')
 
 
-SECTIONS = [constants_tests, sample_tests, attribution_tests, ring_tests, gap_tests, corrupt_tests, switch_tests, sc_tests, settings_tests, history_tests, texts_tests, visibility_tests]
+SECTIONS = [constants_tests, sample_tests, attribution_tests, ring_tests, gap_tests, corrupt_tests, switch_tests, sc_tests, rise_tests, export_tests, settings_tests, history_tests, texts_tests, visibility_tests]

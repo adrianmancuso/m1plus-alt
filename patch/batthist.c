@@ -178,6 +178,7 @@ static void bh_run(long wall, int g, int since_on) {
 static void bh_account(long wall, long mono, long boot, int lit, int playing, int chg, int g) {
     struct bh_bucket *k;
     unsigned cur = (unsigned)wall / BH_SECS;
+    unsigned prev;
     int was = bh.chg, ch, state = lit ? 0 : playing ? 1 : 2;
     if (chg >= 0) bh.chg = chg;
     if (bh.have) {
@@ -222,6 +223,8 @@ static void bh_account(long wall, long mono, long boot, int lit, int playing, in
             }
             bh.susp_g += susp;
             if (g >= 0) {
+                int rise = !ch && bh.unplug_at && bh.glast >= 0 &&
+                           g >= bh.glast + BH_RISE; /* on battery and BH_RISE higher: a charge nobody saw */
                 if (!ch && bh.glast >= 0 && g < bh.glast) {
                     int to_state = 2;
                     if (bh.susp_g < BH_SUSP_DROP) {
@@ -240,6 +243,7 @@ static void bh_account(long wall, long mono, long boot, int lit, int playing, in
                 }
                 k->level = (unsigned char)g;
                 bh.glast = g, bh.lgauge = boot, bh.susp_g = 0;
+                if (rise) bh_run(wall, g, 1);
             }
             if (!bh.unplug_at &&
                 chg ==
@@ -250,11 +254,15 @@ static void bh_account(long wall, long mono, long boot, int lit, int playing, in
         }
     }
     /* a new baseline: nothing is added (no time has passed that we know of); the buckets since the file's newest one are gaps */
+    prev = bh.head ? bh_slot(bh.head)->level : BH_NONE; /* the last level known (the file's, after a reboot) */
     bh_rebase();
     k = bh_open(cur);
     bh.chg = chg >= 0 ? chg : 0;
     if (bh.chg) k->flags |= BH_F_CHG;
     if (!bh.unplug_at && chg == 0) /* recording started on battery (the status said Discharging): the run begins here */
+        bh_run(wall, g, 1);
+    else if (bh.unplug_at && chg == 0 && g >= 0 && prev != BH_NONE &&
+             g >= (int)prev + BH_RISE) /* on again on battery, BH_RISE higher: charged while off, a new run */
         bh_run(wall, g, 1);
     if (g >= 0) {
         k->level = (unsigned char)g;
@@ -341,6 +349,9 @@ static void bh_save(void) {
     bh_unlock();
     if (!write) return;
     m1_save(BH_DATA, BH_DATA_TMP, 0644, &f, sizeof f);
+    if (access(BH_EXPORT_ON, F_OK) ==
+        0) /* the card copy, on request (a card that is not there: the write fails, nothing else) */
+        m1_save(BH_EXPORT, BH_EXPORT_TMP, 0644, &f, sizeof f);
     if (bh.state != 2) unlink(BH_DATA);
 }
 
