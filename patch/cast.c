@@ -9,8 +9,8 @@
  * - The UI thread's 500 ms timer (ce_tick): Wi-Fi, the worker's failure report, a snapshot of the player (status, position, the current and the next queue record), the mute (on while
  *   the current track is castable, off once it is not), the standby hold while playing, and the snapshot handed to the worker under a sequence word (odd while written: the worker
  *   copies, then checks the word is unchanged and even).
- * - The worker thread (ce_round every 250 ms): the SOAP calls, each net_perform with connect 2 s and total 5 s, cancelled by the transfer callback when casting ends. It reports 3
- *   failed calls in a row through ce_failed; it never touches the timer, the mute or the server. Its state (w) is its own; a new worker is started only once the last one has left
+ * - The worker thread (ce_round every 250 ms, 1 s after a failed call): the SOAP calls, each net_perform with connect 2 s and total 5 s, cancelled by the transfer callback when casting
+ *   ends. It reports failed calls in a row (3, over 4 s) through ce_failed; it never touches the timer, the mute or the server. Its state (w) is its own; a new worker is started only once the last one has left
  *   (ce_live), by cast_begin or else by the tick.
  *
  * Ending (cast_end: the user, Wi-Fi lost, the renderer failed) bumps the generation the worker runs under, removes the timer (unless the timer's own callback ends it: RET_OK), unmutes
@@ -29,7 +29,12 @@
 #define CE_RESTART_S 3 /* a backward jump to under this many seconds is the track starting again: sent again */
 #define CE_POLL_MS 2000 /* GetPositionInfo */
 #define CE_WAIT_MS 8000 /* local is on the queued next: the renderer is given this long to get there itself */
-#define CE_FAILS 3
+#define CE_END_S \
+    5 /* the last look at a track this close to its end: its successor came by itself (else a skip, sent at once) */
+#define CE_FAILS 3 /* failed calls in a row ... */
+#define CE_FAIL_MS \
+    4000 /* ... over at least this long (a renderer answers 701 while it changes track): the renderer is lost */
+#define CE_RETRY_US 1000000 /* the worker's pause after a round with a failed call */
 #define CE_PATH 512 /* cs_publish's limit */
 #define CE_TEXT 192
 #define CE_URL 160
@@ -46,7 +51,7 @@ typedef struct {
 } ce_track_t;
 
 typedef struct {
-    int status, pos; /* mclGetPlayStatus; seconds into the track */
+    int status, pos, len; /* mclGetPlayStatus; seconds into the track; its length (0 unknown) */
     unsigned at; /* CLOCK_MONOTONIC ms when it was taken */
     ce_track_t cur, next; /* next.path "" when there is none */
 } ce_snap_t;
@@ -74,7 +79,9 @@ static struct {
     char next_path[CE_PATH], next_url[CE_URL]; /* the one given as Next */
     int sent; /* the transport state last asked for: 1 stopped, 2 playing, 3 paused */
     int stopped; /* Stop sent for an uncastable track */
-    int fails;
+    int fails, retry; /* failed calls in a row; a call of this round failed */
+    unsigned fail_at; /* the first of them */
+    int last_pos, last_len; /* the current track's position and length when last seen */
     int ref_ok, ref_pos, ref_play; /* where the local position was last seen, for the seek check */
     unsigned ref_at;
     unsigned poll_at; /* the last GetPositionInfo */
@@ -141,7 +148,8 @@ static void ce_snapshot(ce_snap_t *s) {
     int pos = mclGetPlayPos(), len = 0, mode, n, next;
     memset(s, 0, sizeof *s);
     s->status = mclGetPlayStatus();
-    if (get_playtimeandlength(&s->pos, &len) != 1 || s->pos < 0) s->pos = 0;
+    if (get_playtimeandlength(&s->pos, &len) != 1 || s->pos < 0) s->pos = len = 0;
+    s->len = len > 0 ? len : 0;
     s->at = ce_ms();
     n = q ? (int)deque_size(q) : 0;
     if (pos < 0 || pos >= n || !(rec = deque_at(q, (unsigned)pos))) return;
@@ -321,7 +329,10 @@ static int ce_call(unsigned gen, const char *action, const char *args, char *res
     if (bye) return !q.rc;
     if (ce_gen != gen) return 0;
     if (q.rc || q.http >= 400) {
-        if (++w.fails >= CE_FAILS) ce_failed = 1;
+        unsigned now = ce_ms();
+        if (!w.fails++) w.fail_at = now;
+        if (w.fails >= CE_FAILS && now - w.fail_at >= CE_FAIL_MS) ce_failed = 1;
+        w.retry = 1;
         return 0;
     }
     w.fails = 0;
@@ -426,9 +437,16 @@ static void ce_round(unsigned gen) {
         ce_same(s->cur.path, w.cur_path))
         w.cur_path[0] = 0;
 
+    if (ce_same(s->cur.path, w.cur_path)) w.last_pos = s->pos, w.last_len = s->len;
+
     /* the track changed */
     if (!ce_same(s->cur.path, w.cur_path)) {
-        if (w.next_path[0] && ce_same(s->cur.path, w.next_path)) {
+        int queued = w.next_path[0] && ce_same(s->cur.path, w.next_path);
+        if (queued && w.last_len &&
+            w.last_len - w.last_pos >
+                CE_END_S) { /* a skip to it in mid-track: the renderer will not get there itself */
+            if (!ce_send(gen, w.next_url)) return;
+        } else if (queued) {
             /* the queued next: adopted once the renderer has got there by itself; forced after CE_WAIT_MS */
             int got = ce_track_uri(gen, uri, sizeof uri);
             if (gen != ce_gen) return;
@@ -456,15 +474,15 @@ static void ce_round(unsigned gen) {
     /* a seek: the local position away from where the clock puts it */
     if (w.ref_ok && s->at != w.ref_at && st >= 2) {
         diff = ce_drift(s);
-        ce_ref(s->pos, s->at, st == 2);
         if (diff > CE_SEEK_MS || diff < -CE_SEEK_MS) {
             n = 0;
             ce_cat(args, &n, "<Unit>REL_TIME</Unit><Target>");
             cx_fmt_hms(s->pos, args + n);
             n += ce_len(args + n);
             ce_cat(args, &n, "</Target>");
-            if (!ce_call(gen, "Seek", args, 0, 0, 0)) return;
+            if (!ce_call(gen, "Seek", args, 0, 0, 0)) return; /* the reference stays: the next round seeks again */
         }
+        ce_ref(s->pos, s->at, st == 2);
     }
 
     /* every 2 s: where the renderer is; once it plays the current URL, the next castable track as its Next */
@@ -487,9 +505,10 @@ void ce_step(void) { ce_round(ce_gen); }
 static void *ce_main(void *arg) {
     unsigned gen = (unsigned)(unsigned long)arg;
     while (ce_gen == gen) {
+        w.retry = 0;
         ce_round(gen);
         if (ce_gen != gen) break;
-        usleep(CE_ROUND_US);
+        usleep(w.retry ? CE_RETRY_US : CE_ROUND_US);
     }
     if (ce_bye == gen && w.cur_url[0] && !w.stopped) ce_call(gen, "Stop", "", 0, 0, 1);
     __sync_synchronize();

@@ -13,10 +13,11 @@ DATA = bytes((i * 7 + (i >> 8)) & 0xff for i in range(40000))   # > 2 x 16 KB: t
 
 
 class Client:
-    """One accepted connection: the request in chunks (recv), what the server sent; fail_at: send returns -1 once that many bytes went out; silent: never readable."""
-    def __init__(self, req=b'', chunks=None, fail_at=None, silent=False, max_send=None):
+    """One accepted connection: the request in chunks (recv), what the server sent; fail_at: send returns -1 once that many bytes went out; silent: never readable; stall: that many
+    waits for writing time out once the body has begun (a paused renderer that stops reading)."""
+    def __init__(self, req=b'', chunks=None, fail_at=None, silent=False, max_send=None, stall=0):
         self.chunks = list(chunks) if chunks is not None else [req]
-        self.out, self.fail_at, self.silent, self.max_send = bytearray(), fail_at, silent, max_send
+        self.out, self.fail_at, self.silent, self.max_send, self.stall = bytearray(), fail_at, silent, max_send, stall
         self.failed = self.closed = False
         self.sends_after_fail = 0
 
@@ -63,12 +64,16 @@ class SM(Machine):
                     if self.pending: ret += 1
                     elif self.on_idle: self.on_idle()
                 elif fd in self.clients and not self.clients[fd].silent: ret += 1
-            ret += len([fd for fd in wr if fd in self.clients])
+            for fd in wr:
+                if fd in self.clients:
+                    c = self.clients[fd]
+                    if c.stall and len(c.out) > 1000: c.stall -= 1; wr = [x for x in wr if x != fd]
+                    else: ret += 1
             if ret:   # select leaves only the ready descriptors set
                 for p, fds in ((a1, rd), (a2, wr)):
                     if p: self.u.mem_write(p, bytes(128))
                     for fd in fds:
-                        if (fd == LFD and self.pending) or (fd in self.clients and (p == a2 or not self.clients[fd].silent)):
+                        if (fd == LFD and self.pending) or (fd in self.clients and (fd in wr if p == a2 else not self.clients[fd].silent)):
                             w = self.word(p + 4 * (fd >> 5)); self.setword(p + 4 * (fd >> 5), w | 1 << (fd & 31))
         elif name == 'recv':
             c = self.clients[a0]
@@ -175,12 +180,13 @@ def run(ctx):
         return r, m.read_cstr(out)
     r, u = url(s1, PATH)
     expect(u == f'http://192.168.1.20:8090/m1/{tok}/{s1}.flac' and r == len(u), f'cs_url: http://<ip>:<port>/m1/<token>/<serial>.<ext> ({r} {u!r})')
-    expect(any(c[0] == 'networkGetIPAddr' and c[1] == 0 for c in m.calls), 'the address from networkGetIPAddr(0, ..)')
+    expect(not any(c[0] == 'networkGetIPAddr' for c in m.calls), 'cs_url (the worker thread) calls no stock function: the address is the one cs_start read')
     expect(url(s1, '/mnt/sd/X.FLAC')[1].endswith(f'/{s1}.flac'), 'the extension in lower case; the path never appears in the URL')
     expect(url(s1, PATH, size=20)[0] == -1, 'a URL that does not fit: -1')
-    m.ip = b''
-    expect(url(s1, PATH)[0] == -1, 'no address: -1')
-    m.ip = b'192.168.1.20'
+    m6 = SM(); m6.ip = b''
+    expect(m6.f('cs_start') == 8090 and any(c[0] == 'networkGetIPAddr' and c[1] == 0 for c in m6.calls), 'cs_start (the UI thread) reads the address with networkGetIPAddr(0, ..)')
+    o6 = m6.alloc(200)
+    expect(m6.f('cs_url', 1, m6.cstr(PATH), o6, 200) == -1, 'no address at the start: cs_url -1')
     expect(url(s1, '/mnt/sd/noext')[0] == -1, 'no extension: -1')
 
     # ---- cs_serve: 200, the whole file
@@ -277,6 +283,12 @@ def run(ctx):
     expect(sends_ok(69), 'MSG_NOSIGNAL on every send, the failing one too')
     c = m.serve(69, req(f'/m1/{tok}/{s2}.flac'), fail_at=10)
     expect(c.failed and c.sends_after_fail == 0 and c.closed and ('close', PATH) in m.calls, 'gone during the headers: no body, both closed')
+
+    # a paused renderer that stops reading for 30 s, then reads on: the stream is kept, not cut after 5 s
+    s4 = m.f('cs_publish', m.cstr(PATH))
+    c = m.serve(72, req(f'/m1/{tok}/{s4}.flac'), stall=30)
+    st, h, body = parse(c.out)
+    expect(c.stall == 0 and body == DATA and c.closed, f'a 30 s stall mid-body: waited out, the whole file sent ({len(body)}, {c.stall} waits left)')
 
     # a silent client: five 1 s waits, then the socket closed with no answer
     c = m.serve(70, None, silent=True)

@@ -39,6 +39,7 @@ class CM(DS.DM):
         super().__init__()
         self.net, self.mode, self.play_status, self.pt = 1, 0, 2, (0, 200, 1)
         self.soap, self.mutes, self.track_uri, self.fail, self.on_soap, self.on_usleep, self.sleeps, self.fail_worker = [], [], '', False, None, None, 0, False
+        self.fail_only, self.usleeps = set(), []
 
     def site(self, url, o):
         if url != CONTROL: return {'rc': 7}
@@ -50,7 +51,7 @@ class CM(DS.DM):
         action = m.group(1) if m else '?'
         self.soap.append((action, hdrs, body, o.get(CONNECTTIMEOUT), o.get(TIMEOUT), o.get(FAILONERROR)))
         if self.on_soap: self.on_soap(action)
-        if self.fail: return {'code': 500, 'rc': 22, 'body': b'<s:Envelope/>'}
+        if self.fail or action in self.fail_only: return {'code': 500, 'rc': 22, 'body': b'<s:Envelope/>'}
         if action == 'GetPositionInfo':
             return ok(action, f'<Track>1</Track><TrackDuration>0:03:20</TrackDuration><TrackURI>{html.escape(self.track_uri)}</TrackURI><RelTime>0:00:10</RelTime>')
         return ok(action)
@@ -65,6 +66,7 @@ class CM(DS.DM):
             u.reg_write(UC_MIPS_REG_V0, 11); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
         if name == 'usleep':
             self.sleeps += 1
+            self.usleeps.append(u.reg_read(UC_MIPS_REG_A0))
             if self.on_usleep: self.on_usleep()
             u.reg_write(UC_MIPS_REG_V0, 0); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA)); return
         return super()._hook(u, address, size, _)
@@ -189,6 +191,8 @@ def run(ctx):
            f'an empty title: the file name without its extension; audio/mpeg ({arg(nb, "NextURIMetaData")})')
     m.pt = (107, 200, 1)
     expect(m.cycle(2.0) == ['GetPositionInfo'], 'sent once')
+    m.pt = (199, 200, 1)
+    m.cycle(92.0)   # on with the clock to the last second of the track
 
     # ---- the natural advance to the queued next: adopted, no SetAVTransportURI
     m.play_pos, m.pt, m.track_uri = 1, (0, 180, 1), url1
@@ -201,6 +205,8 @@ def run(ctx):
     expect(acts == ['GetPositionInfo', 'SetNextAVTransportURI'] and arg(m.soap[-1][2], 'NextURI') == url2, f'the following one queued (lower-case extension) ({acts})')
 
     # ---- a late renderer: waited for, at most 8 s, then forced
+    m.pt = (179, 180, 1)
+    m.cycle(177.0)
     m.play_pos, m.pt = 2, (0, 100, 1)
     acts = m.cycle(1.0)
     expect(acts == ['GetPositionInfo'], f'local is on the queued next, the renderer not yet: wait ({acts})')
@@ -243,11 +249,14 @@ def run(ctx):
     rr = m.call(timer_fn, count=1 << 26) if timer_fn else None
     expect(rr == O['RET_REPEAT'] and m.f('cast_active') == 1, f'the timer callback: RET_REPEAT while casting ({rr})')
 
-    # ---- three failing calls in a row end casting (why 2)
+    # ---- failing calls end casting (why 2) once they have failed for 4 s: a renderer busy in a transition (UPnP 701) is not lost
     m.fail = True
     m.play_pos, m.pt = 1, (0, 100, 1)
     m.tick()
     for _ in range(3): m.step()
+    m.tick()
+    expect(m.f('cast_active') == 1, 'three failures within a second: still casting')
+    for _ in range(4): m.step(1.0)
     expect(m.f('cast_active') == 1, 'the worker only reports; the tick ends it')
     n = len(m.mutes)
     calls = m.tick()
@@ -271,8 +280,52 @@ def run(ctx):
     m.soap = []
     m.on_usleep = lambda: m.sleeps >= 2 and m.nested(PSYMS['cast_end'], 0)
     m.call(fn, a0=targ, count=1 << 28)
+    expect(m.usleeps == [250000, 250000], f'rounds 250 ms apart ({m.usleeps})')
     expect(m.sleeps == 2 and m.actions() == ['Stop'], f'the worker loops round + 250 ms sleep until the user\'s end, then sends Stop once and leaves ({m.sleeps}, {m.actions()})')
     expect(m.f('cast_status') == 0 and m.f('cast_active') == 0 and m.mutes[-1] == 0 and m.f('cs_port') == 0, 'the user\'s end: off, unmuted, the server stopped')
+
+    # ---- a failed round: the worker waits 1 s before trying again
+    m = CM()
+    A = m.record(path='/mnt/mmc/Music/a.flac', title='A')
+    m.play([A], 0)
+    m.begin()
+    m.fail = True
+    fn, targ = m.workers[0]
+    m.on_usleep = lambda: m.sleeps >= 2 and m.nested(PSYMS['cast_end'], 0)
+    m.call(fn, a0=targ, count=1 << 28)
+    expect(m.usleeps == [1000000, 1000000], f'a failed call: 1 s to the next round ({m.usleeps})')
+
+    # ---- a user Next onto the queued next in mid-track: sent at once, not waited for
+    m = CM()
+    A = m.record(path='/mnt/mmc/Music/a.flac', title='A')
+    B = m.record(path='/mnt/mmc/Music/b.flac', title='B')
+    m.play([A, B], 0)
+    m.begin()
+    m.step()
+    tok = m.token()
+    m.track_uri = f'http://192.168.1.20:8090/m1/{tok}/1.flac'
+    m.pt = (2, 200, 1)
+    expect(m.cycle(2.0) == ['GetPositionInfo', 'SetNextAVTransportURI'], 'B queued as Next')
+    m.pt = (30, 200, 1)
+    m.cycle(28.0)
+    m.play_pos, m.pt = 1, (0, 180, 1)
+    acts = m.cycle(0.5)
+    expect(acts[:2] == ['SetAVTransportURI', 'Play'] and arg(m.soap[0][2], 'CurrentURI') == f'http://192.168.1.20:8090/m1/{tok}/2.flac',
+           f'Next at 0:30 of 3:20: B sent at once with its URL ({acts})')
+
+    # ---- a Seek that fails is sent again
+    m = CM()
+    A = m.record(path='/mnt/mmc/Music/a.flac', title='A')
+    m.play([A], 0)
+    m.begin()
+    expect(m.step() == ['SetAVTransportURI', 'Play'], 'sent')
+    m.fail_only = {'Seek'}
+    m.pt = (91, 200, 1)
+    expect(m.cycle(0.5) == ['Seek'], 'a jump: Seek (it fails)')
+    m.fail_only = set()
+    m.pt = (92, 200, 1)
+    acts = m.cycle(1.0)
+    expect(acts == ['Seek'] and arg(m.soap[0][2], 'Target') == '0:01:32', f'the next round: Seek again, to the position now ({acts})')
 
     # ---- a stop during a SOAP call: aborted, not counted
     m = CM()

@@ -64,7 +64,7 @@ const char *cs_token(void);
 /* Registers path (at most 511 bytes) under the next serial (a ring of the last 4): the serial (> 0), -1 when the path is too long. One writer (the UI or the engine's worker). */
 int cs_publish(const char *path);
 
-/* The media URL of serial (the extension is path's, in lower case) with networkGetIPAddr(0, ..): the length, -1 when there is no address or extension or it does not fit. */
+/* The media URL of serial (the extension is path's, in lower case) with the address cs_start read (networkGetIPAddr on the UI thread): the length, -1 when there is no address or extension or it does not fit. */
 int cs_url(int serial, const char *path, char *out, unsigned size);
 
 /* One connection (a connection thread's body; public for the test): the request (at most 2 KB, five 1 s waits), GET or HEAD of a registered URL, 200 / 206 / 416 by Range, the body in

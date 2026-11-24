@@ -32,7 +32,8 @@
 #define CS_REQ 2048
 #define CS_BLOCK 16384
 #define CS_CONNS 4
-#define CS_WAITS 5 /* 1 s each: the 5 s a request or a stalled send may take */
+#define CS_WAITS 5 /* 1 s each: the 5 s a request may take */
+#define CS_STALL 1800 /* 1 s each: how long a renderer may stop reading (paused) before its stream is closed */
 #define CS_GEN_MASK 0xfffffu /* the generation rides in a thread argument above the fd's 12 bits */
 
 struct cs_sin {
@@ -53,6 +54,8 @@ static volatile int cs_live CS_STATE; /* connection threads started and not ende
 static int cs_serial_n CS_STATE, cs_portn CS_STATE;
 static unsigned cs_seq CS_STATE;
 static char cs_tok[9] CS_STATE;
+static char cs_ip
+    [32] CS_STATE; /* the player's address, read by cs_start on the UI thread: the worker calls no stock function */
 
 static int cs_alive(unsigned gen) { return (cs_gen & CS_GEN_MASK) == gen; }
 
@@ -136,7 +139,6 @@ static int cs_lookup(int s, char *out) {
 }
 
 int cs_url(int serial, const char *path, char *out, unsigned size) {
-    char ip[32];
     const char *ext = 0, *p;
     cs_buf_t b = {out, size, 0};
     if (!size) return -1;
@@ -147,12 +149,9 @@ int cs_url(int serial, const char *path, char *out, unsigned size) {
         else if (*p == '/')
             ext = 0;
     }
-    memset(ip, 0, sizeof ip);
-    networkGetIPAddr(0, ip);
-    ip[sizeof ip - 1] = 0;
-    if (!ip[0] || !ext || !*ext || !cs_portn) return -1;
+    if (!cs_ip[0] || !ext || !*ext || !cs_portn) return -1;
     cs_cat(&b, "http://");
-    cs_cat(&b, ip);
+    cs_cat(&b, cs_ip);
     cs_put(&b, ':');
     cs_num(&b, (unsigned)cs_portn);
     cs_cat(&b, "/m1/");
@@ -166,11 +165,11 @@ int cs_url(int serial, const char *path, char *out, unsigned size) {
 
 /* ---- one connection */
 
-/* Up to CS_WAITS selects of 1 s on fd (readable, or writable with wr), each after a look at the stop: 1 ready, 0 stopped, timed out or failed. */
-static int cs_wait(int fd, int wr, unsigned gen) {
+/* Up to n selects of 1 s on fd (readable, or writable with wr), each after a look at the stop: 1 ready, 0 stopped, timed out or failed. */
+static int cs_wait(int fd, int wr, unsigned gen, int n) {
     unsigned set[32];
     int tv[2], i, r;
-    for (i = 0; i < CS_WAITS; i++) {
+    for (i = 0; i < n; i++) {
         if (!cs_alive(gen)) return 0;
         memset(set, 0, sizeof set);
         set[fd >> 5] |= 1u << (fd & 31);
@@ -186,7 +185,7 @@ static int cs_wait(int fd, int wr, unsigned gen) {
 static int cs_send(int fd, const char *p, unsigned n, unsigned gen) {
     while (n) {
         int r;
-        if (!cs_wait(fd, 1, gen)) return 0;
+        if (!cs_wait(fd, 1, gen, CS_STALL)) return 0;
         r = send(fd, p, n, CS_MSG_NOSIGNAL);
         if (r <= 0) return 0;
         p += r, n -= (unsigned)r;
@@ -284,7 +283,7 @@ static void cs_conn(int fd, unsigned gen) {
             cs_head(fd, gen, 400, 0, 0, 0, 0, 0);
             goto out;
         }
-        if (!cs_wait(fd, 0, gen)) goto out;
+        if (!cs_wait(fd, 0, gen, CS_WAITS)) goto out;
         r = recv(fd, req + n, (unsigned)(CS_REQ - n), 0);
         if (r <= 0) goto out;
         n += r;
@@ -414,6 +413,9 @@ int cs_start(void) {
         return -1;
     }
     cs_new_token();
+    memset(cs_ip, 0, sizeof cs_ip);
+    networkGetIPAddr(0, cs_ip);
+    cs_ip[sizeof cs_ip - 1] = 0;
     for (i = 0; i < CS_RING; i++) cs_ring[i].serial = 0;
     gen = ++cs_gen & CS_GEN_MASK;
     if (pthread_create(&th, (const void *)0, cs_listener, (void *)(unsigned long)(gen << 12 | (unsigned)fd))) {
