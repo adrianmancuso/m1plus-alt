@@ -91,3 +91,28 @@ void cd_cancel(void);
 /* The search on the calling thread (the thread's body; public for the test): the M-SEARCH sent twice to 239.255.255.250:1900 (TTL 2), up to 16 unique LOCATIONs in 3 s, each
  * description (connect 2 s, total 4 s, at most 32 KB, a cut one still parsed) through cx_desc_parse, at most CD_MAX renderers, one per control URL; then done (or idle when cancelled). */
 void cd_search(void);
+
+/* Play On's engine (patch/cast.c): mirror mode. Local playback runs on muted; a 500 ms UI timer snapshots track, status and position, and a worker thread mirrors them to the
+ * renderer's AVTransport (SetAVTransportURI, Play, Pause, Stop, Seek, SetNextAVTransportURI; GetPositionInfo every 2 s), the files coming from the media server. A track that is not
+ * castable (not under /mnt/, a CUE track, DSD or an unknown type) plays locally, unmuted; the renderer is stopped once. */
+
+/* UI thread: Wi-Fi up, the media server and the worker started, the timer added, local playback muted: 1; 0 with nothing left running. Ends a running session first. */
+int cast_begin(const struct cast_dev *d);
+
+/* UI thread: why 0 the user (a farewell Stop), 1 Wi-Fi lost, 2 the renderer failed (3 SOAP failures in a row). Unmutes, stops the server and the timer; the worker ends at its next
+ * wait or transfer callback. */
+void cast_end(int why);
+
+/* 1 while casting. */
+int cast_active(void);
+
+/* The renderer's friendly name (empty when not casting). */
+const char *cast_name(void);
+
+/* 0 off, 1 casting, 2 ended by an error; cast_why: the last end's why. */
+int cast_status(void);
+int cast_why(void);
+
+/* The UI timer's body and one worker round (public for the test). */
+void ce_tick(void);
+void ce_step(void);
