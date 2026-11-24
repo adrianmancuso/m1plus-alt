@@ -70,3 +70,24 @@ int cs_url(int serial, const char *path, char *out, unsigned size);
 /* One connection (a connection thread's body; public for the test): the request (at most 2 KB, five 1 s waits), GET or HEAD of a registered URL, 200 / 206 / 416 by Range, the body in
  * 16 KB blocks until done, a failed send or the stop; the file and fd closed. */
 void cs_serve(int fd);
+
+/* Play On's discovery (patch/castdisc.c): the renderers on the network. A page-owned thread (only while the Play On page searches): an SSDP M-SEARCH for MediaRenderer:1, replies for 3 s,
+ * then each description; every wait a select of at most 1 s that rechecks the cancel. */
+#define CD_MAX 8
+
+/* UI thread: net_init, then the search thread: 1 started; 0 while a search (or a cancelled one not yet ended) runs, or when the thread could not be made. The old results are dropped. */
+int cd_start(void);
+
+/* 0 idle, 1 searching, 2 done (the results may be read). */
+int cd_state(void);
+
+/* The renderers found (0 unless done); renderer i into out: 1, or 0 when not done or out of range. */
+int cd_count(void);
+int cd_get(int i, struct cast_dev *out);
+
+/* The page closing: the thread ends at its next wait (at most 1 s) or transfer callback and sets idle; done results are dropped at once. */
+void cd_cancel(void);
+
+/* The search on the calling thread (the thread's body; public for the test): the M-SEARCH sent twice to 239.255.255.250:1900 (TTL 2), up to 16 unique LOCATIONs in 3 s, each
+ * description (connect 2 s, total 4 s, at most 32 KB, a cut one still parsed) through cx_desc_parse, at most CD_MAX renderers, one per control URL; then done (or idle when cancelled). */
+void cd_search(void);
