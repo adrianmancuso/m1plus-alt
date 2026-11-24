@@ -197,6 +197,9 @@ ACT_SCHEME = 191      # value row (Settings > Appearance > Scheme): the scheme's
 ACT_SCHEMESET = 192   # picker row (Scheme): choose the scheme (arg = its index in SCHEME_VALUES); a check shows on the chosen row and the choice applies at once (patch/palette.c pal_scheme_set)
 ACT_BATTPCTSET = 193  # picker row (Battery Percentage): choose Off, Beside Icon or Number Only (arg = its index in BATTPCT_VALUES, patch/battery.h BP_OFF .. BP_ONLY; patch/battery.c battpct_set); the bar follows on its next tick
 ACT_BHPAGE = 190      # value row (Settings > Battery): Battery History, On or Off as the switch on its page; opens the Battery History page (arg = its page index; patch/batthist.c bh_setting)
+ACT_CAST = 194        # value row (Settings > Network Services): Play On, This Player or the renderer being cast to; opens the Play On page (arg = its page index; patch/castpage.c)
+ACT_CASTSET = 195     # check row (the Play On page): arg 0 This Player (cast_end), 1 .. 8 a renderer the search found (cast_begin; patch/castpage.c castpage_tap)
+ACT_CASTSEARCH = 196  # plain row (the Play On page): Search Again (patch/castpage.c castpage_search)
 ACT_BTCODECSET = 184  # picker row (the Audio Codec page of the Bluetooth page): choose the preferred codec (arg = stock's btcoding 0 .. 7; patch/btpage.c bp_codec_set: the init guard, stock's confirm while a device is connected, then stock's Quality choice)
 _ACTS = [v for k, v in globals().items() if k.startswith('ACT_')]
 assert len(set(_ACTS)) == len(_ACTS), 'two ACT_* share an id (patch/m1plus.c mirrors them)'
@@ -215,6 +218,9 @@ VALUE_ACTIONS += (ACT_DTZONE, ACT_DTDATE, ACT_DTTIME, ACT_DTFIELD)
 CHECK_ACTIONS += (ACT_DTZONESET, ACT_DTSET)
 ACTION_ACTIONS += (ACT_DTAPPLY,)
 VALUE_INIT.update({ACT_DTZONE: 'GMT+8 Shanghai', ACT_DTDATE: '', ACT_DTTIME: '', ACT_DTFIELD: '2026'})   # (the payload writes the date and the time)
+VALUE_ACTIONS += (ACT_CAST,)   # Settings > Network Services > Play On (patch/castpage.c, docs/modules/cast.md)
+CHECK_ACTIONS += (ACT_CASTSET,)
+VALUE_INIT[ACT_CAST] = 'This Player'
 # The stock pages ACT_STOCK opens: (the name navigator_to takes = ui/<name>.bin, the value the row shows at the right: the payload reads the stock state, patch/m1plus.c VK_*, or None).
 # Each is a plain navigator_to(name) with no context in stock (docs/modules/settings.md "Stock pages"): the Settings list's rows, the Wi-Fi hub's two; Back returns to our page.
 # (The EQ row is ACT_PEQ: our Equalizer page, docs/modules/peq.md; stock's playset/equalizer_page is retired: its one caller opens the 10-Band editor, tools/pod.py EQ_ROW.)
@@ -254,7 +260,7 @@ def row_kind(row):
     if row.action in (ACT_PEQ_BAND,): return 'band'
     if row.action == ACT_PEQ_LIB: return 'lib'
     if row.action in (ACT_PEQ_DELETE,): return 'delete'
-    if row.action in (ACT_PEQ_TRESET, ACT_PEQ_RENAME, ACT_PEQ_TSAVE): return 'plain'
+    if row.action in (ACT_PEQ_TRESET, ACT_PEQ_RENAME, ACT_PEQ_TSAVE, ACT_CASTSEARCH): return 'plain'
     if row.action in WIDE_VALUE_ACTIONS: return 'wvalue'
     if row.action in VALUE_ACTIONS or (row.action == ACT_STOCK and STOCK_PAGES[row.arg][1]): return 'value'
     if row.action in CHECK_ACTIONS: return 'check'
@@ -457,6 +463,7 @@ PAGE_ORDER = [   # every page, in the order of its number: this table alone deci
     'm1plus_psvolume',
     'm1plus_psoutput',
     'm1plus_battpct',
+    'm1plus_cast',
 ]
 _PAGE_NUMBER = {k: i for i, k in enumerate(PAGE_ORDER)}
 assert len(_PAGE_NUMBER) == len(PAGE_ORDER), 'PAGE_ORDER lists a page key twice: ' + ', '.join(sorted({k for k in PAGE_ORDER if PAGE_ORDER.count(k) > 1}))
@@ -1477,10 +1484,16 @@ SLEEPTIMER_PAGE_INDEX = page_index('m1plus_sleeptimer')
 
 # Settings > Network Services (patch/netservice.c, docs/modules/wifi-transfer.md): stock's Network Service page as our own cards. AirPlay and DLNA are stock's two switches (the Control Center tiles' bytes), Wi-Fi Transfer opens
 # our page of the same name: it stops the player and starts the file server as stock's Wi-Fi file transfer page does, shows the address and stops the server when the window goes.
-NETSERVICE_PAGE = Page('m1plus_netservice', 'm1plus_netservice_page', 'Network Services', layout=[Row('AirPlay', ACT_NETAIR), Row('DLNA', ACT_NETDLNA), GAP, Row('SyncLink', ACT_STOCK, STOCK_SYNCLINK), Row('Wi-Fi Transfer', ACT_NETTRANS, WIFITRANSFER_PAGE_INDEX)])   # SyncLink: stock's synclink page (ACT_STOCK; Back returns here)
+CAST_PAGE_INDEX = page_index('m1plus_cast')
+NETSERVICE_PAGE = Page('m1plus_netservice', 'm1plus_netservice_page', 'Network Services', layout=[Row('AirPlay', ACT_NETAIR), Row('DLNA', ACT_NETDLNA), GAP, Row('SyncLink', ACT_STOCK, STOCK_SYNCLINK), Row('Wi-Fi Transfer', ACT_NETTRANS, WIFITRANSFER_PAGE_INDEX),
+                                                                                            GAP, Row('Play On', ACT_CAST, CAST_PAGE_INDEX)])   # SyncLink: stock's synclink page (ACT_STOCK; Back returns here)
 WT_INFO = 'On the same Wi-Fi, open this address in a browser to manage your music.'
 WT_NOTE = 'Playback is paused while this page is open. Leave the page to turn it off.'
 WIFITRANSFER_PAGE = Page('m1plus_wifitransfer', 'm1plus_wifitransfer_page', 'Wi-Fi Transfer', layout=[Hero('wifi', 'Wi-Fi Transfer', WT_INFO), BigCard(), Note(WT_NOTE, lines=3, center=True)])
+# Settings > Network Services > Play On (patch/castpage.c, docs/modules/cast.md): where the music plays. This Player (pod_row0), the renderers the page's search found (pod_row1 .. 8, the payload writes their names),
+# the status line (pod_note0: Searching…, No speakers found, Wi-Fi is off, Stopped: lost <name>) and Search Again (pod_row9). Everything but This Player is hidden in the asset; the payload shows it.
+CAST_PAGE = Page('m1plus_cast', 'm1plus_cast_page', 'Play On', layout=[Row('This Player', ACT_CASTSET, 0)] + [Row('', ACT_CASTSET, i) for i in range(1, 9)] + [Note('Searching…'), Row('Search Again', ACT_CASTSEARCH)])
+for _it in CAST_PAGE.layout[1:]: _it.start_hidden = True
 
 # PAGES[0] is the entry page. The order is PAGE_ORDER's; a key with no page, or a page missing from PAGE_ORDER, stops the import.
 _missing = [k for k in PAGE_ORDER if k not in _REGISTRY]

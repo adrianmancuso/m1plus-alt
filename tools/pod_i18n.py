@@ -2078,6 +2078,17 @@ TEXT.update([
        'การเล่นจะหยุดชั่วคราวขณะเปิดหน้านี้ ออกจากหน้านี้เพื่อปิด', 'Odtwarzanie jest wstrzymane, gdy ta strona jest otwarta. Wyjdź ze strony, aby wyłączyć.',
        'Пока эта страница открыта, воспроизведение приостановлено. Покиньте страницу, чтобы выключить.', 'Поки ця сторінка відкрита, відтворення призупинено. Залиште сторінку, щоб вимкнути.'),
 ])
+# Settings > Network Services > Play On (patch/castpage.c, docs/modules/cast.md): the row, the page's This Player row and its status line (%s: the renderer's name). Searching… and Search Again are the Bluetooth page's.
+TEXT.update([
+    _t('Play On', '播放到', '播放到', '再生先', '재생 위치', 'Lire sur', 'Abspielen auf', 'Reproducir en', 'Riproduci su', 'เล่นบน', 'Graj na', 'Играть на', 'Відтворити на'),
+    _t('This Player', '本机', '本機', 'このプレーヤー', '이 플레이어', 'Ce lecteur', 'Dieses Gerät', 'Este equipo', 'Questo lettore', 'เครื่องเล่นนี้', 'Ten odtwarzacz', 'Этот плеер', 'Цей плеєр'),
+    _t('No speakers found', '未找到音箱', '未找到喇叭', 'スピーカーが見つかりません', '스피커를 찾을 수 없음', 'Aucune enceinte trouvée', 'Keine Lautsprecher gefunden',
+       'No se encontraron altavoces', 'Nessun altoparlante trovato', 'ไม่พบลำโพง', 'Nie znaleziono głośników', 'Колонки не найдены', 'Колонки не знайдено'),
+    _t('Wi-Fi is off', 'Wi-Fi 已关闭', 'Wi-Fi 已關閉', 'Wi-Fi はオフです', 'Wi-Fi가 꺼져 있음', 'Le Wi-Fi est désactivé', 'WLAN ist aus', 'El Wi-Fi está desactivado', 'Il Wi-Fi è disattivato',
+       'Wi-Fi ปิดอยู่', 'Wi-Fi jest wyłączone', 'Wi-Fi выключен', 'Wi-Fi вимкнено'),
+    _t('Stopped: lost %s', '已停止：与 %s 断开', '已停止：與 %s 斷開', '停止：%s との接続が切れました', '중지됨: %s 연결 끊김', 'Arrêté : %s perdu', 'Gestoppt: %s getrennt',
+       'Detenido: se perdió %s', 'Interrotto: %s perso', 'หยุดแล้ว: ขาดการเชื่อมต่อกับ %s', 'Zatrzymano: utracono %s', 'Остановлено: потеряно %s', 'Зупинено: втрачено %s'),
+])
 DPAGE_KEYS = ('Updated today', 'Updated yesterday', 'Updated %s', 'Play', 'Songs you love and some to rediscover, made fresh every day.')   # the Daily Mix page's keys
 DAILY_KEYS =('Made for You', 'Daily Mix', 'Regenerate Daily Mix', '%s and more', '%s, %s')     # the card's keys (tools/pod_dailymix.py TEXT)
 

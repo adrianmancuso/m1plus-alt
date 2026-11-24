@@ -80,14 +80,15 @@ def page_tests(ctx):
     expect, P = ctx.expect, pod_pages
     NP, WP, SP = P.NETSERVICE_PAGE, P.WIFITRANSFER_PAGE, P.SETTINGS_PAGE
     expect((NP.key, NP.title, NP.kind) == ('m1plus_netservice', 'Network Services', 'cards') and (WP.key, WP.title, WP.kind) == ('m1plus_wifitransfer', 'Wi-Fi Transfer', 'cards'), 'the two pages and their titles')
-    expect([(r.label, r.action) for r in NP.rows] == [('AirPlay', P.ACT_NETAIR), ('DLNA', P.ACT_NETDLNA), ('SyncLink', P.ACT_STOCK), ('Wi-Fi Transfer', P.ACT_NETTRANS)] and NP.layout[2] is P.GAP and NP.rows[2].arg == P.STOCK_SYNCLINK, 'Network Services: AirPlay, DLNA, a gap, then the SyncLink and Wi-Fi Transfer links')
-    expect([P.row_kind(r) for r in NP.rows] == ['switch', 'switch', 'link', 'link'] and NP.rows[3].arg == P.WIFITRANSFER_PAGE_INDEX, 'two switches, SyncLink and a link to our page')
+    expect([(r.label, r.action) for r in NP.rows] == [('AirPlay', P.ACT_NETAIR), ('DLNA', P.ACT_NETDLNA), ('SyncLink', P.ACT_STOCK), ('Wi-Fi Transfer', P.ACT_NETTRANS), ('Play On', P.ACT_CAST)] and NP.layout[2] is P.GAP and NP.layout[5] is P.GAP
+           and NP.rows[2].arg == P.STOCK_SYNCLINK, 'Network Services: AirPlay, DLNA, a gap, the SyncLink and Wi-Fi Transfer links, a gap, Play On')
+    expect([P.row_kind(r) for r in NP.rows] == ['switch', 'switch', 'link', 'link', 'value'] and NP.rows[3].arg == P.WIFITRANSFER_PAGE_INDEX and NP.rows[4].arg == P.CAST_PAGE_INDEX, 'two switches, SyncLink, a link to our page and the Play On value row')
     lay = WP.layout
     expect(not WP.rows and [type(x).__name__ for x in lay] == ['Hero', 'BigCard', 'Note'] and (lay[0].glyph, lay[0].title, lay[0].text, lay[0].lines) == ('wifi', 'Wi-Fi Transfer', P.WT_INFO, 2) and (lay[2].text, lay[2].center) == (P.WT_NOTE, True),
            'Wi-Fi Transfer: a hero (glyph, title, description), the address card, the footer note; no rows')
     expect(P.WT_INFO == 'On the same Wi-Fi, open this address in a browser to manage your music.' and P.WT_NOTE == 'Playback is paused while this page is open. Leave the page to turn it off.', 'the two texts')
     expect(P.WIFITRANSFER_PAGE.wrap_notes() == 0b11, 'the description (note 0) and the centred footer (note 1) wrap')
-    expect(P.PAGE_ORDER[-8:-6] == ['m1plus_netservice', 'm1plus_wifitransfer'] and (P.ACT_NETAIR, P.ACT_NETDLNA, P.ACT_NETTRANS) == (166, 167, 168) and not hasattr(P, 'ACT_WTADDR'), 'the pages come before the three Bluetooth pages (then the two Playback Settings sub-pages and the Battery Percentage picker, the last of PAGE_ORDER); the action ids are 166 .. 168')
+    expect(P.PAGE_ORDER[-9:-7] == ['m1plus_netservice', 'm1plus_wifitransfer'] and (P.ACT_NETAIR, P.ACT_NETDLNA, P.ACT_NETTRANS) == (166, 167, 168) and not hasattr(P, 'ACT_WTADDR'), 'the pages come before the three Bluetooth pages (then the two Playback Settings sub-pages, the Battery Percentage picker and Play On, the last of PAGE_ORDER); the action ids are 166 .. 168')
     row = SP.rows[2]
     expect([r.label for r in SP.rows[:3]] == ['Wi-Fi', 'Bluetooth', 'Network Services'] and (row.action, row.arg) == (P.ACT_PAGE, P.NETSERVICE_PAGE_INDEX) and SP.layout[3] is P.GAP, 'Settings: Wi-Fi, Bluetooth and Network Services share the first card')
     expect([r.label for r in NP.rows + WP.rows if r.action == P.ACT_STOCK] == ['SyncLink'] and not any('netservice' in n or 'wifitransport' in n for n, *_ in P.STOCK_PAGES), 'only SyncLink opens a stock page; the Wi-Fi Transfer and Network Services pages are ours')

@@ -210,8 +210,8 @@ def run(ctx):
            f'the Battery page lists the Battery Percentage value row and its note, then Charge Limit and the Battery History row (its page: test/pod/batthist.py) ({layout})')
     expect([(r.label, r.action, r.arg) for r in BP.rows] == [('Off', P.ACT_BATTPCTSET, 0), ('Beside Icon', P.ACT_BATTPCTSET, 1), ('Number Only', P.ACT_BATTPCTSET, 2)]
            and lay(BP)[-1] == 'Note:Number Only: green while charging, red when low' and BP.title == 'Battery Percentage' and BP.key == 'm1plus_battpct' and P.PAGES[P.BATTPCT_PAGE_INDEX] is BP
-           and P.PAGE_ORDER[-1] == 'm1plus_battpct' and P.BATTPCT_VALUES == ('Off', 'Beside Icon', 'Number Only') and P.ACT_BATTPCTSET == 193 and P.ACT_BATTPCTSET in P.CHECK_ACTIONS,
-           f'the picker: Off, Beside Icon, Number Only and a note on the colours, last in PAGE_ORDER ({lay(BP)})')
+           and P.PAGE_ORDER[-2] == 'm1plus_battpct' and P.BATTPCT_VALUES == ('Off', 'Beside Icon', 'Number Only') and P.ACT_BATTPCTSET == 193 and P.ACT_BATTPCTSET in P.CHECK_ACTIONS,
+           f'the picker: Off, Beside Icon, Number Only and a note on the colours, next to last in PAGE_ORDER (Play On follows) ({lay(BP)})')
     ids = [v for k, v in vars(P).items() if k.startswith('ACT_')]
     expect(len(set(ids)) == len(ids), 'the action ids are distinct')
     rows_b = PSYMS[f'pod_rows_{P.BATTERY_PAGE_INDEX}']
