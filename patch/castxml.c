@@ -14,8 +14,10 @@ typedef struct {
 } cx_buf_t;
 
 static void cx_put(cx_buf_t *b, char c) {
-    if (b->n + 1 < b->size) b->o[b->n] = c;
-    else b->ovf = 1;
+    if (b->n + 1 < b->size)
+        b->o[b->n] = c;
+    else
+        b->ovf = 1;
     ++b->n;
 }
 
@@ -28,14 +30,26 @@ static void cx_cat_esc(cx_buf_t *b, const char *s) {
     for (; *s; ++s) {
         const char *r = 0;
         switch (*s) {
-            case '&': r = "&amp;"; break;
-            case '<': r = "&lt;"; break;
-            case '>': r = "&gt;"; break;
-            case '"': r = "&quot;"; break;
-            case '\'': r = "&apos;"; break;
+        case '&':
+            r = "&amp;";
+            break;
+        case '<':
+            r = "&lt;";
+            break;
+        case '>':
+            r = "&gt;";
+            break;
+        case '"':
+            r = "&quot;";
+            break;
+        case '\'':
+            r = "&apos;";
+            break;
         }
-        if (r) cx_cat(b, r);
-        else cx_put(b, *s);
+        if (r)
+            cx_cat(b, r);
+        else
+            cx_put(b, *s);
     }
 }
 
@@ -108,22 +122,48 @@ int cx_escape(const char *in, char *out, unsigned size) {
 }
 
 static int cx_utf8(char *o, unsigned cp) {
-    if (cp < 0x80) { o[0] = (char)cp; return 1; }
-    if (cp < 0x800) { o[0] = (char)(0xc0 | cp >> 6); o[1] = (char)(0x80 | (cp & 63)); return 2; }
-    if (cp < 0x10000) { o[0] = (char)(0xe0 | cp >> 12); o[1] = (char)(0x80 | (cp >> 6 & 63)); o[2] = (char)(0x80 | (cp & 63)); return 3; }
-    o[0] = (char)(0xf0 | cp >> 18); o[1] = (char)(0x80 | (cp >> 12 & 63)); o[2] = (char)(0x80 | (cp >> 6 & 63)); o[3] = (char)(0x80 | (cp & 63));
+    if (cp < 0x80) {
+        o[0] = (char)cp;
+        return 1;
+    }
+    if (cp < 0x800) {
+        o[0] = (char)(0xc0 | cp >> 6);
+        o[1] = (char)(0x80 | (cp & 63));
+        return 2;
+    }
+    if (cp < 0x10000) {
+        o[0] = (char)(0xe0 | cp >> 12);
+        o[1] = (char)(0x80 | (cp >> 6 & 63));
+        o[2] = (char)(0x80 | (cp & 63));
+        return 3;
+    }
+    o[0] = (char)(0xf0 | cp >> 18);
+    o[1] = (char)(0x80 | (cp >> 12 & 63));
+    o[2] = (char)(0x80 | (cp >> 6 & 63));
+    o[3] = (char)(0x80 | (cp & 63));
     return 4;
 }
 
-static int cx_hexd(int c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; }
+static int cx_hexd(int c) {
+    return c >= '0' && c <= '9'   ? c - '0'
+           : c >= 'a' && c <= 'f' ? c - 'a' + 10
+           : c >= 'A' && c <= 'F' ? c - 'A' + 10
+                                  : -1;
+}
 
 /* The entity at s (starting with '&'): its code point and length, 0 when it is none. */
 static unsigned cx_entity(const char *s, unsigned *len) {
-    static const struct { const char *n; char c; } t[] = {{"&amp;", '&'}, {"&lt;", '<'}, {"&gt;", '>'}, {"&quot;", '"'}, {"&apos;", '\''}};
+    static const struct {
+        const char *n;
+        char c;
+    } t[] = {{"&amp;", '&'}, {"&lt;", '<'}, {"&gt;", '>'}, {"&quot;", '"'}, {"&apos;", '\''}};
     unsigned i, v = 0, k;
     int hex = 0;
     for (i = 0; i < 5; ++i)
-        if (cx_starts(s, t[i].n)) { *len = cx_len(t[i].n); return (unsigned char)t[i].c; }
+        if (cx_starts(s, t[i].n)) {
+            *len = cx_len(t[i].n);
+            return (unsigned char)t[i].c;
+        }
     if (s[1] != '#') return 0;
     k = 2;
     if (s[k] == 'x' || s[k] == 'X') hex = 1, ++k;
@@ -141,8 +181,11 @@ int cx_unescape(char *s) {
     char *w = s, *r = s;
     while (*r) {
         unsigned len, cp = *r == '&' ? cx_entity(r, &len) : 0;
-        if (cp) { w += cx_utf8(w, cp); r += len; }
-        else *w++ = *r++;
+        if (cp) {
+            w += cx_utf8(w, cp);
+            r += len;
+        } else
+            *w++ = *r++;
     }
     *w = 0;
     return (int)(w - s);
@@ -160,7 +203,10 @@ static const char *cx_elem(const char *xml, const char *tag, unsigned *len) {
         if (!cx_starts(q, tag) || q + tl != e) continue;
         while (*e && *e != '>') ++e;
         if (!*e) return 0;
-        if (e[-1] == '/') { *len = 0; return e; } /* <tag/> */
+        if (e[-1] == '/') {
+            *len = 0;
+            return e;
+        } /* <tag/> */
         ++e;
         {
             const char *c = cx_find(e, "</");
@@ -220,7 +266,9 @@ int cx_desc_parse(const char *xml, const char *loc, struct cast_dev *d) {
             if (bl >= sizeof blk) continue;
             for (i = 0; i < bl; ++i) blk[i] = svc[i];
             blk[bl] = 0;
-            if (cx_value(blk, "serviceType", type, sizeof type) && cx_starts(type, CX_AVT) && !type[sizeof CX_AVT - 1] && cx_value(blk, "controlURL", ctl, sizeof ctl)) break;
+            if (cx_value(blk, "serviceType", type, sizeof type) && cx_starts(type, CX_AVT) &&
+                !type[sizeof CX_AVT - 1] && cx_value(blk, "controlURL", ctl, sizeof ctl))
+                break;
             ctl[0] = 0;
         }
     }
@@ -228,9 +276,11 @@ int cx_desc_parse(const char *xml, const char *loc, struct cast_dev *d) {
         d->name[0] = 0;
         return 0;
     }
-    for (i = 0; (d->loc[i] = loc[i]); ++i) {}
+    for (i = 0; (d->loc[i] = loc[i]); ++i) {
+    }
     b.o = d->control, b.size = sizeof d->control, b.n = 0, b.ovf = 0;
-    if (cx_starts_i(ctl, "http://") || cx_starts_i(ctl, "https://")) cx_cat(&b, ctl);
+    if (cx_starts_i(ctl, "http://") || cx_starts_i(ctl, "https://"))
+        cx_cat(&b, ctl);
     else {
         char origin[160];
         const char *u = loc;
@@ -249,9 +299,11 @@ int cx_desc_parse(const char *xml, const char *loc, struct cast_dev *d) {
 
 /* ---- DIDL-Lite and SOAP ---- */
 
-int cx_didl(char *out, unsigned size, const char *title, const char *artist, const char *album, const char *url, const char *mime) {
+int cx_didl(char *out, unsigned size, const char *title, const char *artist, const char *album, const char *url,
+            const char *mime) {
     cx_buf_t b = {out, size, 0, 0};
-    cx_cat(&b, "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">"
+    cx_cat(&b, "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" "
+               "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">"
                "<item id=\"1\" parentID=\"0\" restricted=\"1\"><dc:title>");
     cx_cat_esc(&b, title ? title : "");
     cx_cat(&b, "</dc:title>");
@@ -275,8 +327,11 @@ int cx_didl(char *out, unsigned size, const char *title, const char *artist, con
 
 int cx_soap(char *out, unsigned size, const char *action, const char *args) {
     cx_buf_t b = {out, size, 0, 0};
-    cx_cat(&b, "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">"
-               "<s:Body><u:");
+    cx_cat(
+        &b,
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" "
+        "s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">"
+        "<s:Body><u:");
     cx_cat(&b, action);
     cx_cat(&b, " xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID>");
     cx_cat(&b, args);
@@ -366,13 +421,18 @@ int cx_range(const char *value, long long size, long long *from, long long *to) 
 }
 
 const char *cx_mime(const char *path) {
-    static const struct { const char *ext, *type; } t[] = {{"mp3", "audio/mpeg"}, {"flac", "audio/flac"}, {"m4a", "audio/mp4"}, {"aac", "audio/aac"}, {"wav", "audio/wav"},
-                                                              {"aif", "audio/aiff"}, {"aiff", "audio/aiff"}, {"ogg", "audio/ogg"}, {"opus", "audio/ogg"}};
+    static const struct {
+        const char *ext, *type;
+    } t[] = {{"mp3", "audio/mpeg"},  {"flac", "audio/flac"}, {"m4a", "audio/mp4"},
+             {"aac", "audio/aac"},   {"wav", "audio/wav"},   {"aif", "audio/aiff"},
+             {"aiff", "audio/aiff"}, {"ogg", "audio/ogg"},   {"opus", "audio/ogg"}};
     const char *dot = 0, *p;
     unsigned i;
     for (p = path; *p; ++p) {
-        if (*p == '/') dot = 0;
-        else if (*p == '.') dot = p;
+        if (*p == '/')
+            dot = 0;
+        else if (*p == '.')
+            dot = p;
     }
     if (!dot) return 0;
     for (i = 0; i < sizeof t / sizeof t[0]; ++i) {
