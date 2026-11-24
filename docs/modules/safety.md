@@ -57,7 +57,10 @@ everything reached from the menu do not check it and rely on their stock fallbac
 - Normal windows are 450 px below the status bar; fullscreen windows are 480 px.
 - Feature timers, workers and paint events stay owned by their page and follow its lifetime. The
   one exception is the radio engine's 500 ms timer: it lives from a station's start to its stop,
-  error or hand-over, holds standby and the DAC timer, and ends itself ([radio](radio.md)).
+  error or hand-over, holds standby and the DAC timer, and ends itself ([radio](radio.md)). The
+  second is Play On's: a 500 ms engine timer, one worker thread and the media server (a listener and
+  at most 4 connection threads) live only while casting and end at their next wait; discovery is
+  page-owned ([cast](cast.md)).
 
 ## Updates
 

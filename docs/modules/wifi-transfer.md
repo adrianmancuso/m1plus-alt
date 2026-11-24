@@ -17,7 +17,7 @@ stock's own pages. The state is stock's own bytes; nothing of ours is saved.
 
 | Page | Rows |
 |---|---|
-| Network Services | AirPlay switch (ACT 166), DLNA switch (167), a gap, **SyncLink** (opens stock's page, Back returns here), **Wi-Fi Transfer** (168) |
+| Network Services | AirPlay switch (ACT 166), DLNA switch (167), a gap, **SyncLink** (opens stock's page, Back returns here), **Wi-Fi Transfer** (168), a gap, **Play On** (ACT 194, [cast](cast.md)) |
 | Wi-Fi Transfer | no rows; centred: a hero (tile, white `wifi` glyph, title, grey description), one address card `<ip>:8888` (22 px bold, no `http://`), a grey footer note |
 
 - **Switches** call stock's `airplay_switch` / `dlna_switch` and show the byte. There is no

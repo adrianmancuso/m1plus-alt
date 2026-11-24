@@ -16,7 +16,7 @@ settings-file table and the stock pages we open; a page with its own doc is a po
 |---|---|---|---|
 | top | Wi-Fi | our Wi-Fi page | [wifi](wifi.md) |
 | | Bluetooth | our Bluetooth page | [bluetooth](bluetooth.md) |
-| | Network Services | AirPlay and DLNA switches, SyncLink, Wi-Fi Transfer; stock's page stays under All System Settings | [wifi-transfer](wifi-transfer.md) |
+| | Network Services | AirPlay and DLNA switches, SyncLink, Wi-Fi Transfer, Play On; stock's page stays under All System Settings | [wifi-transfer](wifi-transfer.md), [cast](cast.md) |
 | | Home Screen | Recent Albums, Daily Mix, Main Menu / Extras, Regenerate Daily Mix | [dailymix](dailymix.md), [menu](menu.md) |
 | | Library | Update Library, Rebuild rows, Split Artists, List Navigation, Folders, Cover Flow, Podcasts, Scrobbling | [albums](albums.md), [podcasts](podcasts.md), [scrobble](scrobble.md) |
 | | Now Playing | Cassette Theme, Lyrics Text Size, Idle Display | [tape](tape.md), [bigcover](bigcover.md) |

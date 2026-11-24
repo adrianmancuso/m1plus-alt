@@ -93,6 +93,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Podcasts](modules/podcasts.md) | Episodes, feeds, directory, downloads |
 | [Audiobooks](modules/audiobooks.md) | Book model, LibriVox find and download |
 | [Radio](modules/radio.md) | Stations, directory, hciplayer playback |
+| [Play On](modules/cast.md) | Cast to a UPnP renderer, media server, discovery |
 | [Subsonic](modules/subsonic.md) | Remote library, streaming, downloads |
 | [Wi-Fi](modules/wifi.md) | hostap 2.12, own Wi-Fi page |
 | [Wi-Fi Transfer](modules/wifi-transfer.md) | Web server, api.cgi, thttpd limits |
