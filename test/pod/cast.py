@@ -327,6 +327,22 @@ def run(ctx):
     acts = m.cycle(1.0)
     expect(acts == ['Seek'] and arg(m.soap[0][2], 'Target') == '0:01:32', f'the next round: Seek again, to the position now ({acts})')
 
+    # ---- begun while paused: the track is loaded, not paused or sought (a stopped renderer rejects both), then Play and Seek on resume
+    m = CM()
+    A = m.record(path='/mnt/mmc/Music/a.flac', title='A')
+    m.play([A], 0)
+    m.play_status, m.pt = 3, (60, 200, 1)
+    m.fail_only = {'Pause', 'Seek'}
+    m.begin()
+    acts = m.step()
+    expect(acts == ['SetAVTransportURI'], f'paused at begin: the track only ({acts})')
+    acts = sum((m.moves(0.5) for _ in range(12)), [])
+    expect(acts == [] and m.f('cast_active') == 1, f'still paused for 6 s: no Pause or Seek, casting goes on ({acts}, active {m.f("cast_active")})')
+    m.fail_only = set()
+    m.play_status = 2
+    acts = m.moves(0.5) + m.moves(0.5)
+    expect(acts == ['Play', 'Seek'] and arg(m.soap[-1][2], 'Target') == '0:01:00', f'resumed: Play, then Seek to the local position ({acts})')
+
     # ---- a stop during a SOAP call: aborted, not counted
     m = CM()
     A = m.record(path='/mnt/mmc/Music/a.flac', title='A')
@@ -365,16 +381,6 @@ def run(ctx):
     m.play([C], 0)
     expect(m.begin() == 1 and m.mutes == [], 'begin on a DSD track: casting, not muted')
     expect(m.step() == [], 'nothing sent')
-
-    # ---- begin mid-track while paused: the URI, Pause, then a Seek to the local position
-    m = CM()
-    A = m.record(path='/mnt/mmc/Music/a.flac', title='A')
-    m.play([A], 0)
-    m.play_status, m.pt = 3, (90, 200, 1)
-    m.begin()
-    expect(m.step() == ['SetAVTransportURI', 'Pause'], 'paused: URI then Pause')
-    acts = m.cycle(0.5)
-    expect(acts == ['Seek'] and arg(m.soap[0][2], 'Target') == '0:01:30', f'then the renderer is moved to 1:30 ({acts})')
 
     # ---- repeat one: no SetNext; the track starting again is sent again
     m = CM()

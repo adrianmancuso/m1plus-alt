@@ -38,7 +38,9 @@ when the page leaves the front and resumed on return; a 200 ms page timer refres
   not stopped at begin, so its own music is left alone.
 - **Tracks:** the worker sends `SetAVTransportURI` with DIDL-Lite metadata (title, artist, album
   from the queue record; a missing title falls back to the file name), then `Play` (Speed 1).
-- **Pause, resume, stop** follow the local status as `Pause`, `Play`, `Stop`.
+- **Pause, resume, stop** follow the local status as `Pause`, `Play`, `Stop`. A track sent while
+  paused (casting begun, or a skip, while paused) is left stopped, since a stopped renderer rejects
+  `Pause` and `Seek`; `Play` starts it and the seek rule then moves it to the local position.
 - **Seek:** a drift of more than 3 s between the local position and the renderer's is corrected
   with `Seek` (`REL_TIME`, `H:MM:SS`); a failed Seek is sent again next round. A backward jump to under 3 s on the same track (repeat-one,
   Previous) re-sends the track.

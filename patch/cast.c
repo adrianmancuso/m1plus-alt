@@ -464,15 +464,16 @@ static void ce_round(unsigned gen) {
             return;
     }
 
-    /* the local status: Pause, Play, Stop */
-    if (st >= 1 && st <= 3 && st != w.sent) {
+    /* the local status: Pause, Play, Stop. A track sent while paused stays stopped (a stopped renderer rejects Pause and Seek) until Play, which starts it at 0. */
+    if (st >= 1 && st <= 3 && st != w.sent && !(st == 3 && w.sent == 1)) {
         if (!ce_call(gen, st == 3 ? "Pause" : st == 2 ? "Play" : "Stop", st == 2 ? "<Speed>1</Speed>" : "", 0, 0, 0))
             return;
+        if (st == 2 && w.sent == 1) ce_ref(0, s->at, 1);
         w.sent = st;
     }
 
     /* a seek: the local position away from where the clock puts it */
-    if (w.ref_ok && s->at != w.ref_at && st >= 2) {
+    if (w.ref_ok && s->at != w.ref_at && st >= 2 && w.sent != 1) {
         diff = ce_drift(s);
         if (diff > CE_SEEK_MS || diff < -CE_SEEK_MS) {
             n = 0;
