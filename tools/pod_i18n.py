@@ -522,6 +522,15 @@ TEXT = dict([
        '%d canción', '%d brano', '%d เพลง', 'Utwory: %d', 'Песен: %d', 'Пісень: %d'),
     _t('%d tracks', '%d 首歌曲', '%d 首歌曲', '%d 曲', '%d곡', '%d titres', '%d Titel',
        '%d canciones', '%d brani', '%d เพลง', 'Utwory: %d', 'Песен: %d', 'Пісень: %d'),
+    # a record label's page (patch/albums.c al_label_meta): "4 albums · 2 artists" under the label's name, the key chosen by n == 1 as above
+    _t('%d album', '%d 张专辑', '%d 張專輯', 'アルバム%d枚', '앨범 %d개', '%d album', '%d Album',
+       '%d álbum', '%d album', '%d อัลบั้ม', 'Albumy: %d', 'Альбомов: %d', 'Альбомів: %d'),
+    _t('%d albums', '%d 张专辑', '%d 張專輯', 'アルバム%d枚', '앨범 %d개', '%d albums', '%d Alben',
+       '%d álbumes', '%d album', '%d อัลบั้ม', 'Albumy: %d', 'Альбомов: %d', 'Альбомів: %d'),
+    _t('%d artist', '%d 位歌手', '%d 位歌手', 'アーティスト%d人', '아티스트 %d명', '%d artiste', '%d Künstler',
+       '%d artista', '%d artista', '%d ศิลปิน', 'Wykonawcy: %d', 'Исполнителей: %d', 'Виконавців: %d'),
+    _t('%d artists', '%d 位歌手', '%d 位歌手', 'アーティスト%d人', '아티스트 %d명', '%d artistes', '%d Künstler',
+       '%d artistas', '%d artisti', '%d ศิลปิน', 'Wykonawcy: %d', 'Исполнителей: %d', 'Виконавців: %d'),
     # The Playlists page (patch/playlists.c): the menu row that opens the stock Playlists page to delete (its multi-select button), and the
     # empty page's line. New / Import / Export playlist are the stock keys (STOCK).
     # The Add to Playlist picker (patch/picker.c, docs/modules/picker.md): a recent playlist's row subtitle (" · N tracks" follows), and the messages that name the

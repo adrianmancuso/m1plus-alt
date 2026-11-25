@@ -84,19 +84,21 @@ headings in this order, each only when it has albums: **Members**, **Albums**, *
   notes Next Album as the page does.
 
 A record label's albums (`albums_open_label`) use the unscoped page on a filtered copy of the
-library list: [labels](labels.md#labels-page). Its header adds the label folder's logo and about
-text under the large title ([labels](labels.md#label-folder)).
+library list: [labels](labels.md#labels-page). It is a list whatever view is saved, with a count
+line and Play / Shuffle under the large title ([label page](labels.md#label-page)), then the label
+folder's logo and about text ([labels](labels.md#label-folder)).
 
 An album page's label tap calls `albums_show_label(name, album window)`. With our library page
 open (any view: all albums, an artist, another label) the single window swaps in place (`al_show`):
 the view shown is pushed, the label's albums are shown as `albums_open_label` shows them (title, no
-Search row, Cover Flow hidden and insensitive, the saved mode), the window is restacked over the
+Search row, Cover Flow hidden and insensitive, the list mode), the window is restacked over the
 album page (`window_manager_switch_to`) and the album page closes. Back returns to the pushed view
 where it was scrolled. The same label (ASCII case aside) pushes nothing; only the album page
 closes. The restack's own foreground does not read the list again (`al.fresh`). With no page open
 it is `albums_open_label`; a source's page refuses. `al_show` sets everything that differs by view:
-the labels table hold and folder, pills (bound once), name header and circle, Cover Flow, the "..."
-icon and small title end, the card's rows and Search slot, the sort, the list and its library rows.
+the labels table hold and folder, pills (bound once; their place and Play's width), name header
+and circle, Cover Flow, the "..." icon and small title end, the card's rows and Search slot, the
+sort, the mode (a label's list, else the saved view), the list and its library rows.
 
 ### Artist header
 

@@ -964,6 +964,11 @@
 #define AL_LB_PITCH 22           /* the about text under it: lines in label_row_sub's style, SG_TITLE_W wide, at most AL_LB_LINES (the last cut with an ellipsis) */
 #define AL_LB_LINES 8
 #define AL_LB_GAP 12             /* the air under the logo and under the text */
+#define AL_LB_META_Y 52          /* a label's page (docs/modules/labels.md "Label page"): the count line ("4 albums · 2 artists", label_row_sub's style, SG_TITLE_W wide at SG_TITLE_X) right under the title block */
+#define AL_LB_META_H 22
+#define AL_LB_PILL_Y 82          /* its pills, 8 px under the count line: Play and Shuffle at AL_PLAY_X / AL_SHUFFLE_X, or Play alone AL_PLAY_SOLO_W wide while the Shuffle buttons are hidden */
+#define AL_LB_PILLS_END 122      /* where they end (AL_LB_PILL_Y + SG_PILL_H): the label's folder AL_LB_GAP under it, else the rows as under AL_PILLS_END */
+#define AL_PLAY_SOLO_W 300       /* x 10 .. 310: both pills' room */
 #define SG_BAR_PILL_W 145       /* the select bar's pills (Add to Playlist needs the room; the bar is below the rail, whose touch column ends at the bar's top) */
 #define SG_BAR_PILL_X1 165
 #define PL_BAR_PILL_W 300        /* the Playlists page's select bar has the one pill, Delete, across the bar (x SG_PILL_X0, a 10 px margin each side) */

@@ -185,6 +185,10 @@ static struct {
     unsigned *lb_text;
     pw_line_t *lb_ln;
     int lb_nl, lbh;
+    /* a label's page: its count line ("4 albums . 2 artists", lb_mlen wide chars; al_label_meta), shuf the Shuffle buttons setting read at open (off: Play alone), lbpill the pills are where the
+     * label's page put them (another page puts them back) */
+    unsigned lb_meta[64];
+    int lb_mlen, shuf, lbpill;
     /* a library artist's page by sections (as_sections; sect 0: the flat coverflow_artist_albums page): sec the section of each stock row (AS_SEC_*), nmem the Members records first (lrow holds each
      * album's library row, as on a label's page); back the pages a Members tap or a label hop left (nback of them, the oldest first), Back returns to the last */
     int sect;
@@ -204,11 +208,18 @@ static struct {
 static int al_gone(void) { return al.circ ? 0 : PH_SHIFT; }
 
 static int al_rows(void) { return ((int)al.count + GRID_COLS - 1) / GRID_COLS; }
+/* A label's page: under the large title the count line, the pills (when the asset has them), then the label's folder AL_LB_GAP under them; al_lb_base where the pills end (the count line's
+ * end without them), al_lb_folder the folder's top. */
+static int al_lb_base(void) { return al.pills ? AL_LB_PILLS_END : AL_LB_META_Y + AL_LB_META_H; }
+static int al_lb_folder(void) { return al_lb_base() + AL_LB_GAP; }
 /* The content starts with the large title (the Songs and Artists pages' block); the rows, or the grid's first gap, follow it. An artist's page has the pills
- * under the title: the block ends at AL_PILLS_END and the list's first row is GRID_ROW_GAP under it (the grid's first gap is its own). */
+ * under the title: the block ends at AL_PILLS_END and the list's first row is GRID_ROW_GAP under it (the grid's first gap is its own). A label's page ends at its pills or count line, or under
+ * its folder (lbh holds the air under the folder's last part: the list's GRID_ROW_GAP replaces it). */
 static int al_top(void) {
-    int end = al.head ? AL_HEAD_END - al_gone() : AL_PILLS_END;
-    return !al.pills ? SG_TITLE_H + al.lbh : al.list ? end + GRID_ROW_GAP : end;
+    int end = al.label  ? (al.lbh ? al_lb_folder() + al.lbh - AL_LB_GAP : al_lb_base())
+              : al.head ? AL_HEAD_END - al_gone()
+                        : AL_PILLS_END;
+    return !al.pills && !al.label ? SG_TITLE_H : al.list ? end + GRID_ROW_GAP : end;
 }
 /* The list's content is the az_t's (its top is al_top(), al_size keeps it; the section headers between the rows when the Title order has them). */
 static int al_gsec(void) { return !al.list && al.gz.nsec; } /* the grid has its decade sections now */
@@ -423,9 +434,16 @@ static void al_paint_head(void *canvas) {
     canvas_draw_image(canvas, al.hdr, src, dst);
 }
 
-/* A label's logo and about text under the large title, the parts inside the window (a text line wholly or not at all: AWTK does not clip text). */
+/* A label's count line under the large title, its logo and about text under the pills, the parts inside the window (a text line wholly or not at all: AWTK does not clip text). */
 static void al_paint_label(void *canvas) {
-    int y = SG_TITLE_H - al_off(), k;
+    int y = AL_LB_META_Y - al_off(), k;
+    widget_prepare_text_style(al.st_sub, canvas);
+    if (al.lb_mlen && y >= 0 && y + AL_LB_META_H <= GRID_VIEW_H) {
+        int rect[4];
+        rect[0] = SG_TITLE_X, rect[1] = y, rect[2] = SG_TITLE_W, rect[3] = AL_LB_META_H;
+        canvas_draw_text_in_rect(canvas, al.lb_meta, (unsigned)al.lb_mlen, rect);
+    }
+    y = al_lb_folder() - al_off();
     if (al.lb_logo) {
         int top = y < 0 ? -y : 0, bottom = y + AL_LB_LOGO > GRID_VIEW_H ? GRID_VIEW_H - y : AL_LB_LOGO;
         int src[4], dst[4];
@@ -437,13 +455,34 @@ static void al_paint_label(void *canvas) {
         y += AL_LB_LOGO + AL_LB_GAP;
     }
     if (!al.lb_nl) return;
-    widget_prepare_text_style(al.st_sub, canvas);
     for (k = 0; k < al.lb_nl; ++k, y += AL_LB_PITCH) {
         int rect[4];
         if (y < 0 || y + AL_LB_PITCH > GRID_VIEW_H) continue;
         rect[0] = SG_TITLE_X, rect[1] = y, rect[2] = SG_TITLE_W, rect[3] = AL_LB_PITCH;
         canvas_draw_text_in_rect(canvas, al.lb_text + al.lb_ln[k].start, (unsigned)al.lb_ln[k].len, rect);
     }
+}
+
+/* The label's count line for the list shown: "4 albums . 2 artists" (the albums' distinct artist fields, ASCII case aside; none: the albums alone), as wide characters for al_paint_label. */
+static void al_label_meta(void) {
+    char a[48], b[48], line[104];
+    unsigned i, j, n = 0;
+    for (i = 0; al.albums && i < al.count; ++i) {
+        const char *s = cc_str(deque_at(al.albums, i), REC_ARTIST);
+        if (!s || !*s) continue;
+        for (j = 0; j < i && !lb_same(cc_str(deque_at(al.albums, j), REC_ARTIST), s);) ++j;
+        n += j == i;
+    }
+    m1_fmt(a, sizeof a, TR(al.count == 1 ? "%d album" : "%d albums"), (int)al.count);
+    m1_fmt(b, sizeof b, TR(n == 1 ? "%d artist" : "%d artists"), (int)n);
+    if (n)
+        snprintf(line, sizeof line, "%s \xc2\xb7 %s", a, b);
+    else
+        snprintf(line, sizeof line, "%s", a);
+    memset(al.lb_meta, 0, sizeof al.lb_meta);
+    tk_utf8_to_utf16_ex(line, strlen(line), al.lb_meta, sizeof al.lb_meta / sizeof al.lb_meta[0] - 1);
+    al.lb_mlen = 0;
+    while (al.lb_meta[al.lb_mlen]) ++al.lb_mlen;
 }
 
 /* The label's folder, once at open: the logo decoded (fitted whole, nothing cut), the about text wrapped to SG_TITLE_W; lbh their room. What is missing or does not decode takes none. */
@@ -480,7 +519,7 @@ static int al_on_paint(void *ctx, void *e) {
     if (!canvas || !al.view || !al.g.tiles || !al.count) return RET_OK;
     I(canvas, CANVAS_OY) += off;
     if (al.circ) al_paint_head(canvas);
-    if (al.lbh) al_paint_label(canvas);
+    if (al.label) al_paint_label(canvas);
     if (al.list)
         al_paint_list(canvas);
     else
@@ -820,6 +859,7 @@ static int al_on_fg(void *ctx, void *e) {
                 free(al.lrow);
                 al.lrow = rows;
                 al_reload_with(fresh, fresh ? deque_size(fresh) : 0, (unsigned *)0, (unsigned *)0);
+                al_label_meta();
             } else
                 free(rows);
         } else {
@@ -878,13 +918,14 @@ static int al_item_of(void *e) {
 
 static void al_stop_scroll(void);
 static void al_pills(void);
+static void al_shape(int list);
 
 /* The page onto another view: an artist (row, a one-row deque, scope its class, sect by sections), a label (label, a heap name), or all albums (both NULL). The page owns what it is given; the caller keeps the row
  * and the name it showed. Everything al_open sets by the view is set again (the title or the name header with the pills, the label's folder, Cover Flow and the "..." card's rows, the order), the list read
  * again and made anew, scrolled to `off` (clamped). */
 static void al_show(void *row, char *label, unsigned scope, int sect, int off) {
     const char *name = row ? cc_str(deque_at(row, 0), REC_TITLE) : label ? label : TR("Albums");
-    int max, find;
+    int max, find, want;
     al_stop_scroll();
     m1_timer_stop(&al.more_timer);
     al_build_end(); /* (the cover scan and the photo re-check were for the other page) */
@@ -904,9 +945,10 @@ static void al_show(void *row, char *label, unsigned scope, int sect, int off) {
         if (label) al_label_head();
     }
     al.artist_row = row, al.scope = row ? scope : 0, al.sect = row ? sect : 0;
-    al.pills = row && al.btn_play && al.btn_shuffle;
-    al.head = al.pills && al.name_lbl;
+    al.pills = (row || label) && al.btn_play && al.btn_shuffle;
+    al.head = row && al.pills && al.name_lbl;
     al.circ = al.head && al.scope == CLASS_ARTISTS && al_has_photo();
+    al.shuf = ps_shufbtn();
     if (al.pills)
         al_pills();
     else
@@ -933,6 +975,13 @@ static void al_show(void *row, char *label, unsigned scope, int sect, int off) {
         image_base_set_image(al.vs.glyph[VS_SEARCH - VS_SORTS], find ? "pod_ic_vsphoto" : "pod_ic_vssearch");
     al.sort = row ? cc_scoped_sort() : cc_sort_mode();
     al.rev = cc_sort_rev();
+    want = label ? 1 : !al_use_grid(); /* a label's page is a list; the others the saved view */
+    if (want != al.list) {
+        az_rail_end(&al.az);
+        al.list = want, al.press = 0, al.down = 0, al.dir = 1;
+        if (al.g.tiles) grid_drop(&al.g), al_shape(want);
+        vs_view(&al.vs, want);
+    }
     al.az.top = al.gz.top = al_top();
     al.count = 0; /* (another list: the tiles made anew, never the same-list swap) */
     if (row)
@@ -944,6 +993,7 @@ static void al_show(void *row, char *label, unsigned scope, int sect, int off) {
         free(al.sec);
         al.lrow = rows, al.sec = (unsigned char *)0, al.nmem = 0;
         al_reload_with(list, list ? deque_size(list) : 0, (unsigned *)0, (unsigned *)0);
+        if (label) al_label_meta();
     }
     max = al_max_scroll();
     widget_set_prop_int(al.sv, "yoffset", off < 0 ? 0 : off > max ? max : off);
@@ -1115,7 +1165,49 @@ static void al_play_src(int how) {
     deque_destroy(list);
 }
 
-/* An artist's page: Play is every song of the artist in order from the first, Shuffle the stock Shuffle mode from a random one (the Songs page's pills on the artist's list). */
+/* Track a comes after track b on its album: by disc, then by track number. */
+static int al_track_after(void *a, void *b) {
+    return I(a, REC_DISC) != I(b, REC_DISC) ? I(a, REC_DISC) > I(b, REC_DISC) : I(a, REC_TRACK) > I(b, REC_TRACK);
+}
+
+/* A label's page: the label's tracks (each track's own label, labels.h) album by album in the page's order, each album by disc then track (an album name the page shows twice takes its tracks
+ * once), played as the queue itself: in order from the first, or in the stock Shuffle mode from a random one. */
+static void al_label_play(int how) {
+    void *all = cc_songs(), *q = (void *)0, **mine = (void **)0;
+    unsigned n = all ? deque_size(all) : 0, m = 0, k = 0, i, a;
+    if (n && (mine = calloc(n, sizeof *mine)) != (void **)0) {
+        for (i = 0; i < n; ++i) {
+            void *r = deque_at(all, i);
+            if (lb_same(lb_path(cc_str(r, REC_PATH)), al.label)) mine[m++] = r;
+        }
+        for (a = 0; a < al.count; ++a) { /* the album's tracks to the front of what is left, then sorted there */
+            const char *name = cc_str(cc_row(al.albums, al.order, a), REC_ALBUM);
+            unsigned s0 = k;
+            for (i = k; i < m; ++i)
+                if (lb_same(cc_str(mine[i], REC_ALBUM), name)) {
+                    void *t = mine[i];
+                    mine[i] = mine[k], mine[k++] = t;
+                }
+            for (i = s0 + 1; i < k; ++i) {
+                void *t = mine[i];
+                unsigned j = i;
+                for (; j > s0 && al_track_after(mine[j - 1], t); --j) mine[j] = mine[j - 1];
+                mine[j] = t;
+            }
+        }
+        if (k && (q = _create_deque("stSongInfo")) != (void *)0) {
+            deque_init(q);
+            for (i = 0; i < k; ++i) _deque_push_back(q, mine[i]); /* (the stock copy: the record and its strings) */
+            if (deque_size(q) == k) so_play_own(q, how == SO_SHUFFLE ? -1 : 0, how, pod_start_player);
+            deque_destroy(q);
+        }
+        free(mine);
+    }
+    if (all) deque_destroy(all);
+}
+
+/* An artist's page: Play is every song of the artist in order from the first, Shuffle the stock Shuffle mode from a random one (the Songs page's pills on the artist's list). A label's: its tracks
+ * (al_label_play). */
 static int al_on_play(void *ctx, void *e) {
     (void)ctx;
     (void)e;
@@ -1123,6 +1215,8 @@ static int al_on_play(void *ctx, void *e) {
         al_play_src(SO_IN_ORDER);
     else if (al.artist_row && al.count)
         songs_play_artist(deque_at(al.artist_row, 0), al.scope, SO_IN_ORDER);
+    else if (al.label && al.count)
+        al_label_play(SO_IN_ORDER);
     return RET_OK;
 }
 
@@ -1133,6 +1227,8 @@ static int al_on_shuffle(void *ctx, void *e) {
         al_play_src(SO_SHUFFLE);
     else if (al.artist_row && al.count)
         songs_play_artist(deque_at(al.artist_row, 0), al.scope, SO_SHUFFLE);
+    else if (al.label && al.count)
+        al_label_play(SO_SHUFFLE);
     return RET_OK;
 }
 
@@ -1408,7 +1504,7 @@ static void al_resort(void) {
 }
 
 /* The "..." card's rows: a sort row sets the order in its default direction, the row already ticked reverses it (saved first: a save that fails leaves the old order and its tick); the Grid / List row
- * the other mode, in place, saved (the ticked view does nothing); the Search row opens the Search page scoped to albums (patch/search.c; the library search where that will not open). The card closes. */
+ * the other mode, in place, saved (a label's page: not saved, the label opens as a list; the ticked view does nothing); the Search row opens the Search page scoped to albums (patch/search.c; the library search where that will not open). The card closes. */
 static int al_on_item(void *ctx, void *e) {
     int k = (int)(long)ctx;
     (void)e;
@@ -1426,7 +1522,8 @@ static int al_on_item(void *ctx, void *e) {
         int list = k == VS_SORTS + 1;
         if (list == al.list) return RET_OK;
         al_set_mode(list);
-        home_write_atomic(ALBUMS_FILE, ALBUMS_TMP, al.list ? "0\n" : "1\n");
+        if (!al.label) /* a label's page: for this visit only */
+            home_write_atomic(ALBUMS_FILE, ALBUMS_TMP, al.list ? "0\n" : "1\n");
     } else if (k >= 0 && k < VS_SORTS) {
         int rev = k == al.sort ? !al.rev : 0;
         if (cc_sort_mode_set(k, rev) == k) {
@@ -1451,21 +1548,27 @@ static int al_on_more(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* An artist's page: under the large title the pills as the Songs page's (the label and glyph centred as a pair), shown and live (bound once). */
+/* An artist's or a label's page: under the large title the pills as the Songs page's (the label and glyph centred as a pair), shown and live (bound once). A label's sit under its count line,
+ * Play alone across both places while the Shuffle buttons are hidden (ps_shufbtn); another page puts them back where the asset has them. */
 static void al_pills(void) {
+    int solo = al.label && !al.shuf, pw = solo ? AL_PLAY_SOLO_W : AL_PLAY_W;
     if (!al.bound) {
         m1_bind(al.win, "btn_play", al_on_play, (void *)0);
         m1_bind(al.win, "btn_shuffle", al_on_shuffle, (void *)0);
         al.bound = 1;
     }
-    m1_centre_pill(al.btn_play, AL_PLAY_W);
+    if (al.label || al.lbpill) widget_resize(al.btn_play, pw, SG_PILL_H);
+    m1_centre_pill(al.btn_play, pw);
     m1_centre_pill(al.btn_shuffle, AL_SHUFFLE_W);
-    if (al.head) { /* the pills sit under the name */
-        widget_move(al.btn_play, AL_PLAY_X, AL_HEAD_PILL_Y - al_gone());
-        widget_move(al.btn_shuffle, AL_SHUFFLE_X, AL_HEAD_PILL_Y - al_gone());
+    /* the pills sit under the name, the label's count line, or back at the asset's y */
+    if (al.head || al.label || al.lbpill) {
+        int y = al.head ? AL_HEAD_PILL_Y - al_gone() : al.label ? AL_LB_PILL_Y : SG_PILL_Y;
+        widget_move(al.btn_play, AL_PLAY_X, y);
+        widget_move(al.btn_shuffle, AL_SHUFFLE_X, y);
     }
+    al.lbpill = al.label != (char *)0;
     m1_show(al.btn_play, 1);
-    m1_show(al.btn_shuffle, 1);
+    m1_show(al.btn_shuffle, !solo);
 }
 
 /* The grid and the handlers, once there is a list to show (at open; a source's page that opened empty gets them at its first album). 0 if the grid could not be made. */
@@ -1701,9 +1804,10 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
     al.spin = widget_lookup(al.win, "al_spin", 1); /* optional */
     al.btn_play = widget_lookup(al.win, "btn_play", 1); /* optional: an artist's page only */
     al.btn_shuffle = widget_lookup(al.win, "btn_shuffle", 1);
-    al.pills = artist_row && al.btn_play && al.btn_shuffle;
+    al.pills = (artist_row || al.label) && al.btn_play && al.btn_shuffle; /* (a label's page: its Play) */
+    al.shuf = ps_shufbtn();
     al.name_lbl = widget_lookup(al.win, "al_name", 1); /* optional: the photo header's name */
-    al.head = al.pills && al.name_lbl;
+    al.head = artist_row && al.pills && al.name_lbl;
     al.circ =
         al.head && scope == CLASS_ARTISTS &&
         al_has_photo(); /* (the cache says: a photo, else the header has no circle; a composer: none; a source's artist: its picture file, the circle appears when it arrives) */
@@ -1775,6 +1879,7 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
         al.albums = al_label_list(&al.lrow);
         al.count = al.albums ? deque_size(al.albums) : 0;
         al.order = al_order();
+        al_label_meta();
     } else {
         az_fit(al.big, TR("Albums")); /* (the language's word) */
         az_fit(al.small, TR("Albums"));
@@ -1824,15 +1929,15 @@ int albums_open_src(const lib_src_t *src, void *artist) {
     return src ? al_open(!al_use_grid(), (void *)0, 0, src) : albums_open();
 }
 
-/* A record label's albums (patch/labels.h; the Labels page's tap): the library page, in the mode used last, on the albums whose first track has the label `name` (copied), the name as the title.
- * The "..." card has the orders and views, no Search; no Cover Flow button. 0 once the page is up, -1 if it could not open, -2 if the asset is not ours. */
+/* A record label's albums (patch/labels.h; the Labels page's tap): the library page as a list (the card's Grid row switches for the visit), on the albums whose first track has the label `name`
+ * (copied), the name as the title, the count line and the pills under it. The "..." card has the orders and views, no Search; no Cover Flow button. 0 once the page is up, -1 if it could not open, -2 if the asset is not ours. */
 int albums_open_label(const char *name) {
     unsigned n = name ? (unsigned)strlen(name) : 0;
     if (al.win || !n) return -1;
     al_pending = calloc(n + 1, 1);
     if (!al_pending) return -1;
     memcpy(al_pending, name, n + 1);
-    return al_open(!al_use_grid(), (void *)0, 0, (const lib_src_t *)0);
+    return al_open(1, (void *)0, 0, (const lib_src_t *)0);
 }
 
 /* An album page's label tap (patch/albumpage.c; `over` its window): with our page open (the library's) the single window swaps in place onto the label's albums, the page it showed kept for Back,

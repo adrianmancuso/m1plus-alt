@@ -2946,7 +2946,7 @@ def sect_tap(m, text, dy=10):
     """A tap on the tile or row titled text: the calls it made (the page scrolled to it first)."""
     y = next(y for y, sty, t, x in sect_flow(m) if t == text and sty != 'label_hdr')
     x = next(x for yy, sty, t, x in sect_flow(m) if t == text and sty != 'label_hdr')
-    top = y - (COVER + TGAP if m.fs[ALBUMS_FILE] == b'1\n' else TY)
+    top = y - (TY if page_mode(m) else COVER + TGAP)
     scroll_to(m, max(0, top - 100))
     y = SCREEN_Y0 + top - scroll_of(m) + dy
     m.calls = []; m.touch('down', x + 10, y, 1000, fn='al_on_down'); calls = list(m.calls)
@@ -3340,7 +3340,7 @@ def label_hop_tests(ctx):
 
     def title(m): return [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['al_title']][-1:]
     def tiles(m):
-        sty = 'label_grid_title' if m.fs[ALBUMS_FILE] == b'1\n' else 'label_row_title'
+        sty = 'label_row_title' if page_mode(m) else 'label_grid_title'
         return [t for y, s, t, x in sect_flow(m) if s == sty]
     def back(m):
         m.calls = []; m.click('btn_return', count=400000000)
@@ -3364,7 +3364,7 @@ def label_hop_tests(ctx):
                f'{view!r}: all albums: the window swaps in place, brought over the album page, which closes ({r}, {[c for c in calls if c[0].startswith("window")]})')
         expect(title(m) == ['Kye Records'], f'{view!r}: the label is the title ({title(m)})')
         label_view(m, 'Kye Records', KYE, f'{view!r}: from all albums')
-        expect(vis(m, 'btn_play') == (0, 0) and vis(m, 'btn_shuffle') == (0, 0), f'{view!r}: no pills on the label\'s page')
+        expect(vis(m, 'btn_play') == (1, 1) and vis(m, 'btn_shuffle') == (1, 1) and page_mode(m) == 1, f'{view!r}: the label\'s page: a list with its pills')
         reads = lambda m: [c for c in m.calls if c == ('loadLocalClassList', O['CLASS_ALBUMS'])]
         m.calls = []; fired(m, 'al_on_fg', count=400000000)
         expect(not reads(m), f'{view!r}: the swap\'s own foreground reads nothing again')
@@ -3373,7 +3373,8 @@ def label_hop_tests(ctx):
         calls = sect_tap(m, 'Solo B')
         expect(sect_opens(calls, lib_row(m, 'Solo B')), f'{view!r}: an album of the label opens its library row')
         expect(back(m) == 'Albums' and scroll_of(m) == off and off > 0, f'{view!r}: Back: all albums where they were scrolled ({scroll_of(m)}, {off})')
-        expect(vis(m, 'btn_coverflow') == (1, 1) and search_row(m) == (1, 1) and len(tiles(m)) == 18, f'{view!r}: the Cover Flow button and the Search row again, every album')
+        expect(vis(m, 'btn_coverflow') == (1, 1) and search_row(m) == (1, 1) and len(tiles(m)) == 18 and vis(m, 'btn_play') == (0, 0) and page_mode(m) == (view == b'0\n'),
+               f'{view!r}: the Cover Flow button and the Search row again, every album, no pills, the saved view ({page_mode(m)})')
         expect(back(m) == 'left', f'{view!r}: the next Back leaves the page')
 
         # a sectioned artist page, scrolled: the label; Back: the artist's sections, pills and header where they were
@@ -3383,10 +3384,13 @@ def label_hop_tests(ctx):
         r, calls = show(m, 'Kye Records', over)
         expect(r == 0 and ('window_manager_switch_to', over, m.window, 0) in calls and title(m) == ['Kye Records'], f'{view!r}: from an artist: the label in place ({title(m)})')
         label_view(m, 'Kye Records', KYE, f'{view!r}: from an artist')
-        expect(vis(m, 'btn_play') == (0, 0) and vis(m, 'al_name') == (0, 0) and vis(m, 'al_title') == (1, 1), f'{view!r}: no pills or name header, the large title')
+        expect(vis(m, 'btn_play') == (1, 1) and vis(m, 'al_name') == (0, 0) and vis(m, 'al_title') == (1, 1) and m.props.get((m.widgets['btn_play'], 'y')) == O['AL_LB_PILL_Y'],
+               f'{view!r}: the label\'s pills under its count line, no name header, the large title')
         expect(back(m) == 'Big Band' and scroll_of(m) == off and off > 0, f'{view!r}: Back: the artist where he was scrolled ({scroll_of(m)}, {off})')
-        expect(tiles(m)[:2] == ['Mem A', 'Mem B'] and vis(m, 'btn_play') == (1, 1) and vis(m, 'al_name') == (1, 1) and vis(m, 'al_title') == (0, 0) and vis(m, 'btn_coverflow') == (1, 1),
-               f'{view!r}: his sections, pills and name header again ({tiles(m)[:2]})')
+        pw = tuple(m.props.get((m.widgets['btn_play'], k)) for k in ('y', 'w'))
+        expect(tiles(m)[:2] == ['Mem A', 'Mem B'] and vis(m, 'btn_play') == (1, 1) and vis(m, 'al_name') == (1, 1) and vis(m, 'al_title') == (0, 0) and vis(m, 'btn_coverflow') == (1, 1)
+               and page_mode(m) == (view == b'0\n') and pw == (O['AL_HEAD_PILL_Y'] - (0 if m.props.get((m.widgets['al_name'], 'y')) == O['AL_NAME_Y'] else O['PH_SHIFT']), O['AL_PLAY_W']),
+               f'{view!r}: his sections, pills (back under his name) and name header again, the saved view ({tiles(m)[:2]}, {page_mode(m)}, {pw})')
         calls = sect_tap(m, 'Band 03')
         expect(sect_opens(calls, lib_row(m, 'Band 03')), f'{view!r}: his albums open their library rows again')
         expect(back(m) == 'left', f'{view!r}: then Back leaves')
@@ -3438,6 +3442,90 @@ def label_hop_tests(ctx):
     expect(r == -1 and not [c for c in calls if c[0] in ('window_manager_switch_to', 'window_close')], f'an empty name: nothing ({r})')
 
 
+def label_catalogue_tests(ctx):
+    """A record label's page as a release list (docs/modules/labels.md "Label page"): the list mode whatever the saved view (a Grid row on the card switches for the visit, never saved), the
+    count line "N albums . M artists" under the large title, Play (and Shuffle with the Shuffle Buttons setting on) under it, the rows after them; Play is the label's tracks album by album in
+    the page's order, each album by disc and track."""
+    expect = ctx.expect
+    A = sibling('artists')
+    # Kye Records: Alpha (Ann, three tracks over two discs), Beta (Bob, two), Gamma (Ann, one); Other (Cid) is Blue Note's
+    songs = [('Ann', 'Alpha', 'a2'), ('Ann', 'Alpha', 'a1'), ('Ann', 'Alpha', 'a3'), ('Bob', 'Beta', 'b2'), ('Bob', 'Beta', 'b1'), ('Ann', 'Gamma', 'g1'), ('Cid', 'Other', 'o1')]
+    DT = [(1, 2), (1, 1), (2, 1), (1, 2), (1, 1), (1, 1), (1, 1)]   # (disc, track)
+    TRACKS = {'Alpha': ['a1', 'a2', 'a3'], 'Beta': ['b1', 'b2'], 'Gamma': ['g1']}
+    SHUF = '/mnt/data/m1plus/playback-shuffle-pills'
+    PY, PEND, SOLO = O['AL_LB_PILL_Y'], O['AL_LB_PILLS_END'], O['AL_PLAY_SOLO_W']
+    expect(O['AL_LB_META_Y'] == O['SG_TITLE_H'] and PY == O['AL_LB_META_Y'] + O['AL_LB_META_H'] + 8 and PEND == PY + O['SG_PILL_H'] and SOLO == 300 and O['AL_PLAY_X'] + SOLO == 310,
+           'the count line right under the title block, the pills 8 px under it, Play alone 300 px wide (x 10 to 310)')
+
+    def machine(view=b'1\n', shuf=None, pills=True):
+        m = A.sect_machine(songs)
+        m.fs[A.LB_TABLE] = A.label_table([(f'/mnt/mmc/Lib/{i}.flac', 1, 2 if i == 6 else 1) for i in range(7)], ['Kye Records', 'Blue Note'])
+        for r, (d, t) in zip(m.class_lists[0xf001], DT): m.setword(r + O['REC_DISC'], d); m.setword(r + O['REC_TRACK'], t)
+        for w in ('btn_play', 'btn_shuffle', 'al_name'):
+            if pills: Machine.widget(m, w)
+            else: m.widgets.pop(w, None)
+        m.fs[ALBUMS_FILE] = view
+        if shuf is not None: m.fs[SHUF] = shuf
+        m.strings = {'local_allsong': 'All Songs'}; page_tree(m)
+        m.calls = []; r = m.call(PSYMS['albums_open_label'], a0=m.cstr('Kye Records'), count=400000000)
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        m.opened = r
+        return m
+    def rows(m): return [t for y, s, t, x in sect_flow(m) if s == 'label_row_title']
+    def geo(m, n): w = m.widgets[n]; return tuple(m.props.get((w, k)) for k in ('x', 'y', 'w'))
+    def titles(recs): return [m.read_cstr(m.word(r + O['REC_TITLE'])) for r in recs]
+
+    # the saved grid: the label opens as a list, the setting untouched
+    m = machine(b'1\n')
+    expect(m.opened == 0 and page_mode(m) == 1 and m.fs[ALBUMS_FILE] == b'1\n' and not [c for c in m.calls if c[0] == 'rename'],
+           f'a label opens in the list mode, the saved grid left as it is ({m.opened}, {page_mode(m)}, {m.fs[ALBUMS_FILE]!r})')
+    order = rows(m)
+    expect(sorted(order) == ['Alpha', 'Beta', 'Gamma'], f'the label\'s three albums as rows ({order})')
+    # the count line under the title, in the rows' grey style
+    scroll_to(m, 0); paint(m)
+    line = [(t, r, s) for (t, r), s in zip(m.texts, m.text_styles) if r[1] == O['AL_LB_META_Y']]
+    expect(line == [('3 albums \xb7 2 artists', (O['SG_TITLE_X'], O['AL_LB_META_Y'], O['SG_TITLE_W'], O['AL_LB_META_H']), 'label_row_sub')],
+           f'the count line: three albums, two artists (Ann twice), SG_TITLE_W wide under the title ({line})')
+    # the pills: Play and Shuffle side by side under it, both live
+    expect(vis(m, 'btn_play') == (1, 1) and vis(m, 'btn_shuffle') == (1, 1) and geo(m, 'btn_play') == (O['AL_PLAY_X'], PY, O['AL_PLAY_W'])
+           and geo(m, 'btn_shuffle')[:2] == (O['AL_SHUFFLE_X'], PY),
+           f'Play and Shuffle under the count line ({geo(m, "btn_play")}, {geo(m, "btn_shuffle")})')
+    # the rows from under the pills (a section header first when the order has them)
+    flow = sect_flow(m)
+    first = next(y for y, s, t, x in flow if s == 'label_row_title')
+    hh = O['SG_HDR_H'] if flow[0][1] == 'label_hdr' else 0
+    expect(first - TY - hh == PEND + RGAP, f'the first row GRID_ROW_GAP under the pills ({first - TY - hh}, {PEND + RGAP})')
+    # Play: the label's tracks, album by album in the page's order, each by disc then track, from the first
+    m.played = None; m.calls = []
+    m.click('btn_play', count=400000000)
+    want = [t for a in order for t in TRACKS[a]]
+    expect(m.played is not None and titles(m.played[0]) == want and m.played[1] == 0, f'Play: every track of the label in page order ({m.played and titles(m.played[0])}, {want})')
+    m.played = None
+    m.click('btn_shuffle', count=400000000)
+    expect(m.played is not None and sorted(titles(m.played[0])) == sorted(want) and 0 <= m.played[1] < len(want), f'Shuffle: the same tracks ({m.played and titles(m.played[0])})')
+    # the card's Grid row: the grid for this visit, not saved
+    m.fs[ALBUMS_FILE] = b'0\n'
+    m.calls = []; m.call(PSYMS['al_on_item'], a0=O['VS_SORTS'], count=400000000)
+    expect(page_mode(m) == 0 and m.fs[ALBUMS_FILE] == b'0\n' and not [c for c in m.calls if c[0] == 'rename'], f'the Grid row: the label\'s grid, the saved view untouched ({page_mode(m)}, {m.fs[ALBUMS_FILE]!r})')
+    m.calls = []; m.call(PSYMS['al_on_item'], a0=O['VS_SORTS'] + 1, count=400000000)
+    expect(page_mode(m) == 1 and m.fs[ALBUMS_FILE] == b'0\n', 'and the List row back')
+
+    # Shuffle Buttons off: Play alone, the full width; Shuffle hidden and insensitive
+    m = machine(b'0\n', shuf=b'0\n')
+    expect(vis(m, 'btn_play') == (1, 1) and vis(m, 'btn_shuffle') == (0, 0) and geo(m, 'btn_play') == (O['AL_PLAY_X'], PY, SOLO),
+           f'Shuffle Buttons off: Play alone, 300 px; no Shuffle ({geo(m, "btn_play")}, {vis(m, "btn_shuffle")})')
+    m.played = None
+    m.click('btn_play', count=400000000)
+    expect(m.played is not None and len(m.played[0]) == 6, 'and Play plays')
+
+    # an asset without the pills: the count line, the rows under it
+    m = machine(pills=False)
+    flow = sect_flow(m)
+    first = next(y for y, s, t, x in flow if s == 'label_row_title')
+    hh = O['SG_HDR_H'] if flow[0][1] == 'label_hdr' else 0
+    expect(first - TY - hh == O['AL_LB_META_Y'] + O['AL_LB_META_H'] + RGAP, f'no pills: the rows under the count line ({first - TY - hh})')
+
+
 SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests,
             sections_grid_tests, sections_list_tests, sections_plain_tests, sections_tap_tests, sections_widgets_tests,
-            sections_order_tests, sections_cover_tests, sections_nextalbum_tests, sections_members_only_tests, sections_cache_tests, label_hop_tests]   # tools/check.py runs each as its own task
+            sections_order_tests, sections_cover_tests, sections_nextalbum_tests, sections_members_only_tests, sections_cache_tests, label_hop_tests, label_catalogue_tests]   # tools/check.py runs each as its own task

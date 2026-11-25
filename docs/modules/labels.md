@@ -105,12 +105,32 @@ holds the table (`lb_acquire` at open, `lb_release` on destroy).
   "Labels"; with no label read yet the page says "No labels". The card has Search Labels (the
   asset's `vs_label6` retitled; [search](search.md) scoped to `SEARCH_LABELS`) and Name. The rows are
   read at open, not again while the page is up.
-- A tap is `albums_open_label(name)`: the Albums page in the saved mode on the library albums
+- A tap is `albums_open_label(name)`: the [label page](#label-page) on the library albums
   (`cc_albums`) whose first track's file has the label (`lb_path` of `REC_PATH`, `lb_same`), in
   library order, the label as the title. An album with tracks from several labels is filed under
   its first track's. The card has the views and orders but no Search; the Cover Flow button is
   hidden and insensitive. An album tap opens its library row (`cc_open_album(NULL, 0, lrow[row])`).
   The list is found again on foreground; an empty one says "No albums".
+
+## Label page
+
+A label's Albums page is a release list, whatever view is saved:
+
+- Under the large title, the count line at `AL_LB_META_Y` (52), `AL_LB_META_H` (22) px, in
+  `label_row_sub`'s style across `SG_TITLE_W`: "4 albums · 2 artists" (`al_label_meta`; the
+  artists are the album rows' distinct `REC_ARTIST`, ASCII case aside; none: the albums alone).
+  Its keys are `%d album` / `%d albums` and `%d artist` / `%d artists`, by n == 1.
+- The pills at `AL_LB_PILL_Y` (82), ending at `AL_LB_PILLS_END` (122): Play at `AL_PLAY_X` and
+  Shuffle at `AL_SHUFFLE_X`, both 145 wide. With the Shuffle Buttons setting off (`ps_shufbtn`,
+  read at open and at each hop), Play is `AL_PLAY_SOLO_W` (300) wide and Shuffle is hidden and
+  insensitive. Another view puts the pills back (`al.lbpill`).
+- Play queues the label's tracks (each track's own `lb_path`) album by album in the page's order,
+  each album by disc, then track (`al_label_play`, the queue itself through `so_play_own`).
+  Shuffle is the same queue in the stock Shuffle mode from a random track.
+- The rows are the list mode's: a 52 px cover, the title over the artist, 64 px rows, section
+  headers as the order has them. The first row is `GRID_ROW_GAP` under the pills (or the folder).
+- The card's Grid row switches to the grid for this visit; it is not saved (`albums-view` is
+  untouched). Every label opens as a list.
 
 ## Label folder
 
@@ -125,8 +145,8 @@ holds the table (`lb_acquire` at open, `lb_release` on destroy).
   - A UTF-8 character cut by the size is dropped.
 - Either is empty when missing.
 
-A label's Albums page reads the folder once at open (`al_label_head` in `patch/albums.c`). Under
-the large title it shows:
+A label's Albums page reads the folder once at open (`al_label_head` in `patch/albums.c`).
+`AL_LB_GAP` under the pills (under the count line without them) it shows:
 
 - the logo, decoded once, fitted whole into `AL_LB_LOGO` (96) px at `SG_TITLE_X`;
 - under the logo, the about text in `label_row_sub`'s style, wrapped to `SG_TITLE_W`, at most
