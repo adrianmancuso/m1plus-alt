@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PIL import Image, ImageDraw, ImageFont
 import mod_icons as M
 import awtk_strings
+import pod_wrap
 import cdefs
 from stb_raster import StbFont
 
@@ -376,13 +377,13 @@ def rounded(c, r, k=4):
     return c
 
 def albums_grid(s, scroll=0, artist=False):
-    """ui/m1plus_albums.bin as patch/albums.c paints it: GRID_COLS covers a row, a one-line title (ellipsis) under each."""
+    """ui/m1plus_albums.bin as patch/albums.c paints it: GRID_COLS covers a row, an album of up to two lines (the second cut with an ellipsis) and the artist under each."""
     o = offsets(); W_, H_ = 320, 450
     im = Image.new('RGBA', (W_, H_), (0, 0, 0, 255)); albums_big_title(s, im, scroll, ARTIST_NAME if artist else 'Albums'); albums_navbar(s, im, 'list', scroll)
     if artist: albums_artist_pills(s, im)
     cover, gap, m, tg, th, sh = o['GRID_COVER'], o['GRID_GAP'], o['GRID_MARGIN'], o['GRID_TITLE_GAP'], o['GRID_TITLE_H'], o['GRID_SUB_H']
-    rgap = o['GRID_ROW_GAP']
-    pitch = cover + tg + th + sh + rgap
+    rgap, tl = o['GRID_ROW_GAP'], o['GRID_TITLE_LINE']
+    pitch = cover + tg + th + tl + sh + rgap
     def cut(text, px):
         while s.font.width(text, px) > cover and len(text) > 1:      # the ellipsis cut, as al_fit
             text = text[:-2] + '…' if text.endswith('…') else text[:-1] + '…'
@@ -390,16 +391,23 @@ def albums_grid(s, scroll=0, artist=False):
     block = o['AL_PILLS_END'] if artist else o['SG_TITLE_H']
     for a, (title, artist_line, rgb) in enumerate(ARTIST_ALBUMS if artist else ALBUMS * 2):
         x, top = m + (a % o['GRID_COLS']) * (cover + gap), 50 + block + rgap + (a // o['GRID_COLS']) * pitch - scroll
-        if top >= H_ or top + cover + tg + th + sh <= 50: continue
+        if top >= H_ or top + cover + tg + th + tl + sh <= 50: continue
         c = rounded(sample_cover(rgb, cover), o['GRID_R'])
         y0, y1 = max(50, top), min(H_, top + cover)
         if y1 > y0: im.alpha_composite(c.crop((0, y0 - top, cover, y1 - top)), (x, y0))
-        ty = top + cover + tg
-        if ty >= 50 and ty + th <= H_:
-            s.text(im, x, ty + th / 2, cut(title, 18), 18)
-        if ty + th >= 50 and ty + th + sh <= H_:
-            s.text(im, x, ty + th + sh / 2, cut(artist_line, 15), 15, (0xAA, 0xAA, 0xAA))
+        sy = grid_title2(s, im, x, top + cover + tg, title, 50, H_)
+        if sy >= 50 and sy + sh <= H_:
+            s.text(im, x, sy + sh / 2, cut(artist_line, 15), 15, (0xAA, 0xAA, 0xAA))
     return im
+
+def grid_title2(s, im, x, ty, text, y0, y1):
+    """A two-line grid's album as patch/grid.c grid_title2 draws it: broken by the shared wrap (tools/pod_wrap.py = pw_wrap) to the cover's width in 18 px, the
+    second line GRID_TITLE_LINE under the first and cut with an ellipsis; lines outside [y0, y1) are left out. Returns the y of the artist line under it."""
+    o = offsets(); th, tl = o['GRID_TITLE_H'], o['GRID_TITLE_LINE']
+    lines = pod_wrap.wrap_font(s.font, text, 18, o['GRID_COVER'], 2)
+    for k, line in enumerate(lines):
+        if ty + k * tl >= y0 and ty + k * tl + th <= y1: s.text(im, x, ty + k * tl + th / 2, line, 18)
+    return ty + th + (tl if len(lines) > 1 else 0)
 
 PLAYLISTS = [('Road Trip', 12, (0, 1, 2, 3)), ('Late Night', 31, (4, 6)), ('日本語のプレイリスト', 8, (10, 6, 7)), ('Focus', 40, (8,)),
              ('Workout with a very long name', 1, ()), ('Evening Jazz', 27, (0, 1, 2, 3, 4, 5, 6)), ('Favourites', 118, (9, 11))]   # name, tracks, the albums with a cover (indexes into ALBUMS)
@@ -488,7 +496,7 @@ def playlists_grid(s, menu=False, pressed=3, list_mode=False, row_pressed=1, sel
         if select is not None: bar()
         return im
     cover, gap, m, tg, th, sh = o['GRID_COVER'], o['GRID_GAP'], o['GRID_MARGIN'], o['GRID_TITLE_GAP'], o['GRID_TITLE_H'], o['GRID_SUB_H']
-    pitch = cover + tg + th + sh + o['GRID_ROW_GAP']
+    pitch = cover + tg + th + o['GRID_TITLE_LINE'] + sh + o['GRID_ROW_GAP']
     def cut(text, px):
         while s.font.width(text, px) > cover and len(text) > 1: text = text[:-2] + '…' if text.endswith('…') else text[:-1] + '…'
         return text
@@ -499,11 +507,10 @@ def playlists_grid(s, menu=False, pressed=3, list_mode=False, row_pressed=1, sel
         y1 = min(H_, top + cover)
         im.alpha_composite(c.crop((0, 0, cover, y1 - top)), (x, top))
         if select is not None and top + cover - o['SG_MARK'] - 6 + o['SG_MARK'] <= H_: mark(x + cover - o['SG_MARK'] - 6, top + cover - o['SG_MARK'] - 6, a)
-        ty = top + cover + tg
-        if ty + th <= H_: s.text(im, x, ty + th / 2, cut(name, 18), 18)
-        if ty + th + sh <= H_:
+        sy = grid_title2(s, im, x, top + cover + tg, name, 0, H_)
+        if sy + sh <= H_:
             count = s.strings.get('%d track' if tracks == 1 else '%d tracks', '%d tracks').replace('%d', str(tracks))
-            s.text(im, x, ty + th + sh / 2, cut(count, 15), 15, (0xAA, 0xAA, 0xAA))
+            s.text(im, x, sy + sh / 2, cut(count, 15), 15, (0xAA, 0xAA, 0xAA))
     if menu: card()
     if select is not None: bar()
     return im

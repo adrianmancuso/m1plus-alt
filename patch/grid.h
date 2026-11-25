@@ -4,8 +4,10 @@
  *
  * One cell is a GRID_COVER px cover, the album (GRID_TITLE_H high, GRID_TITLE_GAP under the cover) and the artist (GRID_SUB_H, under
  * the album), GRID_COLS cells a row GRID_GAP apart from x GRID_MARGIN, rows GRID_ROW_GAP apart (PITCH from row to row): the geometry of
- * offsets.inc GRID_*. This module is what both users do with a cell and neither owns:
- *   tiles    grid_tile_t: a cell's album text (wide chars, cut with an ellipsis ONCE, the first time it is drawn) and its cover, a bitmap the
+ * offsets.inc GRID_*. A two-line grid (grid_t.lines 2: the Albums and Playlists grids, the Songs page's Recently Added) wraps the album to a second
+ * line GRID_TITLE_LINE under the first (pw_wrap, patch/pcwrap.h), only the second cut with an ellipsis, the artist directly under the album's last line; its
+ * cells are GRID_CELL2_H high whatever the album, on a GRID_PITCH2 pitch. This module is what both users do with a cell and neither owns:
+ *   tiles    grid_tile_t: a cell's album text (wide chars, cut with an ellipsis or wrapped ONCE, the first time it is drawn) and its cover, a bitmap the
  *            loader made once from the Cover Flow cache file (cc_url; box-reduced by cc_decode) or the stock placeholder disc.
  *   ring     grid_tile / grid_find: the tiles are a fixed ring keyed by the user's album number; the least recently used one outside the
  *            window the user protects is replaced (the shelf has as many tiles as cells, so its ring never replaces).
@@ -13,16 +15,22 @@
  *            view, the shelf one per tick once it is in view). Paint never decodes.
  *   paint    grid_paint: the covers, then the album pass and the artist pass (one text style at a time, widget_prepare_text_style on the
  *            user's two hidden labels), for cells first..last in one view's EVT_AFTER_PAINT; grid_blit / grid_text for the Albums list mode.
- *   hit      grid_cell_at: the cell under a point: the cover or its two lines; the gaps and margins are dead.
+ *   hit      grid_cell_at: the cell under a point: the cover or the text under it; the gaps and margins are dead.
  *   corners  g->round: the radius of the cover's corners in px (GRID_R for both grids, 0 for the Albums list's small covers), blended into black in the pixels: the tiles stay opaque.
  * The user supplies the albums (the Albums page its sorted stock list, the shelf its recent entries with their cover keys) and the position
  * (origin y of the first row in the view); the scrolling, the timers and the touch stay with the user.
  */
 #pragma once
 
+#include "pcwrap.h"
+
 #define GRID_TEXT 48 /* wide chars kept per text, the NUL included */
 #define GRID_CELL_H (GRID_COVER + GRID_TITLE_GAP + GRID_TITLE_H + GRID_SUB_H)
 #define GRID_PITCH (GRID_CELL_H + GRID_ROW_GAP) /* row to row */
+#define GRID_CELL2_H \
+    (GRID_CELL_H + \
+     GRID_TITLE_LINE) /* a grid whose album wraps to two lines (grid_t.lines 2: the Albums and Playlists grids, Recently Added) */
+#define GRID_PITCH2 (GRID_CELL2_H + GRID_ROW_GAP)
 #define GRID_COL_PITCH (GRID_COVER + GRID_GAP)
 #define GRID_LIST_W 320 /* the list mode's fills: the content view's width */
 #define GRID_FIT_TITLE 1
@@ -40,6 +48,9 @@ typedef struct {
     int fit; /* GRID_FIT_*: which texts have been cut to their width */
     int tw, aw; /* title / artist length, in wide chars */
     unsigned title[GRID_TEXT], artist[GRID_TEXT];
+    pw_line_t
+        tl[2]; /* a two-line grid: the album's lines in title (pw_wrap, once with GRID_FIT_TITLE), tn of them (0..2) */
+    int tn;
     unsigned qkey
         [4]; /* a mosaic tile (grid_mosaic): the distinct cover keys, nq of them (0..4), qi of them already placed in bmp */
     int nq, qi;
@@ -67,6 +78,7 @@ typedef struct {
     unsigned clock;
     void *spin[8]; /* the cover spinner's frames (grid_spin_open), spin_px square; spin_n the current one */
     int spin_px, spin_n;
+    int lines; /* 2: the album wraps to two lines (GRID_CELL2_H cells on a GRID_PITCH2 pitch), the second cut with an ellipsis; 0: one line cut with an ellipsis */
     int person; /* 1: the pictures are artists' (the Artists page): a portrait file is cut as pv_square cuts it, from the top third (cc_decode box 2) */
     /* the file of a cover key as "file://<path>" into out (80 bytes), NULL when there is none; NULL here: the Cover Flow cache file (cc_url). A source's page sets it. */
     const char *(*url)(char *out, unsigned key);
@@ -114,11 +126,14 @@ void grid_art_url(grid_t *g, grid_tile_t *t, const char *url);
  * art 1; 0 keys, or a bitmap that cannot be made, give art 2 (the placeholder). A source that does not decode leaves its quadrants grey. */
 void grid_mosaic(grid_t *g, grid_tile_t *t, unsigned *tmp);
 
-/* Cell i (row-major, GRID_COLS a row): its top left in the view when the first row's top is at origin_y. */
+/* A cell's height and the row pitch of grid g (g->lines). */
+static inline int grid_cell_h(const grid_t *g) { return g->lines == 2 ? GRID_CELL2_H : GRID_CELL_H; }
+static inline int grid_pitch(const grid_t *g) { return grid_cell_h(g) + GRID_ROW_GAP; }
+/* Cell i (row-major, GRID_COLS a row) of grid g: its top left in the view when the first row's top is at origin_y. */
 int grid_cell_x(int i);
-int grid_cell_y(int i, int origin_y);
-/* The cell under view point (x, y) among count cells, or -1: the cover and the two lines, not the gaps, margins or air. */
-int grid_cell_at(int x, int y, int origin_y, int count);
+int grid_cell_y(const grid_t *g, int i, int origin_y);
+/* The cell of grid g under view point (x, y) among count cells, or -1: the cover and the text under it (the whole cell height, a one-line album's air included), not the gaps or margins. */
+int grid_cell_at(const grid_t *g, int x, int y, int origin_y, int count);
 
 /* A cover of the tile (its bitmap, else the placeholder) at (x, y) in the view; rows beyond view_h (> 0) are cut by hand. */
 void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h);

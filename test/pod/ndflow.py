@@ -386,7 +386,7 @@ def artist_pl(ctx):
         drain_all(m, th)
         m.call(PSYMS['al_on_gen'], count=900000000)
         blits, texts = AL.settle(m)
-        titles_, _ = AL.grid_texts(m, texts)
+        titles_ = AL.first_lines(AL.grid_texts(m, texts)[0])
         expect(len(titles_) == 4,
                f'covers={covers}: the page shows three albums and All Songs after the gen timer ({sorted(titles_)}, {AL.vis(m, "label_status")})')
         m.call(PSYMS['al_on_destroy'], count=4000000)

@@ -45,8 +45,8 @@
 #include "fnv.h"
 #include "entries.h"
 
-#define CELL_H GRID_CELL_H
-#define PITCH GRID_PITCH
+#define CELL_H GRID_CELL2_H /* the grid's two-line cells (pl.g.lines 2: the name wraps to a second line) */
+#define PITCH GRID_PITCH2
 #define PL_W 320
 #define PL_AHEAD (pl.list ? 2 : 1)
 #define HOME_PLAYLIST 14
@@ -393,7 +393,7 @@ static int pl_on_paint(void *ctx, void *e) {
         grid_paint(canvas, &pl.g, r0 * GRID_COLS, last, GRID_ROW_GAP - co, GRID_VIEW_H, pl_tile_of, (void *)0);
         for (a = r0 * GRID_COLS; pl.select && pl.mark[0] && a < last; ++a)
             pl_mark(canvas, a, grid_cell_x(a) + GRID_COVER - SG_MARK - 6,
-                    grid_cell_y(a, GRID_ROW_GAP - co) + GRID_COVER - SG_MARK - 6);
+                    grid_cell_y(&pl.g, a, GRID_ROW_GAP - co) + GRID_COVER - SG_MARK - 6);
     }
     I(canvas, CANVAS_OY) -= off;
     return RET_OK;
@@ -830,7 +830,7 @@ static int pl_cell_at(int x, int y) {
     int a;
     y -= PL_TOP; /* (the title block above the rows is no cell) */
     if (y < 0 || y >= pl_rows_h()) return -1;
-    if (!pl.list) return grid_cell_at(x, y, GRID_ROW_GAP, (int)pl.count);
+    if (!pl.list) return grid_cell_at(&pl.g, x, y, GRID_ROW_GAP, (int)pl.count);
     a = y / LIST_ROW_H; /* a list row: any x */
     return a < (int)pl.count ? a : -1;
 }
@@ -1353,7 +1353,7 @@ static int pl_open_page(const lib_src_t *src) {
             widget_set_tr_text(pl.status, "Not enough memory");
             return 0;
         }
-        pl.g.st_title = st_title, pl.g.st_sub = st_sub;
+        pl.g.st_title = st_title, pl.g.st_sub = st_sub, pl.g.lines = 2;
         if (pl.src) pl.g.url = sbs_cover_url; /* (a source's mosaic keys are its cover files' hashes) */
     }
     m1_make_marks(pl.win, pl.mark); /* all or none (no marks: no select mode) */

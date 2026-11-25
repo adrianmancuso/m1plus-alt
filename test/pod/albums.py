@@ -11,9 +11,9 @@ SCREEN_Y0 = 30 + 50     # the grid view on the screen: under the 30 px status ba
 ALBUMS_FILE, ALBUMS_TMP = '/mnt/data/m1plus/albums-view', '/mnt/data/m1plus/albums-view.tmp'
 COVER, GAP, MARGIN, COLS = O['GRID_COVER'], O['GRID_GAP'], O['GRID_MARGIN'], O['GRID_COLS']
 TGAP, THEIGHT, VIEW_H, TILES = O['GRID_TITLE_GAP'], O['GRID_TITLE_H'], O['GRID_VIEW_H'], O['GRID_TILES']
-RGAP, SUBH = O['GRID_ROW_GAP'], O['GRID_SUB_H']
+RGAP, SUBH, LINE = O['GRID_ROW_GAP'], O['GRID_SUB_H'], O['GRID_TITLE_LINE']
 TOP = O['SG_TITLE_H']       # the large title's block: the rows start this far down the content (a page offset of TOP puts the first row at the top of the window)
-CELL = COVER + TGAP + THEIGHT + SUBH       # a tile: the cover, the album, the artist
+CELL = COVER + TGAP + THEIGHT + LINE + SUBH       # a tile: the cover, the album in up to two lines (the second LINE px under the first), the artist
 PITCH = CELL + RGAP
 CPITCH = COVER + GAP
 ART = O['ART_SIZE']
@@ -208,6 +208,12 @@ def grid_texts(m, texts):
     return t, s
 
 
+def first_lines(titles):
+    """{album text: rect} without the wrapped second lines (a title drawn GRID_TITLE_LINE under another at the same x): one entry per cell."""
+    tops = {(r[0], r[1]) for r in titles.values()}
+    return {k: r for k, r in titles.items() if (r[0], r[1] - LINE) not in tops}
+
+
 def dsts(blits): return sorted(b[2] for b in blits)
 def want_dsts(ref): return sorted(c[1][1] for c in ref if c[1])
 
@@ -356,8 +362,8 @@ def layout_tests(ctx):
 
     # 1. Layout: two 144 px covers 8 px apart, centred (12 px margins); the view is the 400 px under the navbar; the
     #    ring holds every cell a frame can touch and its bitmaps stay under today's memory.
-    expect((COLS, COVER, GAP, MARGIN, RGAP, TGAP, THEIGHT, SUBH, CELL, PITCH, TILES) == (2, 144, 8, 12, 10, 4, 22, 20, 190, 200, 12),
-           'the grid is 2 columns of 144 px covers, 8 px apart, 12 px margins; a tile is 190 px (cover, 4, album 22, artist 20), rows 200 px apart')
+    expect((COLS, COVER, GAP, MARGIN, RGAP, TGAP, THEIGHT, LINE, SUBH, CELL, PITCH, TILES) == (2, 144, 8, 12, 10, 4, 22, 20, 20, 210, 220, 12),
+           'the grid is 2 columns of 144 px covers, 8 px apart, 12 px margins; a tile is 210 px (cover, 4, album 22 + a second line 20, artist 20), rows 220 px apart')
     expect(COLS * COVER + (COLS - 1) * GAP + 2 * MARGIN == pod_ui.SCREEN_W, f'{COLS} covers + gutters + margins fill the 320 px width')
     expect((TILES + 1) * COVER * COVER * 4 <= 1100000,
            f'the tile ring ({TILES} x {COVER * COVER * 4} B = {TILES * COVER * COVER * 4} B, +1 placeholder = {(TILES + 1) * COVER * COVER * 4} B) stays within 1.1 MB')
@@ -453,7 +459,7 @@ def layout_tests(ctx):
     expect(all(('widget_on', sv0, O[e], PSYMS['al_on_scroll'], 0) in calls for e in ('EVT_SCROLL', 'EVT_SCROLL_END')) and not any(c[0] == 'widget_grab' for c in calls)
            and all(('widget_on', view0, O[e], PSYMS[f], 0) in calls for e, f in (('EVT_POINTER_DOWN', 'al_on_down'), ('EVT_POINTER_UP', 'al_on_up'), ('EVT_POINTER_ABORT', 'al_on_abort'))),
            'the scroll_view\'s EVT_SCROLL / scroll end re-arm the loader; the content view takes the pointer events the scroll_view passes down, and grabs nothing')
-    expect((content_h(m), m.s32(sv0 + SC_VH)) == (TOP + 10 + 15 * 200,) * 2, f'the content view is as high as the title block and the library (52 + 15 rows x 200 + 10) and the scroll_view\'s virtual_h is the same ({content_h(m)})')
+    expect((content_h(m), m.s32(sv0 + SC_VH)) == (TOP + 10 + 15 * PITCH,) * 2, f'the content view is as high as the title block and the library (52 + 15 rows x 220 + 10) and the scroll_view\'s virtual_h is the same ({content_h(m)})')
     expect(('loadLocalClassList', O['CLASS_ALBUMS']) in calls and ('lib_deque_swap', 30, 1) in calls and not [c for c in calls if c[0] == 'deque_assign'] and m.deques[m.word(pod.DATA['PDEQ_SHOWLIST'][0])] == [],
            'the stock album list is taken, not copied (lib_take_list): the page\'s deque holds the 30 rows and *pdeq_showlist is left empty')
     expect(not any(n in names for n in ('image_create', 'list_item_create', 'label_create', 'hscroll_label_create', 'widget_factory_create_widget')),
@@ -553,16 +559,16 @@ def layout_tests(ctx):
            and 'Album 0' in ts and 'Artist 0' in ss and ref[0][1] is None,
            'at 165 px the first row\'s cover is gone and its album (7 px cut by the top) and its artist are drawn, the clip cuts the album')
     mx = TOP + RGAP + ((n + COLS - 1) // COLS) * PITCH - VIEW_H
-    expect(mx == TOP + 1210, f'fifteen albums are eight rows: 52 + 10 + 8 x 200 = 1662 px of content, {mx} px of scroll')
+    expect(mx == TOP + 1370, f'fifteen albums are eight rows: 52 + 10 + 8 x 220 = 1822 px of content, {mx} px of scroll')
     scroll_to(m, 100000)
     blits, texts = paint(m)
     expect(dsts(blits) == want_dsts(reference(mx, n)), f'dragging far past the end stops at {mx} px')
-    expect(max(b[2][1] + b[2][3] for b in blits) + TGAP + THEIGHT + SUBH + RGAP == VIEW_H, f'the last row ends {RGAP} px above the bottom')
+    expect(max(b[2][1] + b[2][3] for b in blits) + TGAP + THEIGHT + LINE + SUBH + RGAP == VIEW_H, f'the last row ends {RGAP} px above the bottom')
     expect(sorted(b[2][0] for b in blits if b[2][1] > 150) == [MARGIN], 'the odd album sits alone in the left column of the last row')
     scroll_to(m, -5000)
     blits, texts = paint(m)
     expect(dsts(blits) == want_dsts(reference(0, n)), 'dragging past the start stops at 0')
-    for cnt, top in ((2, 0), (3, 10), (4, 10), (6, 210)):   # rows: 1, 2, 2, 3 -> content 210, 410, 410, 610
+    for cnt, top in ((2, 0), (3, 50), (4, 50), (6, 270)):   # rows: 1, 2, 2, 3 -> content 230, 450, 450, 670
         m2 = albums_machine(cnt, cached=False); open_grid(m2)
         scroll_to(m2, 100000)
         blits, _ = paint(m2)
@@ -589,19 +595,19 @@ def layout_tests(ctx):
 
     #     the loader: one cover a tick, nearest the middle of the view first, then the next row in the scroll direction
     m = albums_machine(300); open_grid(m)
-    scroll_to(m, 1100)
+    scroll_to(m, 1210)
     got, per = run_loader(m)
     expect(got == [12, 13, 10, 11, 14, 15, 16, 17] and per == 1,
-           f'at 1100 px: the row nearest the middle, then the others in view, then the row ahead, one cover a tick ({got})')
+           f'at 1210 px: the row nearest the middle, then the others in view, then the row ahead, one cover a tick ({got})')
     paint(m)
     expect(not [c for c in m.calls if c[0] in ('widget_load_image', 'bitmap_create_ex', 'timer_add')], 'and a paint then decodes nothing')
     #     the reversal: back up two rows: only the rows above are decoded (the row ahead is above now), what it left is still there
-    scroll_to(m, 900)
+    scroll_to(m, 990)
     got, per = run_loader(m)
-    expect(sorted(got) == [6, 7, 8, 9] and per == 1, f'back to 900 px (towards the top): the rows above are loaded, the ones just left are reused ({got})')
-    scroll_to(m, 1100)
+    expect(sorted(got) == [6, 7, 8, 9] and per == 1, f'back to 990 px (towards the top): the rows above are loaded, the ones just left are reused ({got})')
+    scroll_to(m, 1210)
     got, per = run_loader(m)
-    expect(got == [], f'and back to 1100 px again: nothing is decoded, the history held it ({got})')
+    expect(got == [], f'and back to 1210 px again: nothing is decoded, the history held it ({got})')
     got_urls = [u for u in m.loads if u.startswith('file://')]
     expect(len(got_urls) == len(set(got_urls)), 'no cover was decoded twice in all of that')
     expect(nbmp(m) == 1 + 12, f'the ring is full and bounded: {nbmp(m)} bitmaps')
@@ -663,7 +669,7 @@ def taps_list_tests(ctx):
     opened = lambda calls: [c for c in calls if c[0] == 'navigator_to_with_context']
     expect(not opened(tap_at(m, 30, 5)), 'a tap above the first row opens nothing')
     expect(not opened(tap_at(m, 30, TOP + RGAP + CELL + 4)), 'a tap in the gap between the first two rows opens nothing')
-    #     the tile's hit area is its cover, album and artist lines (the whole 144 x 190): corners and edges of album 1 (row 0, right)
+    #     the tile's hit area is its cover, album and artist lines (the whole 144 x 210, the second title line's room too): corners and edges of album 1 (row 0, right)
     for what, (dx, dy, want) in {'its top-left pixel': (0, 0, True), 'its cover\'s bottom-right pixel': (COVER - 1, COVER - 1, True),
                                  'the gap under the cover (above the album)': (50, COVER + 1, True), 'the album line': (50, COVER + TGAP + 5, True),
                                  'the artist line': (50, COVER + TGAP + THEIGHT + 5, True), 'the last pixel of the artist line': (COVER - 1, CELL - 1, True),
@@ -732,37 +738,56 @@ def taps_list_tests(ctx):
         m = mode_machine(mode)
         expect(len(opened(gesture(m, [('down', xa, 100, 5000), ('up', xa, 100, 5080)]))) == 1, f'{mode}: a plain tap opens the album')
 
-    # 8. Titles: one line, cut with an ellipsis to the cell width by the canvas' own measure; what fits is untouched.
-    #    The mock font is 8 px a character, 16 for CJK and the ellipsis: 144 px hold 18 characters, or 16 and an ellipsis,
-    #    or 9 wide characters, or 8 and an ellipsis. The artist line is cut by the same rule, separately.
-    cw = COVER // 8
-    longs = {0: 'Short', 1: 'T' * cw, 2: 'T' * (cw + 1), 3: 'A very long album title that cannot fit', 4: 'あ' * (cw // 2),
-             5: 'あ' * (cw // 2 + 1), 6: '日本語のアルバム名前を長くした', 7: ''}
+    # 8. Titles: up to two lines broken by the shared wrap (patch/pcwrap.c pw_wrap = tools/pod_wrap.py: at spaces, CJK anywhere, a word longer than
+    #    the line anywhere) with the canvas' own measure, the second line cut with an ellipsis; a title that fits stays one line. The second line is
+    #    LINE px under the first, the artist directly under the title's last line (one line, cut with an ellipsis).
+    #    The mock font is 8 px a character, 16 for CJK and the ellipsis: 144 px hold 18 characters, or 16 and an ellipsis, or 9 wide characters.
+    import pod_wrap
+    cw, N = COVER // 8, 10
+    longs = {0: 'Short', 1: 'T' * cw, 2: 'T' * (cw + 1), 3: 'A very long album title that cannot fit in two lines', 4: 'あ' * (cw // 2),
+             5: 'あ' * (cw // 2 + 1), 6: '日本語のアルバム名前を長くしたもの', 7: '', 8: 'The Complete Sessions, Vol. 2', 9: 'The Complete Sessions, Vol. 3'}
     def mock_w(s): return sum(16 if ord(c) >= 0x2e80 or c == '…' else 8 for c in s)
     def model_cut(s):      # the longest prefix whose width with the ellipsis fits, else the whole text when it fits
         if mock_w(s) <= COVER: return s
         k = max(k for k in range(len(s)) if mock_w(s[:k] + '…') <= COVER)
         return s[:k] + '…'
-    m = albums_machine(8, cached=False, title=lambda i: longs[i]); m.fs[SORT_FILE] = b'3\n'; m.class_lists[O['CLASS_ALL_SONGS']] = []   # (Year with no song list keeps the stock rows' order, so tile i is row i)
-    for i in range(8): m.setword(m.showlist[i] + O['REC_ARTIST'], m.cstr(longs[(i + 2) % 8]))
+    def model_lines(s): return pod_wrap.wrap(s, [mock_w(c) for c in s], COVER, 2, mock_w('…')) if s else []
+    m = albums_machine(N, cached=False, title=lambda i: longs[i]); m.fs[SORT_FILE] = b'3\n'; m.class_lists[O['CLASS_ALL_SONGS']] = []   # (Year with no song list keeps the stock rows' order, so tile i is row i)
+    for i in range(N): m.setword(m.showlist[i] + O['REC_ARTIST'], m.cstr(longs[(i + 2) % N]))
     open_grid(m)
-    got_t, got_s, nmeasure = [None] * 8, [None] * 8, 0
-    for top, albums_in_view in ((0, range(8)), (TOP + 200, range(8)), (TOP + 400, range(8))):
+    got_t, got_s, bad, nmeasure = [dict() for _ in range(N)], [None] * N, [], 0
+    for top in [0] + [TOP + k * PITCH for k in range(1, N // COLS - 1)]:   # (the last top the content allows: 5 rows end under the view at TOP + 3 x PITCH)
         if top: scroll_to(m, top)
         texts = paint(m)[1]
         nmeasure += len(m.measures)
         for (txt, rect), sty in zip(texts, m.text_styles):
-            a = [i for i in albums_in_view if rect[0] == MARGIN + (i % COLS) * CPITCH and rect[1] - (TOP + RGAP + (i // COLS) * PITCH - top) in (COVER + TGAP, COVER + TGAP + THEIGHT)][0]
-            (got_t if sty == 'label_grid_title' else got_s)[a] = txt
-    want_t = [model_cut(longs[i]) if longs[i] else None for i in range(8)]
-    want_s = [model_cut(longs[(i + 2) % 8]) if longs[(i + 2) % 8] else None for i in range(8)]
-    expect(got_t == want_t, f'albums: what fits is whole, the rest ends in an ellipsis where text + ellipsis fits 144 px, an empty one draws nothing ({got_t})')
-    expect(got_s == want_s, f'artists: the same rule, separately ({got_s})')
-    expect(got_t[1] == 'T' * cw and got_t[2] == 'T' * (cw - 2) + '…' and got_t[4] == 'あ' * (cw // 2) and got_t[5] == 'あ' * (cw // 2 - 1) + '…',
-           f'18 narrow / 9 wide characters fit 144 px, one more is cut (8 px a character, 16 for CJK and the ellipsis) ({got_t[1:6]})')
-    expect(nmeasure <= 8 * 7, f'a text is measured about log2(48) times ({nmeasure} for 15 texts)')
+            a = ([i for i in range(N) if rect[0] == MARGIN + (i % COLS) * CPITCH and 0 <= rect[1] - (TOP + RGAP + (i // COLS) * PITCH - top) < CELL] + [None])[0]
+            if a is None: bad.append((txt, rect)); continue
+            dy = rect[1] - (TOP + RGAP + (a // COLS) * PITCH - top) - COVER - TGAP
+            if sty == 'label_grid_title':
+                if dy not in (0, LINE) or rect[2:] != (COVER, THEIGHT): bad.append((a, txt, dy, rect))
+                got_t[a][dy // LINE] = txt
+            else: got_s[a] = (txt, dy, rect[2:])
+    got_t = [[d[k] for k in sorted(d)] for d in got_t]
+    want_t = [model_lines(longs[i]) for i in range(N)]
+    want_s = [(model_cut(longs[(i + 2) % N]), THEIGHT + (LINE if len(want_t[i]) == 2 else 0), (COVER, SUBH)) if longs[(i + 2) % N] else None for i in range(N)]
+    expect(got_t == want_t and not bad, f'albums: a title that fits is one line; a longer one breaks at a space (CJK anywhere) into two lines {LINE} px apart, the second cut with an ellipsis; an empty one draws nothing ({got_t}, {bad})')
+    expect(got_s == want_s, f'artists: one line cut with an ellipsis, directly under the title\'s last line ({got_s})')
+    expect(got_t[1] == ['T' * cw] and got_t[2] == ['T' * cw, 'T'] and got_t[4] == ['あ' * (cw // 2)] and got_t[5] == ['あ' * (cw // 2), 'あ']
+           and got_t[3][1].endswith('…') and len(got_t[3]) == 2,
+           f'18 narrow / 9 wide characters fit one line, one more goes to the second; a title longer than two lines ends in an ellipsis ({got_t[1:6]})')
+    expect(got_t[8] == ['The Complete', 'Sessions, Vol. 2'] and got_t[9] == ['The Complete', 'Sessions, Vol. 3'],
+           f'two albums whose titles differ only at the end can be told apart ({got_t[8]}, {got_t[9]})')
+    budget = sum(1 if mock_w(longs[i]) <= COVER else len(longs[i]) + 2 for i in range(N)) + 7 * N
+    expect(nmeasure <= budget, f'a title that fits is measured once, a wrapped one once per character, an artist about log2(48) times ({nmeasure} <= {budget})')
     paint(m)
     expect(not m.measures, 'texts are measured once, when the tile is first drawn, never again')
+    #     the shipped font at the grid's 18 px: titles of the kind the one-line grid cut ("Rubber Soul (Re…") read whole in two lines
+    from awtk_text import Ttf, StbText
+    font18 = Ttf(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/fonts/default.ttf'))
+    for s in ('Rubber Soul (Remastered 2009)', 'A Rush of Blood to the Head'):
+        lines = pod_wrap.wrap(s, [StbText(font18, 18).layout(c)[1] for c in s], COVER, 2, StbText(font18, 18).layout('…')[1])
+        expect(len(lines) == 2 and not lines[1].endswith('…') and ' '.join(lines) == s, f'18 px: {s!r} reads whole in two lines ({lines})')
     #     the same rule with the shipped font's real metrics (the text-width rule of docs/ui.md): 18 px albums and 15 px artists
     #     of every script of the 16 languages cut to 144 px, the cut the longest that fits with its ellipsis
     from awtk_text import Ttf, StbText

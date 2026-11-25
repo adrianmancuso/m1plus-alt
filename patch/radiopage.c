@@ -175,7 +175,7 @@ static void rp_gspan(int *c0, int *c1) {
 }
 
 /* The row or cell under a point of the content view. */
-static int rp_item_at(int x, int y) { return rp_grid() ? grid_cell_at(x, y, rp_top(), rp.nrows) : rp_at(y); }
+static int rp_item_at(int x, int y) { return rp_grid() ? grid_cell_at(&rp.g, x, y, rp_top(), rp.nrows) : rp_at(y); }
 
 /* ---------------------------------------------------------------------------
  * The rows' texts

@@ -19,8 +19,8 @@ playlists in the saved order; no list-plus button, "..." or Now Playing; a tap a
 - **Navbar**: Back, the small title, and the capsule **list-plus | "..." | Now Playing**
   (`btn_plactions` with `pod_nav_listplus`, the left cap at x 168; `btn_more` at x 214). The small
   title runs to x 168.
-- **Grid** (default): two columns of 144 px tiles with 8 px corners; under a tile the name (18 px
-  white) and "N tracks" (15 px `#AAAAAA`). A tap on a cell opens the playlist.
+- **Grid** (default): two columns of 144 px tiles with 8 px corners on the Albums two-line cell; under a tile the name (18 px
+  white, up to two lines, the second ellipsized) and "N tracks" (15 px `#AAAAAA`). A tap on a cell opens the playlist.
 - **List**: 64 px rows (`LIST_ROW_H`), 52 px mosaic at (10, 6), name 21 px white and "N tracks"
   18 px grey from x 74, hairline to x 310, chevron at x 288 (none in select mode or the picker),
   pressed row `#333333`. The painter is `grid_list_paint`, shared with Albums.

@@ -247,13 +247,13 @@ void grid_mosaic(grid_t *g, grid_tile_t *t, unsigned *tmp) {
 }
 
 int grid_cell_x(int i) { return GRID_MARGIN + i % GRID_COLS * GRID_COL_PITCH; }
-int grid_cell_y(int i, int origin_y) { return origin_y + i / GRID_COLS * GRID_PITCH; }
+int grid_cell_y(const grid_t *g, int i, int origin_y) { return origin_y + i / GRID_COLS * grid_pitch(g); }
 
-int grid_cell_at(int x, int y, int origin_y, int count) {
-    int cy = y - origin_y, cx = x - GRID_MARGIN, row, col, a;
+int grid_cell_at(const grid_t *g, int x, int y, int origin_y, int count) {
+    int cy = y - origin_y, cx = x - GRID_MARGIN, row, col, a, pitch = grid_pitch(g);
     if (cy < 0 || cx < 0) return -1;
-    row = cy / GRID_PITCH, col = cx / GRID_COL_PITCH;
-    if (cy % GRID_PITCH >= GRID_CELL_H || cx % GRID_COL_PITCH >= GRID_COVER || col >= GRID_COLS) return -1;
+    row = cy / pitch, col = cx / GRID_COL_PITCH;
+    if (cy % pitch >= grid_cell_h(g) || cx % GRID_COL_PITCH >= GRID_COVER || col >= GRID_COLS) return -1;
     a = row * GRID_COLS + col;
     return a < count ? a : -1;
 }
@@ -420,19 +420,52 @@ void grid_text(void *canvas, grid_tile_t *t, int pass, int x, int y, int w, int 
     if (*len && (view_h <= 0 || (y >= 0 && y + h <= view_h))) canvas_draw_text_in_rect(canvas, s, (unsigned)*len, rect);
 }
 
+/* A two-line grid's album at (x, y), w px wide: broken ONCE (with GRID_FIT_TITLE) into t->tl by pw_wrap, the shared line breaking (a title that fits w is
+ * one line, measured once; a longer one is measured a character at a time, AWTK's width being the sum of the advances), then each line GRID_TITLE_LINE
+ * under the one before in a GRID_TITLE_H rect. The canvas has the title style. */
+static void grid_title2(void *canvas, grid_tile_t *t, int x, int y, int w) {
+    unsigned short adv[GRID_TEXT];
+    unsigned c[2], n = 0;
+    int k, rect[4];
+    if (!(t->fit & GRID_FIT_TITLE)) {
+        while (n < GRID_TEXT - 1 && t->title[n]) n++;
+        t->tl[0].start = 0, t->tl[0].len = (short)n, t->tn = n ? 1 : 0;
+        if (n && grid_width(canvas, t->title, n) > w) {
+            c[1] = 0;
+            for (k = 0; k < (int)n; ++k) c[0] = t->title[k], adv[k] = (unsigned short)grid_width(canvas, c, 1);
+            c[0] = ELLIPSIS;
+            t->tn = pw_wrap(t->title, (int)n, adv, w, 2, grid_width(canvas, c, 1), t->tl);
+        }
+        t->fit |= GRID_FIT_TITLE;
+    }
+    rect[0] = x, rect[2] = w, rect[3] = GRID_TITLE_H;
+    for (k = 0; k < t->tn; ++k)
+        if (t->tl[k].len > 0)
+            rect[1] = y + k * GRID_TITLE_LINE,
+            canvas_draw_text_in_rect(canvas, t->title + t->tl[k].start, (unsigned)t->tl[k].len, rect);
+}
+
 void grid_paint_base(void *canvas, grid_t *g, int first, int last, int base, int origin_y, int view_h,
                      grid_tile_t *(*tile_of)(void *, int), void *ctx) {
     int a, pass;
     for (a = first; a < last; ++a)
-        grid_blit(canvas, g, tile_of(ctx, a), grid_cell_x(a - base), grid_cell_y(a - base, origin_y), view_h);
+        grid_blit(canvas, g, tile_of(ctx, a), grid_cell_x(a - base), grid_cell_y(g, a - base, origin_y), view_h);
     for (
         pass = 0; pass < 2;
         ++pass) { /* albums, then artists: one text style at a time, cut at the view's edges by the scroll_view's clip */
         widget_prepare_text_style(pass ? g->st_sub : g->st_title, canvas);
-        for (a = first; a < last; ++a)
-            grid_text(canvas, tile_of(ctx, a), pass, grid_cell_x(a - base),
-                      grid_cell_y(a - base, origin_y) + GRID_COVER + GRID_TITLE_GAP + (pass ? GRID_TITLE_H : 0),
-                      GRID_COVER, pass ? GRID_SUB_H : GRID_TITLE_H, 0);
+        for (a = first; a < last; ++a) {
+            grid_tile_t *t = tile_of(ctx, a);
+            int x = grid_cell_x(a - base), y = grid_cell_y(g, a - base, origin_y) + GRID_COVER + GRID_TITLE_GAP;
+            if (g->lines != 2)
+                grid_text(canvas, t, pass, x, y + (pass ? GRID_TITLE_H : 0), GRID_COVER,
+                          pass ? GRID_SUB_H : GRID_TITLE_H, 0);
+            else if (!pass)
+                grid_title2(canvas, t, x, y, GRID_COVER);
+            else /* the artist directly under the album's last line (the albums pass came first: tn is known) */
+                grid_text(canvas, t, 1, x, y + GRID_TITLE_H + (t->tn > 1 ? GRID_TITLE_LINE : 0), GRID_COVER, GRID_SUB_H,
+                          0);
+        }
     }
 }
 

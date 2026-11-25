@@ -12,7 +12,8 @@ TGAP, THEIGHT, VIEW_H, TILES = O['GRID_TITLE_GAP'], O['GRID_TITLE_H'], O['GRID_V
 RGAP, SUBH = O['GRID_ROW_GAP'], O['GRID_SUB_H']
 TOP = O['SG_TITLE_H']     # the large title block (pl_title) the content starts with; the rows and cells follow it
 R0 = TOP + RGAP           # the content y of the first grid row
-CELL = COVER + TGAP + THEIGHT + SUBH
+LINE = O['GRID_TITLE_LINE']   # the name's second line (the grid's two-line cells)
+CELL = COVER + TGAP + THEIGHT + LINE + SUBH
 PITCH = CELL + RGAP
 CPITCH = COVER + GAP
 SVW, CW = 310, 320
@@ -336,14 +337,16 @@ def select_tests(expect, lists):
     blits, texts, styles = paint(m)
     mk = marks_of(blits)
     want = [(MARGIN + (i % COLS) * CPITCH + COVER - MARK - 6, R0 + (i // COLS) * PITCH + COVER - MARK - 6) for i in range(4)]
-    expect([(x, y) for x, y, _ in mk] == sorted(want) and len({b for _, _, b in mk}) == 1, f'a mark at the bottom right of each cover in view, all the unselected image ({mk})')
+    expect([(x, y) for x, y, _ in mk] == sorted(w for w in want if w[1] + MARK <= VIEW_H) and len({b for _, _, b in mk}) == 1,
+           f'a mark at the bottom right of each cover in view (the second row\'s is under the view\'s bottom edge), all the unselected image ({mk})')
     # a tap marks (and opens nothing); another unmarks; the count follows
     centre = lambda i: (MARGIN + (i % COLS) * CPITCH + 10, R0 + (i // COLS) * PITCH + 10)
     calls = tap(m, *centre(1))
     expect(('widget_set_text_utf8', t, '1 Selected') in calls and not [c for c in calls if c[0] in ('window_open', 'navigator_to_with_context')], 'a tap on a cell marks it (the title reads 1 Selected) and opens no playlist')
     tap(m, *centre(3)); calls = tap(m, *centre(0)); calls = tap(m, *centre(0))
     expect(('widget_set_text_utf8', t, '2 Selected') in calls, 'a second tap on a cell unmarks it')
-    mk = {(x, y): b for x, y, b in marks_of(paint(m)[0])}
+    sh = want[3][1] + MARK - VIEW_H   # scrolled until the second row's marks are wholly in view
+    scroll_to(m, sh); mk = {(x, y + sh): b for x, y, b in marks_of(paint(m)[0])}; scroll_to(m, 0)
     on, off = mk[want[1]], mk[want[0]]
     expect(on != off and mk[want[3]] == on and mk[want[2]] == off and pixel(m, on, 13, 13) == 0xff2222ee and pixel(m, off, 13, 13) == 0xff111111
            and pixel(m, on, 0, 0) >> 24 == 0, 'the marked cells show the selected image, the others the unselected one (cut to its circle: no square over the cover)')
@@ -793,6 +796,14 @@ def stock_tests(ctx):
     expect(texts_by.get('label_grid_title') == names['label_grid_title'] and texts_by.get('label_grid_sub') == names['label_grid_sub'],
            f'each cell shows the playlist\'s name and its track count ({texts_by})')
     expect(len(set(quadrants(m, cover[4]))) == 4, 'a playlist of seven albums shows its first four, all different')
+    #    a long name wraps to a second line LINE px under the first (the Albums grid's two-line titles, patch/grid.c), the count directly under it
+    m = PM([(1, 'Late Night Driving Through The City Lights', [0])], missing=(7,))
+    open_page(m)
+    _, texts, styles = settle(m)
+    ty = R0 + COVER + TGAP
+    got = [(tx, r[1]) for (tx, r), st in zip(texts, styles)]
+    expect(got == [('Late Night Driving', ty), ('Through The City…', ty + LINE), ('1 track', ty + THEIGHT + LINE)],
+           f'a long name: two lines (the second cut with an ellipsis), the track count under them ({got})')
 
     # 5. The scan reads at most PL_SCAN songs and takes the first four albums that have a cover (missing covers are skipped)
     songs = [7] * 10 + [0, 7, 1, 2, 3, 4]

@@ -8,8 +8,8 @@
  * library of any size costs the album deque (the stock list, copied as Cover Flow copies it) and a small ring of decoded covers. The stock
  * scroll_view does the scrolling: the drag, the fling and its animation, the catch of a coasting list (patch/scroll.c), the clamp.
  *
- *   grid mode  GRID_COLS (2) columns of GRID_COVER (144) px covers, GRID_GAP px apart, a one-line album and a
- *              one-line artist under each (two text styles taken from the hidden labels label_grid_title and
+ *   grid mode  GRID_COLS (2) columns of GRID_COVER (144) px covers, GRID_GAP px apart, an album of up to two
+ *              lines (the second cut with an ellipsis) and a one-line artist under each (two text styles taken from the hidden labels label_grid_title and
  *              label_grid_sub); (patch/offsets.inc); row r starts GRID_ROW_GAP + r * PITCH px down the content.
  *   list mode  LIST_ROW_H px rows: a LIST_ART px cover, the album and the artist (two sizes and colours, taken
  *              from two hidden labels of the page, label_row_title and label_row_sub, with
@@ -80,8 +80,8 @@
 
 /* patch/songs.c: our Songs page on all the artist's (or composer's: scope CLASS_COMPOSERS) songs; -1 when it did not open */
 
-#define CELL_H GRID_CELL_H /* the cell geometry is the grid's (patch/grid.h), shared with the Recently Played shelf */
-#define PITCH GRID_PITCH
+#define CELL_H GRID_CELL2_H /* the cell geometry is the grid's two-line one (patch/grid.h, al.g.lines 2) */
+#define PITCH GRID_PITCH2
 #define AL_W \
     320 /* the content's width: the list_view's (its layouter gives a child a mobile scroll bar's list the full width; the scroll_view clips at 310, the covers end at 308) */
 #define AL_MORE_MS 16 /* the loader's tick */
@@ -842,7 +842,7 @@ static int al_cell_at(int x, int y) {
     }
     y -= al_top(); /* (the title block above the grid is no cell) */
     if (y < 0 || y >= al_content() - al_top()) return -1;
-    return grid_cell_at(x, y, GRID_ROW_GAP, (int)al.count);
+    return grid_cell_at(&al.g, x, y, GRID_ROW_GAP, (int)al.count);
 }
 
 /* The list album under content point y, or -1 below the last row. */
@@ -1381,6 +1381,7 @@ static int al_begin(void) {
         grid_free(&al.g);
         return 0;
     }
+    al.g.lines = 2; /* the album wraps to two lines (the list mode draws its rows itself) */
     if (al.pills) { /* under the large title: the pills as the Songs page's (the label and glyph centred as a pair), shown and live */
         m1_bind(al.win, "btn_play", al_on_play, (void *)0);
         m1_bind(al.win, "btn_shuffle", al_on_shuffle, (void *)0);

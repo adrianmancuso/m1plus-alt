@@ -474,7 +474,7 @@ static int rc_pe(void *e, int field) { return *(int *)((char *)e + field); }
 
 /* The tile under the shelf point (x, y), or -1: the cover and the two lines under it; the margins, the gaps between tiles and the air
  * above and below are dead, and so is a place with no album. */
-static int rc_tile_at(int x, int y) { return grid_cell_at(x, y, SH_TOP, rc_cells()); }
+static int rc_tile_at(int x, int y) { return grid_cell_at(&rc.g, x, y, SH_TOP, rc_cells()); }
 
 static int rc_local(void *e) {
     int pt[2];

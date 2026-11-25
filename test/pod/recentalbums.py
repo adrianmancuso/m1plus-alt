@@ -7,7 +7,7 @@ SG = sibling('songs')
 
 RECENT, ALL, ALBUMS = O['CLASS_RECENTADD'], O['CLASS_ALL_SONGS'], O['CLASS_ALBUMS']
 VIEW_FILE, VIEW_TMP = '/mnt/data/m1plus/recently-added-view', '/mnt/data/m1plus/recently-added-view.tmp'
-TOP, ROW, PITCH, COVER, MARGIN, GAP, VIEW_H = O['SG_PILL_Y'], O['LIST_ROW_H'], O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_SUB_H'] + O['GRID_ROW_GAP'], O['GRID_COVER'], O['GRID_MARGIN'], O['GRID_GAP'], O['GRID_VIEW_H']
+TOP, ROW, PITCH, COVER, MARGIN, GAP, VIEW_H = O['SG_PILL_Y'], O['LIST_ROW_H'], O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_TITLE_LINE'] + O['GRID_SUB_H'] + O['GRID_ROW_GAP'], O['GRID_COVER'], O['GRID_MARGIN'], O['GRID_GAP'], O['GRID_VIEW_H']
 SORT_FLAG, SHOWLIST = SG.SORT_FLAG, SG.SHOWLIST
 SC_YOFF = O['SC_YOFF']
 EXTRA = ('label_grid_title', 'label_grid_sub')
@@ -146,7 +146,7 @@ def album_view_tests(ctx):
     expect(names == EXPECT[:4], f'the albums, newest first, one tile per album (a compilation\'s tracks and the same name in another case in one; the song with no album skipped), the second row\'s cut by the window too: {names}')
     expect(set(styles) == {'label_grid_sub', 'label_grid_title'}, f'drawn in the Albums grid\'s text styles ({set(styles)})')
     dst = [b[2] for b in blits if m.bitmaps[b[0]][1:] == (COVER, COVER)]
-    want = [[MARGIN + c * (COVER + GAP), TOP + r * PITCH, COVER, COVER] for r in range(rows) for c in range(2)]
+    want = [[MARGIN + c * (COVER + GAP), TOP + r * PITCH, COVER, min(COVER, VIEW_H - TOP - r * PITCH)] for r in range(rows) for c in range(2)]   # (the second row cut by the window)
     expect([list(d) for d in dst][:4] == want[:4] and len(dst) == 4, f'two columns of {COVER} px covers from y {TOP} (where the pills begin), the Albums page\'s cell geometry ({dst})')
     m.setword(m.sv + SC_YOFF, TOP + rows * PITCH - VIEW_H)
     blits, texts, styles, fills = SG.paint(m)

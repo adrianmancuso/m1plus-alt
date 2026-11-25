@@ -27,7 +27,7 @@ def centre(im, g, x, y, size):
 
 def tiles(o, n, scroll=0, block=None):
     cover, gap, m = o['GRID_COVER'], o['GRID_GAP'], o['GRID_MARGIN']
-    pitch = cover + o['GRID_TITLE_GAP'] + o['GRID_TITLE_H'] + o['GRID_SUB_H'] + o['GRID_ROW_GAP']
+    pitch = cover + o['GRID_TITLE_GAP'] + o['GRID_TITLE_H'] + o['GRID_TITLE_LINE'] + o['GRID_SUB_H'] + o['GRID_ROW_GAP']
     for a in range(n):
         yield a, m + (a % o['GRID_COLS']) * (cover + gap), 50 + block + o['GRID_ROW_GAP'] + (a // o['GRID_COLS']) * pitch - scroll
 

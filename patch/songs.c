@@ -396,26 +396,26 @@ static void sg_retext(void) {
 }
 
 /* ---------------------------------------------------------------------------
- * Recently Added's album view: the Albums grid (patch/grid.c) under the large title, from RV_TOP (where the pills begin on the songs view; there are none here)
+ * Recently Added's album view: the Albums grid (patch/grid.c, two-line albums) under the large title, from RV_TOP (where the pills begin on the songs view; there are none here)
  */
 #define RV_TOP SG_PILL_Y
 #define RV_MAX 60 /* albums kept */
 #define RV_AHEAD 1 /* grid rows loaded beyond the view in the scroll direction */
 /* sort_flag of "Time added (descending)": getAllMusic runs sort_time_desc, `select * from songtable ORDER BY time_create desc` */
 #define RV_SORT_TIME_DESC 3
-#if GRID_TILES < GRID_COLS * ((GRID_VIEW_H + GRID_CELL_H) / GRID_PITCH + 2 + 1) + 2
+#if GRID_TILES < GRID_COLS * ((GRID_VIEW_H + GRID_CELL2_H) / GRID_PITCH2 + 2 + 1) + 2
 #error GRID_TILES cannot hold the visible cells, the next row and the history
 #endif
 
 static int rv_rows(void) { return ((int)sg.rn + GRID_COLS - 1) / GRID_COLS; }
-static int rv_content(void) { return RV_TOP + rv_rows() * GRID_PITCH; }
+static int rv_content(void) { return RV_TOP + rv_rows() * GRID_PITCH2; }
 static void *rv_rec(int a) { return deque_at(sg.albums, sg.rrow[a]); } /* the library album row of album a */
 
 /* The grid rows that touch the view: [*r0, *r1], none when r1 < r0 (kept inside [0, rows - 1] also while a drag pulls the list past an end). */
 static void rv_span(int *r0, int *r1) {
     int s = sg_off(), n = rv_rows();
-    *r0 = s > RV_TOP + GRID_CELL_H ? (s - RV_TOP - GRID_CELL_H) / GRID_PITCH + 1 : 0;
-    *r1 = (s + GRID_VIEW_H - RV_TOP + GRID_PITCH - 1) / GRID_PITCH - 1;
+    *r0 = s > RV_TOP + GRID_CELL2_H ? (s - RV_TOP - GRID_CELL2_H) / GRID_PITCH2 + 1 : 0;
+    *r1 = (s + GRID_VIEW_H - RV_TOP + GRID_PITCH2 - 1) / GRID_PITCH2 - 1;
     if (*r0 < 0) *r0 = 0;
     if (*r1 > n - 1) *r1 = n - 1;
 }
@@ -468,10 +468,10 @@ static int rv_next_load(void) {
     rv_window(&lo, &hi);
     for (a = lo; a <= hi; ++a) {
         tile_t *t = grid_find(&sg.rg, a);
-        int top = RV_TOP + a / GRID_COLS * GRID_PITCH - s, d;
+        int top = RV_TOP + a / GRID_COLS * GRID_PITCH2 - s, d;
         if (t && t->art) continue;
-        d = m1_abs(top + GRID_CELL_H / 2 - GRID_VIEW_H / 2);
-        if (top >= GRID_VIEW_H || top + GRID_CELL_H <= 0) d += 100000; /* ahead of the view */
+        d = m1_abs(top + GRID_CELL2_H / 2 - GRID_VIEW_H / 2);
+        if (top >= GRID_VIEW_H || top + GRID_CELL2_H <= 0) d += 100000; /* ahead of the view */
         if (d < bd) bd = d, best = a;
     }
     return best;
@@ -480,7 +480,7 @@ static int rv_next_load(void) {
 /* The album under content point (x, y), or -1 for the title block, a gap, the margins and the empty tail of the last row. */
 static int rv_cell_at(int x, int y) {
     if (y < RV_TOP || y >= rv_content()) return -1;
-    return grid_cell_at(x, y, RV_TOP, (int)sg.rn);
+    return grid_cell_at(&sg.rg, x, y, RV_TOP, (int)sg.rn);
 }
 
 /* ---------------------------------------------------------------------------
@@ -641,9 +641,9 @@ static int sg_on_load(const void *unused) {
         a = rv_next_load();
         if (a >= 0) {
             tile_t *t = rv_tile(a);
-            int top = RV_TOP + a / GRID_COLS * GRID_PITCH - sg_off();
+            int top = RV_TOP + a / GRID_COLS * GRID_PITCH2 - sg_off();
             grid_art(&sg.rg, t);
-            if (top < GRID_VIEW_H && top + GRID_CELL_H > 0) sg_redraw();
+            if (top < GRID_VIEW_H && top + GRID_CELL2_H > 0) sg_redraw();
         }
         sg_kick();
         return RET_OK;
@@ -1145,7 +1145,7 @@ static int rv_enter(void) {
         return 0;
     }
     grid_shape(&sg.rg, GRID_COVER, GRID_R, 0);
-    sg.rg.st_title = sg.st_gtitle, sg.rg.st_sub = sg.st_gsub;
+    sg.rg.st_title = sg.st_gtitle, sg.rg.st_sub = sg.st_gsub, sg.rg.lines = 2; /* the Albums grid's two-line albums */
     grid_placeholder(&sg.rg);
     sg_stop_scroll();
     m1_timer_stop(&sg.more_timer);

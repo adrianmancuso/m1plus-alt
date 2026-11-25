@@ -424,6 +424,7 @@
 #define GRID_R 8                /* the covers' corner radius (the Albums grid and the Recently Played shelf), blended into the black behind them (patch/grid.c) */
 #define GRID_TITLE_GAP 4
 #define GRID_TITLE_H 22         /* the album, the grid title style (18 px white) */
+#define GRID_TITLE_LINE 20      /* the Albums and Playlists grids wrap the album to a second line this far under the first (patch/grid.c) */
 #define GRID_SUB_H 20           /* the artist, directly under it (15 px #AAAAAA) */
 #define GRID_VIEW_H 400
 #define GRID_TILES 12           /* the ring: the cells in view, the next rows in the scroll direction, a little history behind */

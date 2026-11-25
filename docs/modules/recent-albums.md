@@ -18,7 +18,7 @@ newest-first Albums grid (the ticked row does nothing). Only this list has the g
   ticked).
 - **Album view:** the card is Albums (ticked), Songs. Select is hidden and insensitive. Content is
   the large title "Recently Added" and the 2-column Albums grid ([albums](albums.md): 144 px
-  covers, same cells, corners, loader and cover-cache build) from y 52, newest first. There are
+  covers, same two-line cells, corners, loader and cover-cache build) from y 52, newest first. There are
   no Play / Shuffle pills and no song count. A tap opens our album page. With no albums the page
   shows "No albums".
 - The small navbar title collapses in like the other lists'.
