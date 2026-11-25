@@ -43,6 +43,7 @@
 #include "labels.h"
 #include "albums.h"
 #include "utf8.h"
+#include "favalbums.h"
 
 #define ROW LIST_ROW_H
 
@@ -52,6 +53,8 @@ static struct {
     void *win, *view, *sv, *status;
     void *back, *np, *btn_select, *btn_selall, *btn_add, *btn_del, *btn_cancel, *btn_play, *btn_shuffle;
     void *btn_more; /* a source's page: the "..." (Select's place on the library's), opening the card below */
+    /* a library album's Favourite Albums star (patch/favalbums.c); NULL: none (Unknown Album, a source, an asset without it) */
+    void *btn_fav;
     vs_t vs; /* the shared "..." card with one row, Download Album (a source's page only) */
     void *st_num, *st_title; /* hidden labels whose styles are the number's and the title's */
     void *
@@ -840,6 +843,24 @@ static int ab_on_shuffle(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* The star: outline (on 0) or filled. A tap adds the album to the front of the favourites or removes it, saved at once (the album's title and the header's artist);
+ * a save that fails leaves the star as it was. */
+static void ab_fav_icon(int on) {
+    grid_icons(ab.btn_fav, on ? "ah_faved" : "ah_fav", on ? "ah_faved_down" : "ah_fav_down");
+}
+
+static const char *ab_artist(void);
+
+static int ab_on_fav(void *ctx, void *e) {
+    int r;
+    (void)ctx;
+    (void)e;
+    if (!ab.btn_fav || ab.select) return RET_OK;
+    r = favalbums_toggle((const char *)ab.ci + CLASSINFO_ALBUM, ab_artist());
+    if (r >= 0) ab_fav_icon(r);
+    return RET_OK;
+}
+
 /* ---------------------------------------------------------------------------
  * The select mode: the stock album page's controls, as glass (the all / none toggle, Add, Delete, Cancel in place of Back and the capsule)
  */
@@ -865,6 +886,7 @@ static void ab_select(int on) {
     m1_show(ab.btn_cancel, on);
     widget_set_sensitive(ab.btn_play, !on); /* the header's buttons stay, dead */
     widget_set_sensitive(ab.btn_shuffle, !on && ab.shuf);
+    if (ab.btn_fav) widget_set_sensitive(ab.btn_fav, !on);
     ab_selall_icon();
     ab_retext();
     ab_size();
@@ -1073,6 +1095,8 @@ static int ab_on_fg(void *ctx, void *e) {
     if (!ab.view || !ab.g.tiles) return RET_OK;
     ab.fg = 1;
     ab_bar_apply();
+    /* (another page may have changed the list) */
+    if (ab.btn_fav) ab_fav_icon(favalbums_has((const char *)ab.ci + CLASSINFO_ALBUM));
     if (ab.picker) { /* back from the stock playlist picker: its title and class put back, the add done (it changed the records it added), select mode over */
         ab.picker = 0;
         *(int *)G_CLASS_TYPE = ab.cls;
@@ -1121,10 +1145,12 @@ static int ab_on_destroy(void *ctx, void *e) {
  * it did not open and nothing is left of it (the caller opens the stock page): the tracks' query replaced the stock list, so the caller loads its album list again first. */
 static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
     unsigned key;
-    int fresh;
+    int fresh, star, px;
     void *copy = (void *)0;
     if (ab.win || !row || (!src && I(row, REC_ID) == ID_ALL_SONGS))
         return -1; /* (a source's synthetic ids reach -2 too) */
+    /* the star: a library album that is not Unknown Album (read before the query replaces the list) */
+    star = !src && I(row, REC_ID) != -1;
     key = cc_album_key(row);
     if (src) { /* the page keeps its own copy of the row: it is the scope of every read of the tracks */
         copy = so_row_deque(row);
@@ -1198,11 +1224,21 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
     widget_on(ab.view, EVT_POINTER_ABORT, ab_on_abort, (void *)0);
     widget_on(ab.view, EVT_AFTER_PAINT, ab_on_paint, (void *)0);
     ab.shuf = ps_shufbtn();
-    if (!ab.shuf) {
-        m1_show(ab.btn_shuffle, 0);
-        widget_move(ab.btn_play, AH_PLAY_SOLO_X, AH_BTN_Y);
+    px = ab.shuf ? AH_PLAY_X : AH_PLAY_SOLO_X;
+    if (star && ab.ci[CLASSINFO_ALBUM])
+        ab.btn_fav = m1_bind(ab.win, "btn_fav", ab_on_fav, (void *)0); /* (optional) */
+    else
+        m1_show(widget_lookup(ab.win, "btn_fav", 1), 0);
+    if (ab.btn_fav) { /* the row rebalanced: Shuffle, Play and the star (Play and the star alone) */
+        px = ab.shuf ? AH_FAV_PLAY_X : AH_FAV_SOLO_PLAY_X;
+        if (ab.shuf) widget_move(ab.btn_shuffle, AH_FAV_SHUF_X, AH_BTN_Y);
+        widget_move(ab.btn_fav, ab.shuf ? AH_FAV_X : AH_FAV_SOLO_X, AH_BTN_Y);
+        m1_show(ab.btn_fav, 1);
+        ab_fav_icon(favalbums_has((const char *)ab.ci + CLASSINFO_ALBUM));
     }
-    m1_pill_place(&ab.pill, ab.shuf ? AH_PLAY_X : AH_PLAY_SOLO_X, AH_BTN_Y);
+    if (!ab.shuf) m1_show(ab.btn_shuffle, 0);
+    if (px != AH_PLAY_X) widget_move(ab.btn_play, px, AH_BTN_Y);
+    m1_pill_place(&ab.pill, px, AH_BTN_Y);
     if (src) { /* (no select mode on a source's page yet: the "..." takes Select's place) */
         m1_show(ab.btn_select, 0);
         m1_show(ab.btn_more, 1);

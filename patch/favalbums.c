@@ -149,7 +149,10 @@ static int fa_save(const fa_list_t *l, const char *first, const char *first_art,
     }
     for (i = 0; i < l->n && k < FA_MAX; ++i) {
         if ((int)i == skip) continue;
-        fa_put(&o, l->alb[i]), fa_put(&o, "\t"), fa_put(&o, artist && artist[i] ? artist[i] : l->art[i]), fa_put(&o, "\n");
+        fa_put(&o, l->alb[i]);
+        fa_put(&o, "\t");
+        fa_put(&o, artist && artist[i] ? artist[i] : l->art[i]);
+        fa_put(&o, "\n");
         ++k;
     }
     *o = 0;
@@ -173,7 +176,8 @@ int favalbums_toggle(const char *album, const char *artist) {
     fa_copy(r, artist ? artist : "");
     if (!*a || !(l = favalbums_load())) return -1;
     at = favalbums_find(l, a);
-    ok = at >= 0 ? fa_save(l, (const char *)0, (const char *)0, at, (const char *const *)0) : fa_save(l, a, r, -1, (const char *const *)0);
+    ok = at >= 0 ? fa_save(l, (const char *)0, (const char *)0, at, (const char *const *)0)
+                 : fa_save(l, a, r, -1, (const char *const *)0);
     favalbums_free(l);
     if (ok) return -1;
     if (at < 0) fa_found(fa_hash(a));
@@ -205,7 +209,8 @@ static unsigned *fa_rows(void *albums, unsigned n, unsigned *mask) {
         void *r = deque_at(albums, i);
         const char *title = cc_str(r, REC_ALBUM);
         if (I(r, REC_ID) == -1 || !*title) continue; /* (Unknown Album: never a favourite's row) */
-        for (k = fa_hash(title) & *mask; t[k] && cc_nocase(cc_str(deque_at(albums, t[k] - 1), REC_ALBUM), title); k = (k + 1) & *mask) {
+        for (k = fa_hash(title) & *mask; t[k] && cc_nocase(cc_str(deque_at(albums, t[k] - 1), REC_ALBUM), title);
+             k = (k + 1) & *mask) {
         }
         if (!t[k]) t[k] = i + 1;
     }
@@ -216,7 +221,7 @@ void favalbums_rekey(void *albums) {
     unsigned n, mask = 0, *t, *miss, nmiss = 0, i, k;
     fa_list_t *l;
     const char **artist;
-    char(*cut)[FA_STR];
+    char (*cut)[FA_STR];
     int changed = 0;
     if (!albums) return;
     n = deque_size(albums);

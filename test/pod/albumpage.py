@@ -23,7 +23,7 @@ UI = os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui/m1plus_album.bi
 ALBUM, ARTIST = 'Kind of Blue', 'Miles Davis'
 RED = (190, 50, 55)
 NAMES = ['So What', 'Freddie Freeloader', 'Blue in Green', 'All Blues', 'Flamenco Sketches', 'Flamenco Sketches (Alt)', 'So What (Alt)', 'Blue in Green (Alt)']
-WIDGETS = ('view_grid', 'btn_return', 'btn_backtoplayer', 'btn_select', 'btn_selall', 'sg_add', 'sg_del', 'btn_cancel', 'btn_play', 'btn_shuffle', 'label_status', 'label_row_num', 'label_row_title', 'label_row_dim', 'label_row_val',
+WIDGETS = ('view_grid', 'btn_return', 'btn_backtoplayer', 'btn_select', 'btn_selall', 'sg_add', 'sg_del', 'btn_cancel', 'btn_play', 'btn_shuffle', 'btn_fav', 'label_status', 'label_row_num', 'label_row_title', 'label_row_dim', 'label_row_val',
            'ab_title', 'ab_artist', 'ab_meta', 'ab_label', 'ab_foot', 'ab_spin', 'ab_glyph', 'ab_play_text', 'label_title', 'img_ah_tint',
            'btn_more', 'vs_scrim', 'vs_card', 'vs_hair') + tuple(f'vs_item{i}' for i in range(8)) + tuple(f'vs_label{i}' for i in range(8)) + tuple(f'vs_tick{i}' for i in range(6)) + tuple(f'vs_sub{i}' for i in range(4)) + tuple(f'vs_glyph{i}' for i in range(4, 8))
 NAV_BTNS = ('btn_return', 'btn_backtoplayer', 'btn_select', 'btn_selall', 'sg_add', 'sg_del', 'btn_cancel')
@@ -175,7 +175,7 @@ def row_y(i): return HDR + i * ROW
 def ui(): return awtk_ui.parse(open(UI, 'rb').read())
 
 
-def pill(tw): return O['AH_PLAY_X'] + (O['AH_PLAY_W'] - (O['AH_PILL_GLYPH'] + O['AH_PILL_GAP'] + tw)) // 2   # x of the pill's glyph for a text tw px wide
+def pill(tw, x0=None): return (O['AH_PLAY_X'] if x0 is None else x0) + (O['AH_PLAY_W'] - (O['AH_PILL_GLYPH'] + O['AH_PILL_GAP'] + tw)) // 2   # x of the pill's glyph for a text tw px wide (the pill at x0, the asset's place by default)
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -216,7 +216,12 @@ def asset_tests(ctx):
     expect((shuf.x, shuf.y, shuf.w, shuf.h) == (42, 164, 44, 44) and shuf.get('style:normal:icon') == 'ah_shuffle' and shuf.get('style:pressed:icon') == 'ah_shuffle_down'
            and (play.x, play.y, play.w, play.h) == (96, 164, 180, 44) and play.get('style:normal:icon') == 'ah_pill' and play.get('style:pressed:icon') == 'ah_pill_down',
            'Shuffle is a 44 x 44 touch rectangle with the 40 px disc, Play a 180 x 44 one with the 180 x 40 pill (the disc as high as the pill), 12 px apart')
+    star = f('btn_fav')
+    expect(star is not None and (star.x, star.y, star.w, star.h) == (O['AH_FAV_X'], 164, 44, 44) and star.get('style:normal:icon') == 'ah_fav' and star.get('style:pressed:icon') == 'ah_fav_down'
+           and star.get('visible') == 'false' and star.get('sensitive') == 'false',
+           'btn_fav: the Favourite Albums star, a 44 x 44 disc button (the outline star), hidden and insensitive (the payload places and shows it on a library album)')
     import mod_icons as _mi
+    expect(all(n in _mi.ALBUM for n in ('ah_fav', 'ah_fav_down', 'ah_faved', 'ah_faved_down')), 'the star\'s four images (outline and filled, at rest and pressed) are the album page\'s')
     expect(O['AH_DISC'] == 40 == _mi.AH_DISC_PX == O['AH_PILL_H'] and O['AH_PLAY_X'] == O['AH_SHUF_X'] + (O['AH_SHUF_W'] + O['AH_DISC']) // 2 + 12, 'the Shuffle disc is the pill\'s 40 px high; the pill starts 12 px after it')
     expect(glyph.type == 'image' and (glyph.w, glyph.h) == (16, 16) and glyph.get('image') == 'ah_play' and glyph.get('sensitive') == 'false' and glyph.y == O['AH_BTN_Y'] + 14
            and glyph.x == pill(O['AB_PLAY_TEXT_W']), 'the pill\'s play glyph is a 16 px insensitive image over the pill (the English pair centred where the payload cannot measure)')
@@ -344,7 +349,7 @@ def header_tests(ctx):
         m2 = album_machine(); m2.measure = lambda text, tw=tw: tw if text else 0
         open_album(m2)
         fits = 16 + 8 + tw <= 180
-        x = pill(tw if fits else O['AB_PLAY_TEXT_W'])
+        x = pill(tw if fits else O['AB_PLAY_TEXT_W'], O['AH_FAV_PLAY_X'])   # (a library album: the star's row)
         expect(('widget_move', m2.widgets['ab_glyph'], x, O['AH_BTN_Y'] + 14) in m2.calls, f'a {tw} px text: the glyph at x {x}' + ('' if fits else ' (too wide: centred as the English one)'))
         blits, texts, fills = paint(m2)
         pt = [(t_, r) for (t_, r), s in texts if s == 'ab_play_text']
@@ -352,7 +357,7 @@ def header_tests(ctx):
         m2.call(PSYMS['ab_on_destroy'], count=4000000)
     m2 = album_machine(); m2.measure = lambda text: 0
     open_album(m2)
-    expect(('widget_move', m2.widgets['ab_glyph'], pill(O['AB_PLAY_TEXT_W']), O['AH_BTN_Y'] + 14) in m2.calls, 'a text that cannot be measured: the English place')
+    expect(('widget_move', m2.widgets['ab_glyph'], pill(O['AB_PLAY_TEXT_W'], O['AH_FAV_PLAY_X']), O['AH_BTN_Y'] + 14) in m2.calls, 'a text that cannot be measured: the English place')
     # the translated text in every language fits the pill beside its glyph (the stock pill's own rule)
     import awtk_strings
     from awtk_text import Ttf, StbText
@@ -1292,10 +1297,11 @@ SHUFBTN = '/mnt/data/m1plus/playback-shuffle-pills'
 
 
 def shufbtn_tests(ctx):
-    """Settings > Playback > Shuffle Buttons off ("0"): the Shuffle disc hidden and insensitive, the Play pill centred alone (its glyph and text with it); select mode and a
-    source's loading keep the disc hidden; a missing file or any other content is on (the built layout)."""
+    """Settings > Playback > Shuffle Buttons off ("0"): the Shuffle disc hidden and insensitive, the Play pill centred with the star (its glyph and text with it); select mode and a
+    source's loading keep the disc hidden; a missing file or any other content is on (the star's row of three)."""
     expect = ctx.expect
-    solo = (320 - O['AH_PLAY_W']) // 2
+    solo = O['AH_FAV_SOLO_PLAY_X']
+    on = O['AH_FAV_PLAY_X']
 
     def glyph_x(m): return [c[2] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets['ab_glyph']][-1]
     def text_x(m): return [t[1][0] for t, s in paint(m)[1] if s == 'ab_play_text']
@@ -1305,14 +1311,15 @@ def shufbtn_tests(ctx):
         m = album_machine()
         if content is not None: m.fs[SHUFBTN] = content
         r, calls = open_album(m)
-        expect(r == 0 and vis(m, 'btn_shuffle') == (1, 1) and vis(m, 'btn_play') == (1, 1) and not [c for c in calls if c[0] == 'widget_move' and c[1] in (m.widgets['btn_play'], m.widgets['btn_shuffle'])]
-               and glyph_x(m) == pill(O['AB_PLAY_TEXT_W']), f'Shuffle Buttons {content!r}: the disc and the pill where the asset put them')
+        expect(r == 0 and vis(m, 'btn_shuffle') == (1, 1) and vis(m, 'btn_play') == (1, 1) and [c[1:] for c in calls if c[0] == 'widget_move' and c[1] in (m.widgets['btn_play'], m.widgets['btn_shuffle'])]
+               == [(m.widgets['btn_shuffle'], O['AH_FAV_SHUF_X'], O['AH_BTN_Y']), (m.widgets['btn_play'], on, O['AH_BTN_Y'])]
+               and glyph_x(m) == pill(O['AB_PLAY_TEXT_W'], on), f'Shuffle Buttons {content!r}: the disc and the pill in the star\'s row')
         m.call(PSYMS['ab_on_destroy'], count=4000000)
     m = album_machine(); m.fs[SHUFBTN] = b'0\n'
     r, calls = open_album(m)
     expect(r == 0 and vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_play') == (1, 1) and ('widget_move', m.widgets['btn_play'], solo, O['AH_BTN_Y']) in calls
-           and glyph_x(m) == pill(O['AB_PLAY_TEXT_W']) - (O['AH_PLAY_X'] - solo), f'off: the disc hidden and insensitive, the pill centred alone at x {solo}, its glyph with it')
-    expect(text_x(m) == [x - (O['AH_PLAY_X'] - solo) for x in text_on], f'and its text ({text_x(m)}, {text_on})')
+           and glyph_x(m) == pill(O['AB_PLAY_TEXT_W'], solo), f'off: the disc hidden and insensitive, the pill at x {solo} (centred with the star), its glyph with it')
+    expect(text_x(m) == [x - (on - solo) for x in text_on], f'and its text ({text_x(m)}, {text_on})')
     click(m, 'btn_select'); click(m, 'btn_cancel')
     expect(vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_play') == (1, 1), 'select mode in and out: the disc stays hidden and insensitive, the pill live')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
@@ -1436,4 +1443,66 @@ def label_tests(ctx):
         expect(cost['varied'] - cost['none'] < 5000000 and cost['table'] - cost['none'] < 20000000, f'the table adds under 5M instructions to the open, 20M with shared prefixes ({cost})')
 
 
-SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, shufbtn_tests, label_tests]   # tools/check.py runs each as its own task
+FAVF = '/mnt/data/m1plus/favourite-albums'
+
+
+def fav_tests(ctx):
+    """The star beside Play (patch/favalbums.c, docs/modules/favalbums.md): a library album's page shows it at the row's right end, outline or filled; a tap adds or removes the album
+    and saves at once; the row rebalances for Shuffle Buttons on and off; select mode makes it insensitive; Unknown Album and a source's page leave it hidden and insensitive."""
+    expect = ctx.expect
+    Y = O['AH_BTN_Y']
+
+    def moved(m, name): return [c[2:] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets[name]]
+    def icons(m): w = m.widgets['btn_fav']; return m.props.get((w, 'style:normal:icon')), m.props.get((w, 'style:over:icon')), m.props.get((w, 'style:pressed:icon'))
+    def glyph_x(m): return [c[2] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets['ab_glyph']][-1]
+    OUT, FILLED = ('ah_fav', 'ah_fav', 'ah_fav_down'), ('ah_faved', 'ah_faved', 'ah_faved_down')
+    half = (O['AH_SHUF_W'] - O['AH_DISC']) // 2
+    expect((O['AH_FAV_SHUF_X'], O['AH_FAV_PLAY_X'], O['AH_FAV_X'], O['AH_FAV_SOLO_PLAY_X'], O['AH_FAV_SOLO_X']) == (16, 70, 260, 44, 234)
+           and O['AH_FAV_SHUF_X'] + half == 320 - (O['AH_FAV_X'] + half + O['AH_DISC'])
+           and O['AH_FAV_PLAY_X'] - (O['AH_FAV_SHUF_X'] + half + O['AH_DISC']) == 12 == O['AH_FAV_X'] + half - (O['AH_FAV_PLAY_X'] + O['AH_PLAY_W'])
+           and O['AH_FAV_SOLO_PLAY_X'] == 320 - (O['AH_FAV_SOLO_X'] + half + O['AH_DISC']) and O['AH_FAV_SOLO_X'] + half - (O['AH_FAV_SOLO_PLAY_X'] + O['AH_PLAY_W']) == 12,
+           'the row: Shuffle, Play and the star 12 px apart, centred (18 px margins); Play and the star alone centred the same way')
+    m = album_machine()
+    r, calls = open_album(m)
+    expect(r == 0 and vis(m, 'btn_fav') == (1, 1) and icons(m) == OUT and moved(m, 'btn_fav') == [(260, Y)] and moved(m, 'btn_play') == [(70, Y)] and moved(m, 'btn_shuffle') == [(16, Y)]
+           and vis(m, 'btn_shuffle') == (1, 1) and glyph_x(m) == pill(O['AB_PLAY_TEXT_W']) - (O['AH_PLAY_X'] - 70),
+           f'a library album: the outline star at x 260, Play at 70, Shuffle at 16, the pill\'s glyph with Play ({icons(m)}, {moved(m, "btn_fav")}, {moved(m, "btn_play")})')
+    click(m, 'btn_fav')
+    expect(m.fs.get(FAVF) == f'{ALBUM}\t{ARTIST}\n'.encode() and icons(m) == FILLED, f'a tap: the album saved at once, the star filled ({m.fs.get(FAVF)!r}, {icons(m)})')
+    m.fs[FAVF] = b'Other 0\tArtist 0\n' + m.fs[FAVF]
+    click(m, 'btn_fav')
+    expect(m.fs.get(FAVF) == b'Other 0\tArtist 0\n' and icons(m) == OUT, f'a second tap: removed (the others kept), the outline back ({m.fs.get(FAVF)!r}, {icons(m)})')
+    m.fail.add(('rename', FAVF))
+    click(m, 'btn_fav')
+    expect(m.fs.get(FAVF) == b'Other 0\tArtist 0\n' and icons(m) == OUT, 'a write that fails: nothing changed, the outline stays')
+    m.fail.clear()
+    click(m, 'btn_select')
+    expect(vis(m, 'btn_fav') == (1, 0), 'select mode: the star stays, insensitive')
+    click(m, 'btn_cancel')
+    expect(vis(m, 'btn_fav') == (1, 1), 'and live again after')
+    m.fs[FAVF] = b'kind OF blue\tSomeone\n'
+    m.call(PSYMS['ab_on_fg'], count=40000000)
+    expect(icons(m) == FILLED, 'back in front: the star read again (the title matched ASCII case aside)')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = album_machine(); m.fs[FAVF] = b'KIND OF BLUE\tMiles Davis\n'
+    open_album(m)
+    expect(icons(m) == FILLED, 'a favourite opens with the filled star')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = album_machine(); m.fs[SHUFBTN] = b'0\n'
+    open_album(m)
+    expect(vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_fav') == (1, 1) and moved(m, 'btn_play')[-1] == (44, Y) and moved(m, 'btn_fav') == [(234, Y)]
+           and glyph_x(m) == pill(O['AB_PLAY_TEXT_W']) - (O['AH_PLAY_X'] - 44), f'Shuffle Buttons off: Play at 44 and the star at 234, the pair centred ({moved(m, "btn_play")}, {moved(m, "btn_fav")})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = album_machine(); m.setword(m.row + O['REC_ID'], 0xffffffff)
+    r, calls = open_album(m)
+    expect(r == 0 and vis(m, 'btn_fav') == (0, 0) and (m.widgets['btn_fav'], O['EVT_CLICK']) not in m.bound and not moved(m, 'btn_play') and not moved(m, 'btn_shuffle'),
+           'Unknown Album (id -1): no star (hidden, insensitive, unbound), the stock row')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = fake_machine(n=5)
+    m.fake_tracks = [m.record(album='Fake Album', artist='Fake Artist', path=f'nd://t{i}', title=f'Remote {i}', name='', rid=-3 - i) for i in range(3)]
+    m.call(PSYMS['album_open_src'], a0=m.src, a1=ALBUMS, a2=m.fake_row, count=900000000)
+    expect(vis(m, 'btn_fav') == (0, 0) and (m.widgets['btn_fav'], O['EVT_CLICK']) not in m.bound and not moved(m, 'btn_play'), 'a source\'s album: no star')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+
+
+SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, shufbtn_tests, label_tests, fav_tests]   # tools/check.py runs each as its own task

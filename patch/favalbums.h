@@ -7,8 +7,8 @@
 /* The list. An album is its title, ASCII case aside (the stock album list has one row per title, NOCASE); its artist (the library row's) only
  * names its cover. Every call reads the file again: nothing is kept between calls. */
 int favalbums_has(const char *album); /* 1 when the album is a favourite */
-int favalbums_toggle(const char *album,
-                     const char *artist); /* added at the front 1, removed 0, -1 nothing done (no title, no memory, the write failed) */
+/* Added at the front 1, removed 0, -1 nothing done (no title, no memory, the write failed). */
+int favalbums_toggle(const char *album, const char *artist);
 
 /* A copy of the list to walk (NULL: no memory; a missing or bad file is an empty list), newest first. */
 void *favalbums_load(void);

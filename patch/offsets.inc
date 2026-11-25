@@ -290,6 +290,13 @@
 #define AH_PLAY_W 180
 #define AH_PLAY_SOLO_X 70       /* (320 - AH_PLAY_W) / 2: the Play pill alone, centred, while the Shuffle buttons are hidden (Settings > Playback Settings > Shuffle Buttons) */
 #define AH_PILL_H 40            /* the pill as drawn (ah_pill*.png), centred in its AH_BTN_H touch rectangle */
+/* The Favourite Albums star (btn_fav, an AH_SHUF_W disc button; patch/favalbums.c) at the row's right on a library album's page: Shuffle, Play and the star
+ * 12 px apart with 18 px margins; with Shuffle hidden, Play and the star centred as a pair. The asset keeps the row above (the star hidden); the payload moves them. */
+#define AH_FAV_SHUF_X 16
+#define AH_FAV_PLAY_X 70
+#define AH_FAV_X 260
+#define AH_FAV_SOLO_PLAY_X 44
+#define AH_FAV_SOLO_X 234
 /* The pill's glyph and text: the AH_PILL_GLYPH px glyph, AH_PILL_GAP px, then the measured text, centred as a pair in the pill. */
 #define AH_PILL_GLYPH 16
 #define AH_PILL_GAP 8

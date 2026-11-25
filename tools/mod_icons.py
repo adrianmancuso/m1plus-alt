@@ -107,7 +107,7 @@ ARTIST_ART, ARTIST_ART_PX = ('pod_ic_ar_art', 'mic-vocal'), 96   # the artist ph
 # with its glyph (pressed one lighter) and the Play pill's play glyph (dark, 16 px, no padding); the pill itself is an image too (180 x 40,
 # ah_pill / ah_pill_down, drawn centred in the 44 px high button, so the touch rectangle is taller than the pill). The sizes are AH_* in patch/offsets.inc (test/pod/albumpage.py checks them).
 AH_TINT = (64, 200, 346, 450)   # alpha at the top row, at row AH_TINT_ROWS - 1 and below (the held deep tint, 78 % dark), the rows, the window height
-ALBUM = ['ah_tint', 'ah_play', 'ah_shuffle', 'ah_shuffle_down', 'ah_pill', 'ah_pill_down', 'ah_wave']
+ALBUM = ['ah_tint', 'ah_play', 'ah_shuffle', 'ah_shuffle_down', 'ah_pill', 'ah_pill_down', 'ah_wave', 'ah_fav', 'ah_fav_down', 'ah_faved', 'ah_faved_down']
 AH_SHUF_DISC, AH_SHUF_DISC_DOWN, AH_SHUF_GLYPH, AH_DISC_PX = (0x2A,) * 3, (0x44,) * 3, 19, 40   # AH_DISC (patch/offsets.inc)
 AH_PLAY_GLYPH, AH_PLAY_INK = 16, (0x14,) * 3
 AH_PILL_PX, AH_PILL_FILL, AH_PILL_FILL_DOWN = (180, 40), (0xFF,) * 3, (0xBE,) * 3   # AH_PLAY_W x AH_PILL_H
@@ -1129,6 +1129,10 @@ def album_images():
     g = glyph_fit('shuffle', AH_SHUF_GLYPH, AH_SHUF_GLYPH, WHITE, 0)
     f['ah_shuffle'] = on_disc(g, AH_DISC_PX, AH_SHUF_DISC)
     f['ah_shuffle_down'] = on_disc(g, AH_DISC_PX, AH_SHUF_DISC_DOWN)
+    for n, star in (('ah_fav', 'star'), ('ah_faved', 'star:filled')):   # the Favourite Albums star (patch/albumpage.c ab_fav_icon): outline, filled once the album is a favourite, on Shuffle's two greys
+        s = glyph_fit(star, AH_SHUF_GLYPH, AH_SHUF_GLYPH, WHITE, 0)
+        f[n] = on_disc(s, AH_DISC_PX, AH_SHUF_DISC)
+        f[n + '_down'] = on_disc(s, AH_DISC_PX, AH_SHUF_DISC_DOWN)
     f['ah_wave'] = ab_wave()
     f['ah_pill'] = pill(AH_PILL_PX, AH_PILL_FILL)
     f['ah_pill_down'] = pill(AH_PILL_PX, AH_PILL_FILL_DOWN)

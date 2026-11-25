@@ -1405,7 +1405,8 @@ def build_album_page(page):
     kids.append(hidden(scroll_text('ab_label', o['AH_TEXT_X'], o['AH_LABEL_Y'], o['AH_TEXT_W'], o['AH_LABEL_H'], 15, '#EEEEEC', 'left')))
     kids.append(ab_button('btn_shuffle', o['AH_SHUF_X'], o['AH_SHUF_W'], 'ah_shuffle', 'ah_shuffle_down'))
     kids.append(ab_button('btn_play', o['AH_PLAY_X'], o['AH_PLAY_W'], 'ah_pill', 'ah_pill_down'))
-    pair = o['AH_PILL_GLYPH'] + o['AH_PILL_GAP'] + AB_PLAY_TEXT_W
+    kids.append(hidden(ab_button('btn_fav', o['AH_FAV_X'], o['AH_SHUF_W'], 'ah_fav', 'ah_fav_down')))   # the Favourite Albums star: the payload moves the row and shows it on a library album (patch/albumpage.c)
+    pair =o['AH_PILL_GLYPH'] + o['AH_PILL_GAP'] + AB_PLAY_TEXT_W
     gx = o['AH_PLAY_X'] + (o['AH_PLAY_W'] - pair) // 2
     kids.append(Widget('image', gx, o['AH_BTN_Y'] + (o['AH_BTN_H'] - o['AH_PILL_GLYPH']) // 2, o['AH_PILL_GLYPH'], o['AH_PILL_GLYPH'], [('name', 'ab_glyph'), ('image', 'ah_play'), ('draw_type', 'center'), ('sensitive', 'false')]))
     foot = hidden(label('ab_foot', o['AB_NUM_X'], 0, SCREEN_W - o['AB_NUM_X'] - o['AB_FOOT_R'], o['AB_FOOT_TEXT_H'], '', o['AB_FOOT_PX'], AB_FOOT_RGB, 'left'))   # the track count and the duration under the last row: the payload sets the text and the place, and shows it once the duration is known
