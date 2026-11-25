@@ -18,12 +18,13 @@ Both use stock `list_view > scroll_view` with `scroll_bar_m`, 52 px `list_item` 
 stock row theme. The asset contains one row per `ITEMS` entry, then Extras. Never hard-code the
 row count: Pod, Podcasts, Search, Radio, Audiobooks and Labels are items too. Item ids are frozen (`ITEM_IDS`, asserted at build): `home-menu` stores them, so a new item is appended, never inserted, removed or reordered.
 
-Default shown IDs are `12345`: Cover Flow, Albums, Artists, Songs and Playlists. Extras is
-always visible and last. Later items are hidden by default and live in Extras:
+Default shown IDs are `12345j`: Cover Flow, Albums, Artists, Songs, Playlists and Settings (one
+tap from Home). A saved `home-menu` keeps its own items. Extras is always visible and last. Later
+items, but Settings, are hidden by default and live in Extras:
 
 | ID | Char | Item |
 |---|---|---|
-| 18 | `j` | Settings (stays reachable from the Extras navbar; cannot be off) |
+| 18 | `j` | Settings (shown by default; stays reachable from the Extras navbar; cannot be off) |
 | 19 | `k` | Pod |
 | 20 | `l` | Podcasts |
 | 21 | `m` | Search (the library search page, else the stock `search_page`; Library group) |

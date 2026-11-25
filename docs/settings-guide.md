@@ -4,7 +4,7 @@
 
 ## Find a setting
 
-Open **Extras → Settings**, then follow the path below. Paths start at Settings.
+Open **Settings** on the main menu (or **Extras → Settings**), then follow the path below. Paths start at Settings.
 
 | To change… | Open |
 |---|---|

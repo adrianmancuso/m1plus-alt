@@ -596,7 +596,7 @@ ITEMS = [   # item id = index; the default order, essentials first (iPod classic
     Row('Update Library', ACT_HOME, HOME_UPDATE),
     Row('Tidal', ACT_HOME, HOME_TIDAL),
     Row('CD Ripper', ACT_HOME, HOME_CDRIPPER),
-    # The Settings page (was the always-shown Settings row): an item like the others, hidden from the menu by default (a Tool on Extras).
+    # The Settings page (was the always-shown Settings row): an item like the others, shown in the menu by default (DEFAULT_MENU, after Playlists; a Tool on Extras when hidden).
     Row('Settings', ACT_PAGE, SETTINGS_PAGE_INDEX),
     # The Pod, the virtual iPod Classic (docs/modules/ipod.md): an item like the rest, hidden from the menu by default (on Extras, in Play).
     Row('Pod', ACT_IPOD),
@@ -621,8 +621,8 @@ ITEM_IDS = ('Now Playing', 'Cover Flow', 'Albums', 'Artists', 'Songs', 'Playlist
             'Favorites', 'Recently Added', 'Recently Played', 'Most Played', 'Composers', 'Hi-Res', 'Update Library',
             'Tidal', 'CD Ripper', 'Settings', 'Pod', 'Podcasts', 'Search', 'Radio', 'Subsonic', 'Audiobooks', 'Labels')
 assert tuple(r.label for r in ITEMS[:len(ITEM_IDS)]) == ITEM_IDS, 'menu item ids are frozen: append new items, never insert or reorder'
-DEFAULT_MENU = [1, 2, 3, 4, 5]   # the items shown by default, in order (saved string "12345"): Cover Flow, Albums, Artists, Songs, Playlists, then Extras. A minimal menu: Now Playing is not
-                                    # among them (the mini player bar of the Home instance opens it, docs/modules/minibar.md), nor are Shuffle and Settings; every other item is on the Extras page,
+DEFAULT_MENU = [1, 2, 3, 4, 5, SETTINGS_ID]   # the items shown by default, in order (saved string "12345j"): Cover Flow, Albums, Artists, Songs, Playlists, Settings (one tap from Home), then Extras. A minimal menu: Now Playing is not
+                                    # among them (the mini player bar of the Home instance opens it, docs/modules/minibar.md), nor is Shuffle; every other item is on the Extras page,
                                     # grouped (EXTRAS_GROUPS), and Settings > Main Menu can show any of them
 assert all(0 <= i < len(ITEMS) for i in DEFAULT_MENU) and len(set(DEFAULT_MENU)) == len(DEFAULT_MENU)
 ID_CHARS = '012345678abcdefghijklmnopq'   # one saved-list character per menu item

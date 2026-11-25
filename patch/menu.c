@@ -8,7 +8,7 @@
  * last, always shown, never hidden or moved); ui/m1plus_extras.bin holds the same row for every item. The setting is one small file,
  * MENU_FILE: the shown items in menu order, one character each (the item id, its row index: '0'..'8', then 'a'..'i' for ids 9..17,
  * 'j' for Settings, id 18, 'k' for the Pod, id 19), then optionally '-' and the items turned off (the Extras page does not list them), then a newline
- * ("12345\n", Cover Flow ... Playlists, is the default; Now Playing, Shuffle, Settings and the Pod are items that are hidden by default). It is read,
+ * ("12345j\n", Cover Flow ... Playlists and Settings, is the default; Now Playing, Shuffle and the Pod are items that are hidden by default). It is read,
  * strictly, every time the menu, the Extras page or a customise page opens (and when the menu comes back to the foreground):
  * known characters only, no id twice (in either part or across them), '-' at most once, Settings never after it (it stays
  * reachable), a file shorter than POD_MENU_FILE_MAX; anything else, or no file, is the default list with nothing off
@@ -64,8 +64,7 @@ static const unsigned char EX_ORDER[N] = POD_EXTRAS_ORDER; /* the Extras page's 
 
 static const unsigned char EX_GROUP[N] = POD_EXTRAS_GROUP; /* the Extras group (section header) of each item id */
 
-static void
-mn_defaults(void) { /* tools/pod_pages.py DEFAULT_MENU: Cover Flow, Albums, Artists, Songs, Playlists ("12345") */
+static void mn_defaults(void) { /* tools/pod_pages.py DEFAULT_MENU: Cover Flow ... Playlists, Settings ("12345j") */
     static const unsigned char ids[POD_MENU_DEFAULT] = POD_MENU_DEFAULT_IDS;
     unsigned i;
     for (i = 0; i < POD_MENU_DEFAULT; i++) mn.order[i] = ids[i];

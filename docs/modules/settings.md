@@ -6,7 +6,7 @@
 `test/pod/homecover.py`. **Preview:** `tools/preview/preview_settings.py`. User instructions are in
 the [settings guide](../settings-guide.md).
 
-Settings is main-menu item 18 (`j`), hidden by default. The Extras navbar always reaches it and it cannot
+Settings is main-menu item 18 (`j`), shown by default after Playlists. The Extras navbar always reaches it and it cannot
 be turned off. It is an iOS-style page of grouped cards. This doc owns the page tree, the card layout, the
 settings-file table and the stock pages we open; a page with its own doc is a pointer row.
 

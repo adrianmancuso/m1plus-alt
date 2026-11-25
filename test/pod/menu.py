@@ -227,7 +227,7 @@ EXTRAS_COLL = ['Favorites', 'Recently Played', 'Recently Added', 'Most Played', 
 EXTRAS_STREAM = ['Subsonic', 'Tidal']
 EXTRAS_TOOLS = ['Update Library', 'CD Ripper']   # Settings is in no group: the Extras page's navbar button opens it
 EXTRAS_TITLES = ['Play', 'Library', 'Collections', 'Streaming', 'Tools']
-# what the Extras page lists for the default menu (Cover Flow, Albums, Artists, Songs, Playlists): everything else but Settings (never listed)
+# what the Extras page lists for the default menu (Cover Flow, Albums, Artists, Songs, Playlists, Settings): everything else but Settings (never listed)
 DEF_EXTRAS = ['Now Playing', 'Shuffle', 'Pod', 'Genres', 'Composers', 'Labels', 'Folders', 'Podcasts', 'Audiobooks', 'Radio', 'Search', 'Favorites', 'Recently Played', 'Recently Added', 'Most Played', 'Hi-Res',
               'Subsonic', 'Tidal', 'Update Library', 'CD Ripper']
 
@@ -263,26 +263,26 @@ def arrange_tests(ctx):
     expect, P = ctx.expect, pod_pages
     entry, on_row, rows0 = addresses()
     items = [r.label for r in P.ITEMS]
-    default = ['Cover Flow', 'Albums', 'Artists', 'Songs', 'Playlists', 'Extras']
+    default = ['Cover Flow', 'Albums', 'Artists', 'Songs', 'Playlists', 'Settings', 'Extras']
     ROW_H = pod_ui.ROW_H
 
-    # 9. The default menu: Cover Flow, Albums, Artists, Songs, Playlists (saved string "12345"), then Extras; Now Playing (the mini player bar opens it), Shuffle,
-    #    Settings and all the others are hidden by default and on the Extras page; Extras is always last.
+    # 9. The default menu: Cover Flow, Albums, Artists, Songs, Playlists, Settings (saved string "12345j"), then Extras; Now Playing (the mini player bar opens it), Shuffle
+    #    and all the others are hidden by default and on the Extras page; Extras is always last. A saved list keeps its own items (the old default "12345" has no Settings row).
     NI = len(P.ITEMS)
     CU = P.SETTINGS_ID
     items18 = items[:18]   # the items but Settings
     expect(items[:9] == ['Now Playing', 'Cover Flow', 'Albums', 'Artists', 'Songs', 'Playlists', 'Shuffle', 'Genres', 'Folders'] and items[CU] == 'Settings' and items[NI - 7] == 'Pod' and items[NI - 6] == 'Podcasts' and items[NI - 5] == 'Search' and items[NI - 4] == 'Radio' and items[NI - 3] == 'Subsonic' and items[NI - 2] == 'Audiobooks' and items[NI - 1] == 'Labels' and CU == NI - 8
-           and P.DEFAULT_MENU == [1, 2, 3, 4, 5] and P.parse_menu(None) == P.DEFAULT_MENU and P.parse_menu(b'12345\n') == P.DEFAULT_MENU,
-           'the asset order is the item order; the default menu is items 1..5 (Cover Flow ... Playlists), Now Playing, Shuffle and Settings hidden')
+           and P.DEFAULT_MENU == [1, 2, 3, 4, 5, CU] and P.parse_menu(None) == P.DEFAULT_MENU and P.parse_menu(b'12345j\n') == P.DEFAULT_MENU and P.parse_menu(b'12345\n') == [1, 2, 3, 4, 5],
+           'the asset order is the item order; the default menu is items 1..5 (Cover Flow ... Playlists) and Settings, Now Playing and Shuffle hidden')
     m = open_menu()
     expect(shown_order(m) == default, f'no saved list: the default menu, unchanged by the Extras items ({shown_order(m)})')
     a = arranged(m, MENU_ROWS)
-    expect(all(a[i] == ((i - 1) * ROW_H, True) for i in range(1, 6)) and a[NI] == (5 * ROW_H, True),
-           f'the shown rows are consecutive 52 px steps from y 0, Extras right after them ({a})')
-    expect(all(a[i] == (0, False) for i in [0] + list(range(6, NI))), 'Now Playing, Shuffle, Genres, Folders, the nine Extras items, Settings, the Pod and Podcasts are hidden (and insensitive) and parked at y 0')
-    expect(('widget_set_prop_int', m.widgets['pod_scrollview'], 'virtual_h', 6 * ROW_H) in m.calls
+    expect(all(a[i] == ((i - 1) * ROW_H, True) for i in range(1, 6)) and a[CU] == (5 * ROW_H, True) and a[NI] == (6 * ROW_H, True),
+           f'the shown rows are consecutive 52 px steps from y 0, Settings after Playlists, Extras right after them ({a})')
+    expect(all(a[i] == (0, False) for i in [0] + [i for i in range(6, NI) if i != CU]), 'Now Playing, Shuffle, Genres, Folders, the nine Extras items, the Pod and Podcasts are hidden (and insensitive) and parked at y 0')
+    expect(('widget_set_prop_int', m.widgets['pod_scrollview'], 'virtual_h', 7 * ROW_H) in m.calls
            and not [c for c in m.calls if c[:3] == ('widget_set_prop_int', m.widgets['pod_scrollview'], 'yoffset')],
-           'the list scrolls over exactly the shown rows (virtual_h 6 x 52), from the asset\'s top (the offset is not touched)')
+           'the list scrolls over exactly the shown rows (virtual_h 7 x 52), from the asset\'s top (the offset is not touched)')
     expect(not any(c[0] in ('write', 'rename', 'unlink') for c in m.calls) and
            [c[1] for c in m.calls if c[0] == 'open'] == [MENU_FILE], 'opening the menu reads the list file and writes nothing')
 
@@ -308,7 +308,7 @@ def arrange_tests(ctx):
     # 10b. The stock list_view lays its visible rows out again in child order at every relayout (test/pod/pulldown.py runs that code):
     #      the children are stacked in page order, hidden rows last (widget_restack child, index), and the plain painter replaces the
     #      list_view's paint hook (only the exact stock hook on a scroll_view)
-    for data, shown in ((None, P.DEFAULT_MENU), (b'6502\n', [6, 5, 0, 2]), (b'\n', []), (b'i0\n', [17, 0]), (b'12345\n', P.DEFAULT_MENU),
+    for data, shown in ((None, P.DEFAULT_MENU), (b'6502\n', [6, 5, 0, 2]), (b'\n', []), (b'i0\n', [17, 0]), (b'12345\n', [1, 2, 3, 4, 5]), (b'12345j\n', P.DEFAULT_MENU),
                         (b'6502-ab\n', [6, 5, 0, 2]), (b'j\n', [CU]), (b'j0-a\n', [CU, 0])):
         m = open_menu(data)
         expect(P.parse_menu(data) == shown, f'saved {data!r}: the model shows {shown}')
@@ -339,7 +339,7 @@ def arrange_tests(ctx):
 def arrange_invalid_tests(ctx):
     expect, P = ctx.expect, pod_pages
     entry, on_row, rows0 = addresses()
-    default = ['Cover Flow', 'Albums', 'Artists', 'Songs', 'Playlists', 'Extras']
+    default = ['Cover Flow', 'Albums', 'Artists', 'Songs', 'Playlists', 'Settings', 'Extras']
     # 11. Anything invalid is the default list: unknown ids, duplicates, too long, empty, binary, text after the list
     bad = [b'9\n', b'0129\n', b'00\n', b'01234567801\n', b'0123456789\n', b'', b'01 2\n', b'01\n\n',
            # 'x' was the Extras row's character: unknown now, so an old file with it is invalid (no compatibility)
@@ -393,10 +393,10 @@ def arrange_model_tests(ctx):
            and P.parse_menu(b'012345678abcdefghi\n') == list(range(18)) and P.parse_menu(b'012345678abcdefghijk\n') == list(range(20)) and P.parse_menu(b'012345678abcdefghijkl\n') == list(range(21)) and P.parse_menu(b'012345678abcdefghijklm\n') == list(range(22)) and P.parse_menu(b'012345678abcdefghijklmn\n') == list(range(23)) and P.parse_menu(b'012345678abcdefghijklmno\n') == list(range(24)) and P.parse_menu(b'012345678abcdefghijklmnop\n') == list(range(25)) and P.parse_menu(b'012345678abcdefghijklmnopq\n') == list(range(26)) and P.parse_menu(b'q\n') == [25] and P.parse_menu(b'm\n') == [21] and P.parse_menu(b'n\n') == [22] and P.parse_menu(b'o\n') == [23] and P.parse_menu(b'p\n') == [24]
            and P.parse_menu(b'0j\n') == [0, 18] and P.parse_menu(b'x\n') == P.DEFAULT_MENU,
            'the Python model: ids 0..8 use digits and ids 9..25 use a..q, preserving Settings and existing items; x is unknown')
-    expect(P.OFF_CHAR == '-' and P.DEFAULT_OFF == [] and P.format_menu(P.DEFAULT_MENU) == '12345\n' and P.format_menu(P.DEFAULT_MENU, P.DEFAULT_OFF) == '12345\n'
-           and P.parse_menu_full(b'12345\n') == (P.DEFAULT_MENU, []) and P.parse_menu_full(b'12345') == (P.DEFAULT_MENU, []) and P.parse_menu_full(None) == (P.DEFAULT_MENU, [])
+    expect(P.OFF_CHAR == '-' and P.DEFAULT_OFF == [] and P.format_menu(P.DEFAULT_MENU) == '12345j\n' and P.format_menu(P.DEFAULT_MENU, P.DEFAULT_OFF) == '12345j\n'
+           and P.parse_menu_full(b'12345j\n') == (P.DEFAULT_MENU, []) and P.parse_menu_full(b'12345') == ([1, 2, 3, 4, 5], []) and P.parse_menu_full(None) == (P.DEFAULT_MENU, [])
            and P.parse_menu_full(b'\n') == ([], []) and P.parse_menu_full(b'-\n') == ([], []) and P.parse_menu_full(b'0ea\n') == ([0, 13, 9], [])
-           and P.parse_menu_full(b'12345-ab\n') == (P.DEFAULT_MENU, [9, 10]) and P.parse_menu_full(b'0-1') == ([0], [1]) and P.parse_menu_full(b'-0\n') == ([], [0])
+           and P.parse_menu_full(b'12345-ab\n') == ([1, 2, 3, 4, 5], [9, 10]) and P.parse_menu_full(b'0-1') == ([0], [1]) and P.parse_menu_full(b'-0\n') == ([], [0])
            and P.parse_menu_full(b'0-j\n') == (P.DEFAULT_MENU, []) and P.parse_menu_full(b'0-1-2\n') == (P.DEFAULT_MENU, []) and P.parse_menu_full(b'0-0\n') == (P.DEFAULT_MENU, [])
            and P.format_menu([1, 2, 3], [10, 9]) == '123-ab\n' and P.format_menu([1], [17, 0, 13]) == '1-0ei\n'
            and P.format_menu([], []) == '\n' and P.format_menu(list(range(26))) == '012345678abcdefghijklmnopq\n'
@@ -428,7 +428,7 @@ def arrange_extras_tests(ctx):
     expect, P = ctx.expect, pod_pages
     entry, on_row, rows0 = addresses()
     items = [r.label for r in P.ITEMS]
-    default = ['Cover Flow', 'Albums', 'Artists', 'Songs', 'Playlists', 'Extras']
+    default = ['Cover Flow', 'Albums', 'Artists', 'Songs', 'Playlists', 'Settings', 'Extras']
     ROW_H = pod_ui.ROW_H
     NI = len(P.ITEMS)
     CU = P.SETTINGS_ID
@@ -803,17 +803,17 @@ def extrascfg_tests(ctx, on_row, rows_s):
     # a tap on a row turns the item off Extras (saved at once, atomically) and on again; Settings hidden from the menu is not on this page
     m = open_page()
     m.click('pod_row9')
-    expect(m.fs.get(MENU_FILE) == b'12345-a\n' and ('rename', MENU_TMP, MENU_FILE) in m.calls and ('fsync', '/mnt/data/m1plus') in m.calls and MENU_TMP not in m.fs
+    expect(m.fs.get(MENU_FILE) == b'12345j-a\n' and ('rename', MENU_TMP, MENU_FILE) in m.calls and ('fsync', '/mnt/data/m1plus') in m.calls and MENU_TMP not in m.fs
            and switches(m)[9] == ['sset_off'], f'Favorites off: saved atomically with the off part, the switch follows ({m.fs.get(MENU_FILE)!r})')
     expect(not any(c[0] == 'widget_move' for c in m.calls) and listed(m)[0] == CFG_DEF, 'the row stays where it is (the page does not re-arrange)')
     m.click('pod_row0')
-    expect(m.fs.get(MENU_FILE) == b'12345-0a\n', f'Now Playing off too: the off part is in the Extras order ({m.fs.get(MENU_FILE)!r})')
+    expect(m.fs.get(MENU_FILE) == b'12345j-0a\n', f'Now Playing off too: the off part is in the Extras order ({m.fs.get(MENU_FILE)!r})')
     m.click('pod_row9')
-    expect(m.fs.get(MENU_FILE) == b'12345-0\n' and switches(m)[9] == ['sset_on'], 'Favorites on again')
+    expect(m.fs.get(MENU_FILE) == b'12345j-0\n' and switches(m)[9] == ['sset_on'], 'Favorites on again')
     m.click('pod_row0')
-    expect(m.fs.get(MENU_FILE) == b'12345\n' and switches(m)[0] == ['sset_on'], 'and the last on: no "-" part')
+    expect(m.fs.get(MENU_FILE) == b'12345j\n' and switches(m)[0] == ['sset_on'], 'and the last on: no "-" part')
     m.click('pod_row1')   # Cover Flow: shown in the menu, the row is hidden (and insensitive): a stray event changes nothing
-    expect(m.fs.get(MENU_FILE) == b'12345\n' and not any(c[0] in ('rename', 'image_base_set_image') for c in m.calls), 'a row of an item the menu shows does nothing')
+    expect(m.fs.get(MENU_FILE) == b'12345j\n' and not any(c[0] in ('rename', 'image_base_set_image') for c in m.calls), 'a row of an item the menu shows does nothing')
     m = open_page(b'2301j\n')
     m.click('pod_row10'); m.click('pod_row17')
     expect(m.fs.get(MENU_FILE) == b'2301j-bi\n', f'the shown part and its order are kept ({m.fs.get(MENU_FILE)!r})')
@@ -832,7 +832,7 @@ def extrascfg_tests(ctx, on_row, rows_s):
     expect(MENU_FILE not in m.fs and MENU_TMP not in m.fs and not any(c[0] == 'image_base_set_image' and c[2] == 'sset_off' for c in m.calls), 'a failed write: no file, the switch stays on')
     m.fail.clear()
     m.click('pod_row10')
-    expect(m.fs.get(MENU_FILE) == b'12345-b\n', f'and the failed change left no flag behind ({m.fs.get(MENU_FILE)!r})')
+    expect(m.fs.get(MENU_FILE) == b'12345j-b\n', f'and the failed change left no flag behind ({m.fs.get(MENU_FILE)!r})')
     m = open_page(); m.fail.add(('rename', MENU_FILE))
     m.click('pod_row9')
     expect(MENU_FILE not in m.fs and not any(c[0] == 'image_base_set_image' and c[2] == 'sset_off' for c in m.calls), 'a failed rename: the same')
@@ -1437,10 +1437,10 @@ def mainmenu_tests(ctx, on_row, rows_s, mm_i):
     dflt = [items[i] for i in D] + [items[i] for i in range(n) if i not in D]   # the default menu, then the hidden items in default order
     m = open_page(); m.log = list(m.calls)
     labels, on, up = state(m)
-    DN = len(D)   # 5 shown by default
-    expect(labels == dflt and labels[0] == 'Cover Flow' and labels[4] == 'Playlists' and labels[5] == 'Now Playing' and on == [True] * DN + [False] * (n - DN)
+    DN = len(D)   # 6 shown by default
+    expect(labels == dflt and labels[0] == 'Cover Flow' and labels[4] == 'Playlists' and labels[5] == 'Settings' and labels[6] == 'Now Playing' and on == [True] * DN + [False] * (n - DN)
            and up == [False] + [True] * (DN - 1) + [False] * (n - DN),
-           f'default: the five items on top, Now Playing, Shuffle, Genres, Folders, the nine Extras items and Settings off below, an arrow on each shown item but the first ({labels}, {on}, {up})')
+           f'default: the six items on top (Settings last), Now Playing, Shuffle, Genres, Folders and the Extras items off below, an arrow on each shown item but the first ({labels}, {on}, {up})')
     expect(all(('widget_on', m.widgets['pod_row3'], O[e]) in [c[:3] for c in m.calls] for e in ('EVT_CLICK', 'EVT_POINTER_DOWN', 'EVT_POINTER_UP', 'EVT_POINTER_ABORT'))
            and not any(c[0] == 'widget_on' and c[1] == m.widgets['pod_up3'] for c in m.calls)
            and m.names().count('widget_on') == 2 + 4 * n + 1, 'each row is bound (click, pointer down, up, abort), no arrow is (and the window destroy); the page has no Extras row')
@@ -1464,37 +1464,37 @@ def mainmenu_tests(ctx, on_row, rows_s, mm_i):
     m = open_page(b'0123456x\n'); m.log = list(m.calls)
     labels, on, up = state(m)
     expect(labels == dflt and on == [True] * DN + [False] * (n - DN), 'a saved list with the retired x (the Extras row): the defaults')
-    m = open_page(b'12345-ab\n'); m.log = list(m.calls)
+    m = open_page(b'12345j-ab\n'); m.log = list(m.calls)
     labels, on, up = state(m)
     expect(labels == dflt and on == [True] * DN + [False] * (n - DN), 'a list with items turned off: the page shows the same shown items (the off part is the Extras page\'s)')
 
     # 19. A switch (the row's tap) hides an item (it leaves the list) or shows it (it joins the end); saved at once, atomically
     m = open_page(); m.log = list(m.calls)
     run(m, lambda: m.click('pod_row1'))   # Cover Flow off
-    expect(m.fs.get(MENU_FILE) == b'2345\n' and ('rename', MENU_TMP, MENU_FILE) in m.calls and MENU_TMP not in m.fs, f'hide Cover Flow: saved atomically ({m.fs.get(MENU_FILE)!r})')
+    expect(m.fs.get(MENU_FILE) == b'2345j\n' and ('rename', MENU_TMP, MENU_FILE) in m.calls and MENU_TMP not in m.fs, f'hide Cover Flow: saved atomically ({m.fs.get(MENU_FILE)!r})')
     labels, on, up = state(m)
-    expect(labels == items[2:6] + items[:2] + items[6:] and on == [True] * 4 + [False] * 22
-           and up == [False] + [True] * 3 + [False] * 22, f'it moves to the hidden group (default order after the shown ones), its switch off ({labels}, {on})')
+    expect(labels == items[2:6] + [items[CU]] + items[:2] + [x for x in items[6:] if x != 'Settings'] and on == [True] * 5 + [False] * 21
+           and up == [False] + [True] * 4 + [False] * 21, f'it moves to the hidden group (default order after the shown ones), its switch off ({labels}, {on})')
     run(m, lambda: m.click('pod_row8'))   # Folders on
-    expect(m.fs.get(MENU_FILE) == b'23458\n', f'show Folders: it joins the end ({m.fs.get(MENU_FILE)!r})')
+    expect(m.fs.get(MENU_FILE) == b'2345j8\n', f'show Folders: it joins the end ({m.fs.get(MENU_FILE)!r})')
     labels, on, up = state(m)
-    expect(labels[:5] == ['Albums', 'Artists', 'Songs', 'Playlists', 'Folders'] and labels[5:8] == ['Now Playing', 'Cover Flow', 'Shuffle']
-           and on == [True] * 5 + [False] * 21, f'and is the last shown row ({labels})')
+    expect(labels[:6] == ['Albums', 'Artists', 'Songs', 'Playlists', 'Settings', 'Folders'] and labels[6:9] == ['Now Playing', 'Cover Flow', 'Shuffle']
+           and on == [True] * 6 + [False] * 20, f'and is the last shown row ({labels})')
     run(m, lambda: m.click('pod_row0'))   # Now Playing, hidden by default, on: it joins the end
-    expect(m.fs.get(MENU_FILE) == b'234580\n' and state(m)[0][5] == 'Now Playing' and state(m)[1][5] is True, 'show Now Playing (hidden by default): it joins the end')
+    expect(m.fs.get(MENU_FILE) == b'2345j80\n' and state(m)[0][6] == 'Now Playing' and state(m)[1][6] is True, 'show Now Playing (hidden by default): it joins the end')
     run(m, lambda: m.click('pod_row0'))   # hide it
     run(m, lambda: m.click('pod_row0'))   # show it again: it is last
-    expect(m.fs.get(MENU_FILE) == b'234580\n', 'hide and show again: the item goes to the end')
+    expect(m.fs.get(MENU_FILE) == b'2345j80\n', 'hide and show again: the item goes to the end')
     # an Extras item (Favorites, id 9, character 'a') is shown like any other: it joins the end, in the saved file as 'a'
     run(m, lambda: m.click('pod_row9'))
-    expect(m.fs.get(MENU_FILE) == b'234580a\n' and state(m)[0][6] == 'Favorites' and state(m)[1][6] is True and state(m)[2][6] is True,
+    expect(m.fs.get(MENU_FILE) == b'2345j80a\n' and state(m)[0][7] == 'Favorites' and state(m)[1][7] is True and state(m)[2][7] is True,
            f'show Favorites: it joins the end as "a", with its switch on and an arrow ({m.fs.get(MENU_FILE)!r})')
     run(m, lambda: arrow(m, 9))
-    expect(m.fs.get(MENU_FILE) == b'23458a0\n' and state(m)[0][5] == 'Favorites', 'its arrow moves it up one place, past Now Playing')
+    expect(m.fs.get(MENU_FILE) == b'2345j8a0\n' and state(m)[0][6] == 'Favorites', 'its arrow moves it up one place, past Now Playing')
     run(m, lambda: m.click('pod_row17'))   # CD Ripper
-    expect(m.fs.get(MENU_FILE) == b'23458a0i\n' and state(m)[0][7] == 'CD Ripper', 'the last Extras tile, CD Ripper, saves as "i"')
+    expect(m.fs.get(MENU_FILE) == b'2345j8a0i\n' and state(m)[0][8] == 'CD Ripper', 'the last Extras tile, CD Ripper, saves as "i"')
     run(m, lambda: m.click('pod_row9'))
-    expect(m.fs.get(MENU_FILE) == b'234580i\n' and state(m)[1][:7] == [True] * 7 and state(m)[1][7] is False and 'Favorites' not in state(m)[0][:7],
+    expect(m.fs.get(MENU_FILE) == b'2345j80i\n' and state(m)[1][:8] == [True] * 8 and state(m)[1][8] is False and 'Favorites' not in state(m)[0][:8],
            'and hidden again, it goes back to the hidden group')
     for i in range(n): run(m, lambda i=i: m.click(f'pod_row{i}') if P.ID_CHARS[i].encode() in m.fs[MENU_FILE].rstrip(b'\n') else None)
     expect(m.fs.get(MENU_FILE) == b'\n' and all(x is False for x in state(m)[1]) and not any(state(m)[2]),
@@ -1512,12 +1512,11 @@ def mainmenu_tests(ctx, on_row, rows_s, mm_i):
     # 19b. Settings is an item like the others: hidden it leaves the list (and shows on the Extras page), shown it joins the end, it moves up
     m = open_page(); m.log = list(m.calls)
     run(m, lambda: m.click(f'pod_row{CU}'))
-    expect(m.fs.get(MENU_FILE) == b'12345j\n' and state(m)[0][:6] == dflt[:5] + ['Settings'] and state(m)[1][:7] == [True] * 6 + [False] and state(m)[2][5] is True,
-           f'showing Settings (hidden by default): it joins the end of the menu list, with an arrow ({m.fs.get(MENU_FILE)!r})')
-    run(m, lambda: m.click(f'pod_row{CU}'))
     expect(m.fs.get(MENU_FILE) == b'12345\n' and state(m)[0][:5] == dflt[:5] and state(m)[1][:6] == [True] * 5 + [False] and 'Settings' in state(m)[0][5:],
-           'and hiding it again: it leaves the menu list (and is on the Extras page)')
+           f'hiding Settings (shown by default): it leaves the menu list (and is on the Extras page) ({m.fs.get(MENU_FILE)!r})')
     run(m, lambda: m.click(f'pod_row{CU}'))
+    expect(m.fs.get(MENU_FILE) == b'12345j\n' and state(m)[0][:6] == dflt[:5] + ['Settings'] and state(m)[1][:7] == [True] * 6 + [False] and state(m)[2][5] is True,
+           'and showing it again: it joins the end of the menu list, with an arrow')
     run(m, lambda: arrow(m, CU))
     expect(m.fs.get(MENU_FILE) == b'1234j5\n' and state(m)[0][4] == 'Settings', 'its arrow moves it up one place')
 
@@ -1549,17 +1548,17 @@ def mainmenu_tests(ctx, on_row, rows_s, mm_i):
     # 20. The up arrow: one place up among the shown items; saved at once
     m = open_page(); m.log = list(m.calls)
     run(m, lambda: arrow(m, 3))
-    expect(m.fs.get(MENU_FILE) == b'13245\n', f'Artists up: swaps with Albums ({m.fs.get(MENU_FILE)!r})')
+    expect(m.fs.get(MENU_FILE) == b'13245j\n', f'Artists up: swaps with Albums ({m.fs.get(MENU_FILE)!r})')
     labels, on, up = state(m)
     expect(labels[:5] == ['Cover Flow', 'Artists', 'Albums', 'Songs', 'Playlists'], f'the rows moved ({labels})')
     for _ in range(1): run(m, lambda: arrow(m, 3))
-    expect(m.fs.get(MENU_FILE) == b'31245\n' and state(m)[0][0] == 'Artists' and state(m)[2][0] is False and state(m)[2][1] is True,
+    expect(m.fs.get(MENU_FILE) == b'31245j\n' and state(m)[0][0] == 'Artists' and state(m)[2][0] is False and state(m)[2][1] is True,
            'up again: to the top, where the arrow goes away and the next row gets one')
     run(m, lambda: arrow(m, 3))
-    expect(m.fs.get(MENU_FILE) == b'1245\n', 'the top row has no arrow: a tap on that spot is a toggle (it never moves a first item)')
+    expect(m.fs.get(MENU_FILE) == b'1245j\n', 'the top row has no arrow: a tap on that spot is a toggle (it never moves a first item)')
     m = open_page(); m.log = list(m.calls); m.fail.add(('rename', MENU_FILE))
     run(m, lambda: arrow(m, 5))
-    expect(MENU_FILE not in m.fs and state(m)[0] == dflt and state(m)[2] == [False] + [True] * 4 + [False] * 21, 'a failed save of a move is undone too')
+    expect(MENU_FILE not in m.fs and state(m)[0] == dflt and state(m)[2] == [False] + [True] * 5 + [False] * 20, 'a failed save of a move is undone too')
     m = open_page()
     h = {x: m.widgets[x] for x in m.widgets if x.startswith('pod_up')}
     expect(all((h[f'pod_up{i}'], 0) in [c[1:3] for c in m.calls if c[0] == 'widget_set_visible'] and (h[f'pod_up{i}'], 0) in [c[1:3] for c in m.calls if c[0] == 'widget_set_sensitive']
@@ -1583,7 +1582,7 @@ def mainmenu_tests(ctx, on_row, rows_s, mm_i):
            'to the top: its arrow is hidden, the next row shows one; every arrow is insensitive (a picture, the row takes the tap)')
     # the click contexts are item ids: the arrow of an item that moved still moves that item
     run(m, lambda: arrow(m, 1))
-    expect(m.fs[MENU_FILE] == b'13245\n', f'an arrow still moves its own item after rows moved ({m.fs[MENU_FILE]!r})')
+    expect(m.fs[MENU_FILE] == b'13245j\n', f'an arrow still moves its own item after rows moved ({m.fs[MENU_FILE]!r})')
     # a failed save changes nothing on the page (no move, no repaint)
     m = open_page(); m.fail.add(('write', MENU_TMP)); m.log = list(m.calls)
     arrow(m, 3)
@@ -1591,12 +1590,12 @@ def mainmenu_tests(ctx, on_row, rows_s, mm_i):
            'a failed save: the page is not touched')
     # the scroll position follows the moved row
     m = open_page()
-    for i in range(9, 17): m.click(f'pod_row{i}')   # Favorites .. Tidal on: positions 5..12
+    for i in range(9, 17): m.click(f'pod_row{i}')   # Favorites .. Tidal on: positions 6..13
     m.props[(sv(m), 'yoffset')] = 0
-    m.click('pod_row17')   # CD Ripper joins at position 13 (y 676): the window scrolls down to it
+    m.click('pod_row17')   # CD Ripper joins at position 14 (y 728): the window scrolls down to it
     off = m.props[(sv(m), 'yoffset')]
-    expect(off <= 13 * ROW_H and off + 398 >= 14 * ROW_H and off <= n * ROW_H - 398, f'a row shown far below scrolls into view (yoffset {off})')
-    for _ in range(13):
+    expect(off <= 14 * ROW_H and off + 398 >= 15 * ROW_H and off <= n * ROW_H - 398, f'a row shown far below scrolls into view (yoffset {off})')
+    for _ in range(14):
         arrow(m, 17)
         off = m.props[(sv(m), 'yoffset')]
         top = m.props[(m.widgets['pod_row17'], 'y')]
@@ -1607,9 +1606,9 @@ def mainmenu_tests(ctx, on_row, rows_s, mm_i):
     m = open_page(); m.log = list(m.calls)
     run(m, lambda: m.click('pod_row2')); run(m, lambda: m.click('pod_row6')); run(m, lambda: arrow(m, 6)); run(m, lambda: m.click('pod_row7'))
     saved = m.fs[MENU_FILE]
-    expect(saved == b'134657\n', f'hide Albums, show Shuffle and move it up, show Genres: {saved!r}')
+    expect(saved == b'13456j7\n', f'hide Albums, show Shuffle and move it up, show Genres: {saved!r}')
     run(m, lambda: m.click('pod_row11')); run(m, lambda: m.click('pod_row13')); saved = m.fs[MENU_FILE]
-    expect(saved == b'134657ce\n', f'and show Recently Played and Composers: {saved!r}')
+    expect(saved == b'13456j7ce\n', f'and show Recently Played and Composers: {saved!r}')
     want = [P.ITEMS[i].label for i in P.parse_menu(saved)] + ['Extras']
     mm = open_menu(saved)
     expect(shown_order(mm) == want and 'Albums' not in want, f'the menu after the page ({want})')

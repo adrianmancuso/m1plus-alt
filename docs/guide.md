@@ -74,7 +74,7 @@ song's **…** to move or remove it. Removing a song from the queue doesn't dele
 
 ## Connect to Wi-Fi or Bluetooth
 
-1. Open **Extras → Settings**.
+1. Open **Settings** (on the main menu, or **Extras → Settings**).
 2. Tap **Wi-Fi** or **Bluetooth** and turn it on.
 3. Tap a network to connect, or tap a nearby Bluetooth device to pair it.
 
@@ -83,7 +83,7 @@ see [Settings](settings-guide.md#wi-fi).
 
 ## Make it yours
 
-Open **Extras → Settings** to change the player. A few places to start:
+Open **Settings** on the main menu to change the player. A few places to start:
 
 - **Home Screen:** choose which items appear on Home and in Extras.
 - **Playback → EQ:** adjust the sound or choose a preset.
