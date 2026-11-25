@@ -52,6 +52,7 @@ static int np_on_queue(void *ctx, void *e) {
 #include "books.h" /* bk_art_cover */
 #include "minibar.h" /* mb_art_t: the header cover of the info page */
 #include "fnv.h"
+#include "npchips.h" /* the playlist chips under the cover */
 
 /* Our widgets of the page: the scroll_view that holds them all, the cover view, title, artist, album, the two badge pictures, then per row (label, value; the Location's second line is the value NPI_ROWS) and the
  * row hairlines. Names in the asset (tools/mod_nowplaying.py). */
@@ -127,6 +128,8 @@ static struct {
     int sbwait; /* ticks the playing server track has had no cover file while sbmp (the previous track's) is kept on show */
     int pfrec; /* the REC_ID of the queue record whose cover was last asked for ahead */
     unsigned once; /* the one-shot np_art_once timer, 0 none */
+    void *shadow; /* img_np_shadow, 0 if the page lacks it */
+    int small; /* 1: the cover is NC_ART px (np_art_small: the playlist chips are under it), else NP_ART */
 } np __attribute__((section(".scratch")));
 
 /* A dark, a little desaturated tone of the cover's average colour (r, g, b bytes), as a color_t word
@@ -159,6 +162,25 @@ __attribute__((noinline)) void np_corner_init(void) { m1_corner_fill(np.corner, 
 
 static int np_art_once(const void *timer);
 
+/* The cover's side in px now. */
+static int np_side(void) { return np.small ? NC_ART : NP_ART; }
+
+/* The cover NC_ART px (on: the playlist chips are under it, patch/npchips.c) or the asset's NP_ART, centred at the same top, its shadow with it (np_shadow_s is the
+ * smaller cover's). Only a change is applied. */
+void np_art_small(int on) {
+    int side = on ? NC_ART : NP_ART, x = (SCREEN_W - side) / 2;
+    on = !!on;
+    if (!np.art || on == np.small) return;
+    np.small = on;
+    widget_move(np.art, x, NP_ART_Y);
+    widget_resize(np.art, side, side);
+    if (np.shadow) {
+        widget_move(np.shadow, x - NC_SHADOW_PAD, NP_ART_Y - NC_SHADOW_PAD);
+        widget_resize(np.shadow, side + 2 * NC_SHADOW_PAD, side + 2 * NC_SHADOW_PAD);
+        image_base_set_image(np.shadow, on ? "np_shadow_s" : "np_shadow");
+    }
+}
+
 /* The cover widget's EVT_AFTER_PAINT: the four corners, in widget coordinates (the stock paint only translates). */
 static int np_on_art_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
@@ -169,12 +191,13 @@ static int np_on_art_paint(void *ctx, void *e) {
         void *t = cc_playing();
         int rec = t ? *(int *)((char *)t + REC_ID) : 0;
         if (rec <= -2 || np.sbbook) { /* (or a book part's cover: np_server_art drops it with the tick) */
-            int r[4] = {0, 0, NP_ART, NP_ART};
-            if (np.sbshow && np.sbmp) canvas_draw_image(canvas, np.sbmp, r, r);
+            int r[4] = {0, 0, NP_ART, NP_ART}, d[4] = {0, 0, np_side(), np_side()};
+            if (np.sbshow && np.sbmp) canvas_draw_image(canvas, np.sbmp, r, d);
             if (rec != np.sbseen && !np.once) np.once = timer_add(np_art_once, (void *)0, NP_ONCE_MS);
         }
     }
-    m1_corners(canvas, np.corner, NP_ART_R, NP_ART, np.color, NP_ART_Y, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H);
+    m1_corners(canvas, np.corner, NP_ART_R, (unsigned)np_side(), np.color, NP_ART_Y, NP_ALPHA_TOP, NP_ALPHA_BOTTOM,
+               NP_WIN_H);
     return RET_OK;
 }
 
@@ -627,7 +650,6 @@ static void np_head_place(void) {
 }
 
 static void np_title_fit(const char *v);
-static void np_fit(void *w, const char *v, int room);
 
 /* The header: the playing record's title, artist and album, its cover; the badge of a Hi-Res or DSD track (the cassette theme's rule: tape_badge) is np_flow's, on the Format row.
  * New text and cover only when the track changed (mb_track_key) or the layout is redone. */
@@ -716,6 +738,8 @@ static int np_mw(void *w, int dots, const char *s, unsigned n) {
     return m1_text_w(w, wide);
 }
 
+int np_text_w(void *w, const char *s) { return np_mw(w, 0, s, strlen(s)); }
+
 static int np_cont(const char *v, unsigned i) { return ((unsigned char)v[i] & 0xc0) == 0x80; }
 
 /* A character boundary of v strictly between lo and hi (both boundaries), near the middle; hi when there is none. */
@@ -732,7 +756,7 @@ static unsigned np_mid(const char *v, unsigned lo, unsigned hi) {
 /* v in the label w, room px wide: whole when it fits, else the longest start (of its first NP_ROW_TAIL bytes: no more is measured) that fits with "..." after it (the spaces before the dots dropped). The labels of the page are plain ones, which have no ellipsis of their
  * own: stock's hscroll_label clips to its resting place on the screen (widget_to_screen), not to where the canvas paints it, so its text was cut while the slide view moved the page. tools/mod_nowplaying.py end_fit
  * is the model. */
-static void np_fit(void *w, const char *v, int room) {
+void np_fit(void *w, const char *v, int room) {
     char l[NP_ROW_TAIL + 8];
     unsigned len = 0, lo = 0, hi, m;
     while (v[len]) ++len;
@@ -1206,6 +1230,7 @@ static void np_work(void) {
     ly_tick(); /* the lyrics page (patch/lyrics.c) */
     np_fav_sync();
     np_mode_sync();
+    nc_tick(); /* the playlist chips (patch/npchips.c) */
 }
 
 static int np_tick(const void *timer) {
@@ -1225,6 +1250,7 @@ static int np_tick(const void *timer) {
 static void np_stop(void) {
     np_bar_black();
     ly_stop();
+    nc_stop();
     m1_timer_stop(&np.timer);
     if (np.sbmp) bitmap_destroy(np.sbmp);
     mb_art_free(&np.ia);
@@ -1253,6 +1279,7 @@ static int np_on_foreground(void *ctx, void *e) {
     np.relay = NP_RELAY; /* the info page is laid out again (a language or font change meanwhile) */
     np_info_scroll(0); /* and starts at the top */
     ly_refresh(); /* a lyrics text size changed in Settings is laid out now */
+    nc_refresh(); /* the playlists are read again (one may have been made, renamed or deleted meanwhile) */
     np_work(); /* the page is current when it reappears (fg still 0: a new colour tints the bar once, below) */
     /* the mode button's picture follows the play mode: stock sets it only in its own click handler, so a mode set on the Queue page (or elsewhere) is shown now */
     stock_np_mode_button(ctx);
@@ -1323,6 +1350,8 @@ static void np_start(void *win) {
     np.barok = widget_on(win, EVT_WINDOW_TO_BG, np_on_background, win) &&
                widget_on(win, EVT_WINDOW_TO_FG, np_on_foreground, win);
     np_bar_apply(); /* the asset's tone until the cover's is known */
+    np.shadow = widget_lookup(win, "img_np_shadow", 1);
+    nc_start(win);
     np_work();
 }
 

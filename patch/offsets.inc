@@ -538,6 +538,28 @@
 #define NP_SCRIM_H 324
 #define NP_SCRIM_ALPHA 128
 #define NP_SCRIM_EDGE 36
+/* Now Playing's playlist chips (patch/npchips.c; tools/mod_nowplaying.py CHIP_* and chip_layout are the model, equal to these): while the row applies the cover is NC_ART px at
+ * x NC_ART_X (its shadow NC_SHADOW_PAD px larger on each side). Up to NC_N chips flow from x NC_X0, each NC_PAD px of padding a side, NC_GAP apart, NC_MIN..NC_MAX px wide (and
+ * at least NC_ADD_W), then the "+" chip, NC_ADD_W px, ending by NC_X1; the chips are NC_H px high, their pills NC_PILL_H. The pill's colours (color_t, 0xAABBGGRR): checked
+ * NC_ON_BG with NC_ON_INK text, else NC_OFF_BG with NC_INK. NC_NAME: the bytes of a name looked at. */
+#define NC_ART 216
+#define NC_ART_X 52
+#define NC_SHADOW_PAD 24
+#define NC_N 3
+#define NC_X0 28
+#define NC_X1 292
+#define NC_PAD 12
+#define NC_GAP 8
+#define NC_MIN 60
+#define NC_MAX 140
+#define NC_ADD_W 44
+#define NC_H 44
+#define NC_PILL_H 30
+#define NC_ON_BG 0xffffffffu
+#define NC_ON_INK 0xff111111u
+#define NC_OFF_BG 0x2effffffu
+#define NC_INK 0xffffffffu
+#define NC_NAME 64
 /* The status bar follows the page (EXPERIMENTAL, np_bar_*): the window events of the page (widget_on on the window:
  * window_manager_default_open_window dispatches 0x12c to the window a new non-keyboard, non-overlay window covers and 0x12d
  * to the one it uncovers, @0x69182c / @0x691b3c), the stock black, and the largest weighted square sum (2126 r^2 + 7152 g^2

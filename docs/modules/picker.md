@@ -31,8 +31,8 @@ pressed row `#333334`.
 
 `/mnt/data/m1plus/playlists-recent` (`PICKER_RECENT_FILE`): playlist ids (`REC_DISC`) as text, one per line, newest first. `picker_recent` reads at most 64
 bytes and keeps whole lines of up to 9 digits, without repeats, at most 3. An id that is no shown playlist (deleted, past `PL_MAX`) is not shown. After an add
-to a playlist (a tap or New playlist; Favorites is not recorded), `pk_note` writes that id first and up to two of the others, through `PICKER_RECENT_TMP` and a
-rename (`home_write_atomic`).
+to a playlist (a tap or New playlist; Favorites is not recorded), `picker_note` writes that id first and up to two of the others, through `PICKER_RECENT_TMP` and a
+rename (`home_write_atomic`). Now Playing's playlist chips read the same list and note their adds the same way ([nowplaying](nowplaying.md) "Playlist chips").
 
 ## What it does with a tap
 

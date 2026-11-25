@@ -252,6 +252,7 @@ class Machine:
         self.pl_rows = []           # the playlist table's song rows addPlayList was given: (row id, playlist id, path, title); checkPlayListExist / getPlayListMaxId read them
         self.pl_created = []        # (name, id) of the playlists createPlayListItem made (a result >= 0)
         self.clobber = False        # createPlayListItem leaves the browsing class, classinfo[0..1] and the navigation title changed (a test of "put back")
+        self.clobber_load = False   # loadLocalClassList(0xf00b) does the same
         self.album_artists = []     # the artists list while artist_type == 1 (the stock page's album-artist switch)
         self.class_lists = {}       # ... per class, where a test sets one (0xf004: the artists)
         self.tracklist = []         # what loadSongList leaves there
@@ -781,6 +782,9 @@ class Machine:
             self.calls.append(('loadLocalClassList', a0))
             if a0 == O['CLASS_PLAYLISTS']:   # getAllPlayList, assigned to *pdeq_playlist
                 self.setword(pod.DATA['PDEQ_PLAYLIST'][0], self.new_deque(self.playlists))
+                if self.clobber_load:
+                    self.setword(pod.DATA['G_CLASS_TYPE'][0], 0xf00b); self.setword(pod.DATA['CLASSINFO'][0], 0xdead); self.setword(pod.DATA['CLASSINFO'][0] + 4, 77)
+                    self.u.mem_write(pod.DATA['NAV_TITLE'][0], b'clobbered\0')
                 u.reg_write(UC_MIPS_REG_V0, len(self.playlists)); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
                 return
             if a0 == O['CLASS_PLAYLIST_SONGS']:   # getMusicByPlayList(classinfo[1]), assigned to *pdeq_showlist
@@ -884,11 +888,15 @@ class Machine:
                 if not self.word(tmp): self.setword(tmp, self.new_deque())
                 self.deques[self.word(tmp)] = rows
                 ret = len(rows)
-        elif name == 'toolsUpdateDbTable':   # (db, sql): one statement, 1 when it ran. `update playlist set fileurl='..' where id=N` rewrites the path of the playlist row with that id (self.playlist_songs)
+        elif name == 'toolsUpdateDbTable':   # (db, sql): one statement, 1 when it ran. `update playlist set fileurl='..' where id=N` rewrites the path of the playlist row with that id (self.playlist_songs);
+            # `delete from playlist where id > 100 and cd_num=P and filename='..' and fileurl='..' and time=T and time_end=E` removes that playlist's rows of the path (self.pl_rows)
             sql = self.read_cstr(a1); self.calls.append(('toolsUpdateDbTable', self.read_cstr(a0), sql))
             u_ = re.fullmatch(r"update playlist set fileurl='((?:[^']|'')*)' where id=(\d+)", sql)
-            ret = 1 if u_ and not self.__dict__.get('update_fails') else 0xffffffff
-            if ret == 1:
+            d_ = re.fullmatch(r"delete from playlist where id > 100 and cd_num=(-?\d+) and filename='((?:[^']|'')*)' and fileurl='((?:[^']|'')*)' and time=(-?\d+) and time_end=(-?\d+)", sql)
+            ret = 1 if (u_ or d_) and not self.__dict__.get('update_fails') else 0xffffffff
+            if ret == 1 and d_:
+                self.pl_rows = [r for r in self.pl_rows if not (r[0] > 100 and r[1] == int(d_.group(1)) and r[2] == d_.group(3).replace("''", "'"))]
+            elif ret == 1:
                 for rows in self.playlist_songs.values():
                     for r in rows:
                         if self.word(r + O['REC_ID']) == int(u_.group(2)): self.setword(r + O['REC_PATH'], self.cstr(u_.group(1).replace("''", "'")))

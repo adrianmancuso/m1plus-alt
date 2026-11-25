@@ -146,6 +146,25 @@ static int so_set_path(int id, const char *path) {
     return ok;
 }
 
+/* The song rec out of the playlist pid alone: its row there (the columns checkPlayListExist matches: the file name, the path, the CUE start and end) deleted with
+ * a `delete from playlist where id > 100 and cd_num=..` through toolsUpdateDbTable (stock's deleteMusicFromPlaylist takes it out of every playlist). 1 when it ran. */
+int so_playlist_remove(int pid, void *rec) {
+    static const char head[] = "delete from playlist where id > 100 and cd_num=";
+    const char *name = cc_str(rec, REC_NAME), *path = cc_str(rec, REC_PATH);
+    char num[64], *sql = calloc(sizeof head + 2 * (strlen(name) + strlen(path)) + 2 * sizeof num, 1), *o;
+    int ok;
+    if (!sql) return 0;
+    o = sql + snprintf(sql, sizeof head + sizeof num, "%s%d and filename=", head, pid);
+    o = so_quoted(o, name);
+    memcpy(o, " and fileurl=", 13);
+    o = so_quoted(o + 13, path);
+    snprintf(num, sizeof num, " and time=%d and time_end=%d", I(rec, REC_CUE_START), I(rec, REC_CUE_END));
+    memcpy(o, num, strlen(num) + 1);
+    ok = toolsUpdateDbTable(STOCK_DB_PATH, sql) == 1;
+    free(sql);
+    return ok;
+}
+
 /* SO_RELINK_ROWS marked rows from row `from` on: the library's rows with their file names in one query (dailymix.c dm_rows' way: stock's song query and row callback
  * with our WHERE, the rows in *tools_pdeq_directory, cleared after), then each marked row that has a twin gets the twin's path. *next: where the following chunk starts. */
 #define SO_RELINK_ROWS 40

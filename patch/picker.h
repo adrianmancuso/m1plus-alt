@@ -26,6 +26,8 @@ void picker_add(int playlist, const char *name);
 /* The picker on one record (a copy is made; Now Playing's Add to playlist): 1 when its page opened, -1 when it did not. */
 int picker_open_one(int cls, void *rec);
 int picker_recent(int *ids, int max);
+/* The playlist becomes the newest recent one (the picker's add, Now Playing's chips): the file is written again, at most PICKER_RECENT ids. */
+void picker_note(int id);
 
 /* The browsing record as it was when the picker opened (after each stock query the picker runs). No-op when no picker is open. Playlists page only. */
 void picker_restore(void);

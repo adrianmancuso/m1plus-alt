@@ -202,6 +202,18 @@ ART_X, ART_Y = M, 28
 # blur: 24 > 3 sigma, and the 312 px image (4 .. 316) stays inside the 320 px page.
 SHADOW_PAD, SHADOW_SIGMA, SHADOW_DY, SHADOW_ALPHA = 24, 7.0, 4, 140
 SHADOW_SIZE = ART + 2 * SHADOW_PAD
+# The playlist chips (patch/npchips.c, docs/modules/nowplaying.md "Playlist chips"): a row on page 1 between the cover and the dots, hidden and insensitive in the asset. The payload shows
+# it for a local song when there are playlists, and then makes the cover CHIP_ART px, centred at the same top, with the shadow np_shadow_s. Up to CHIP_N name chips (the recent playlists,
+# then the list's order) flow from CHIP_X0, each its text plus CHIP_PAD a side (at least CHIP_ADD_W, at most CHIP_MAX, cut with "..."); one is laid out while CHIP_MIN px are left before the
+# "+" chip (CHIP_ADD_W), which follows the last. A chip is a CHIP_H px button (the target) holding a CHIP_PILL_H px pill label (the look, insensitive).
+CHIP_ART = 216
+CHIP_ART_X = (W - CHIP_ART) // 2
+CHIP_Y, CHIP_H, CHIP_PILL_H, CHIP_R, CHIP_PX, CHIP_PLUS_PX = 248, 44, 30, 15, 14, 20
+CHIP_N, CHIP_X0, CHIP_X1, CHIP_PAD, CHIP_GAP, CHIP_MIN, CHIP_MAX, CHIP_ADD_W = 3, M, W - M, 12, 8, 60, 140, 44
+CHIP_FILL, CHIP_INK = '#FFFFFF2E', '#FFFFFF'      # off: a light glass pill, white text; on (the song is in it): CHIP_ON_FILL, CHIP_ON_INK (the payload's NC_ON_BG / NC_ON_INK)
+CHIP_ON_FILL, CHIP_ON_INK = '#FFFFFF', '#111111'
+CHIP_NAMES = {'np_chips'} | {n + t for n in [f'np_chip{i}' for i in range(CHIP_N)] + ['np_chip_add'] for t in ('', '_t')}
+SHADOW_S_SIZE = CHIP_ART + 2 * SHADOW_PAD
 SLIDE_H = 352                    # slide pages 0..352 hold art, dots, title and artist; lyrics and info end at 288
 DOTS = (145, 296, 30, 4)         # 3 dots of size 4, 10 apart, centred in the window
 TITLE_Y, TITLE_H, ARTIST_Y, ARTIST_H, TEXT_W = 305, 24, 329, 22, 182   # the 46 px block is centred on the star / More discs (y 310..346, centre 328)
@@ -321,26 +333,39 @@ def dot_image():
         for x in range(DOT): px[x, y] = (255, 255, 255, dot_alpha(x, y))
     return im
 
-def shadow_alpha(x, y):
+def chip_layout(names, measure):
+    """npchips.c nc_layout: [(x, w, text)] of the name chips that fit (text cut with end_fit), and the + chip's x. measure: a text's width at CHIP_PX, whole px."""
+    out, x, end = [], CHIP_X0, CHIP_X1 - CHIP_ADD_W - CHIP_GAP
+    for s in names[:CHIP_N]:
+        room = end - x
+        if room < CHIP_MIN: break
+        w = min(max(measure(s) + 2 * CHIP_PAD, CHIP_ADD_W), CHIP_MAX, room)
+        out.append((x, w, end_fit(s, w - 2 * CHIP_PAD, measure)))
+        x += w + CHIP_GAP
+    return out, x
+
+def shadow_alpha(x, y, art=ART):
     """np_shadow.png's alpha on pixel (x, y) of its SHADOW_SIZE square (0..255): the Gaussian-blurred rectangle of the art (shifted
     down SHADOW_DY, maximum SHADOW_ALPHA), seen only where the art is not: the area outside the art's rounded rectangle. The
     image lies over the cover, so it also darkens the four corner squares the payload paints in the window colour, anti-aliased
     with the same coverage (corner_alpha); the art itself is untouched."""
     ax, ay = x - SHADOW_PAD, y - SHADOW_PAD
-    def prof(p, a):      # the interval [a, a + ART) blurred by the Gaussian, at the pixel centre p
+    def prof(p, a):      # the interval [a, a + art) blurred by the Gaussian, at the pixel centre p
         k = SHADOW_SIGMA * sqrt(2)
-        return 0.5 * (erf((p + 0.5 - a) / k) - erf((p + 0.5 - a - ART) / k))
+        return 0.5 * (erf((p + 0.5 - a) / k) - erf((p + 0.5 - a - art) / k))
     out = 255
-    if 0 <= ax < ART and 0 <= ay < ART:
-        cx, cy = ax if ax < ART_R else ART - 1 - ax, ay if ay < ART_R else ART - 1 - ay
+    if 0 <= ax < art and 0 <= ay < art:
+        cx, cy = ax if ax < ART_R else art - 1 - ax, ay if ay < ART_R else art - 1 - ay
         out = corner_table()[cy * ART_R + cx] if cx < ART_R and cy < ART_R else 0
     return round(SHADOW_ALPHA * prof(ax, 0) * prof(ay, SHADOW_DY) * out / 255)
 
-def shadow_image():
+def shadow_image(art=ART):
+    """np_shadow.png (art ART), or np_shadow_s.png (CHIP_ART: the smaller cover beside the playlist chips)."""
     from PIL import Image
-    im = Image.new('RGBA', (SHADOW_SIZE, SHADOW_SIZE), (0, 0, 0, 0)); px = im.load()
-    for y in range(SHADOW_SIZE):
-        for x in range(SHADOW_SIZE): px[x, y] = (0, 0, 0, shadow_alpha(x, y))
+    size = art + 2 * SHADOW_PAD
+    im = Image.new('RGBA', (size, size), (0, 0, 0, 0)); px = im.load()
+    for y in range(size):
+        for x in range(size): px[x, y] = (0, 0, 0, shadow_alpha(x, y, art))
     return im
 
 LIVE_W, LIVE_GAP = 44, 8                                      # the LIVE label's width and the gap either side of it
@@ -390,12 +415,13 @@ def write_images(rootfs_xx):
         elif name == 'np_dot': dot_image().save(p, optimize=True)
         elif name.startswith('np_i_badge_'): badge_image(*(('HI-RES', I_BADGE_W['HI-RES']) if name.endswith('hires') else ('DSD', I_BADGE_W['DSD']))).save(p, optimize=True)
         elif name == 'np_shadow': shadow_image().save(p, optimize=True)
+        elif name == 'np_shadow_s': shadow_image(CHIP_ART).save(p, optimize=True)
         elif name in ('rn_live_l', 'rn_live_r'): live_bar_image(LIVE_BAR_W, name.endswith('r')).save(p, optimize=True)
         else: shutil.copyfile(os.path.join(mod_icons.PNG, name + '.png'), p)
         os.chmod(p, IMG_MODE); os.utime(p, (IMG_MTIME, IMG_MTIME))
     return list(NP_IMAGES)
 
-NP_IMAGES = sorted(mod_icons.np_names() + ['np_tint', 'np_tint_idle', 'np_scrim', 'np_scrim_lyrics', 'np_scrim_idle', 'np_dot', 'np_shadow', 'rn_live_l', 'rn_live_r', 'np_i_badge_hires', 'np_i_badge_dsd'])
+NP_IMAGES = sorted(mod_icons.np_names() + ['np_tint', 'np_tint_idle', 'np_scrim', 'np_scrim_lyrics', 'np_scrim_idle', 'np_dot', 'np_shadow', 'np_shadow_s', 'rn_live_l', 'rn_live_r', 'np_i_badge_hires', 'np_i_badge_dsd'])
 
 def added_rels(stock_rootfs=None):
     """Rootfs-relative paths of the added images (for fwtool --allow-added; all new in any tree)."""
@@ -427,6 +453,21 @@ def find(root, name):
 def parent_of(root, child):
     for w in root.walk():
         if child in w.children: return w
+
+def chip_row():
+    """np_chips: hidden and insensitive (the payload shows it, patch/npchips.c); the buttons np_chip0..2 and np_chip_add, each holding its pill label (insensitive), laid out here as three
+    short chips (the payload lays them out for their names)."""
+    row = awtk_ui.Widget('view', 0, CHIP_Y, W, CHIP_H, [('name', 'np_chips'), ('visible', 'false'), ('sensitive', 'false')])
+    each(row, STATES, 'bg_color', '#00000000'); each(row, STATES, 'border_width', '0')
+    x = CHIP_X0
+    for name, text, w in [(f'np_chip{i}', '', 64) for i in range(CHIP_N)] + [('np_chip_add', '+', CHIP_ADD_W)]:
+        b = awtk_ui.Widget('button', x, 0, w, CHIP_H, [('name', name), ('text', '')])
+        each(b, BTN_STATES, 'bg_color', '#00000000'); each(b, BTN_STATES, 'border_width', '0'); each(b, BTN_STATES, 'border_color', '#00000000')
+        t = awtk_ui.Widget('label', 0, (CHIP_H - CHIP_PILL_H) // 2, w, CHIP_PILL_H, [('name', name + '_t'), ('text', text), ('sensitive', 'false')])
+        text_style(t, CHIP_PLUS_PX if text else CHIP_PX, CHIP_INK, 'center')
+        each(t, STATES, 'bg_color', CHIP_FILL); each(t, STATES, 'round_radius', str(CHIP_R)); each(t, STATES, 'border_width', '0')
+        b.children.append(t); row.children.append(b); x += w + CHIP_GAP
+    return row
 
 def apply_ui(root):
     names = [w.name for w in root.walk() if w.name]
@@ -472,6 +513,7 @@ def apply_ui(root):
                             ('draw_type', 'default'), ('clickable', 'false'), ('sensitive', 'false')])
     assert cover in page1.children, 'the cover is not on page 1'
     page1.children.insert(page1.children.index(cover) + 1, shadow)
+    page1.children.insert(page1.children.index(shadow) + 1, chip_row())
 
     # ---- page 2: lyrics (below the grabber, above the dots); page 3: info (album, genre, year, size, location)
     lrc = find(root, 'view_lrc'); move(lrc, M, LYR_Y, W - 2 * M, LYR_H)
@@ -547,7 +589,7 @@ def apply_ui(root):
     for n in ('img_repeata', 'img_repeatb'): w = find(root, n); move(w, SLIDER[0], SLIDER[1] + SLIDER[3] // 2 + 7, w.w, w.h)
 
     after = [w.name for w in root.walk() if w.name]
-    assert sorted(set(names)) == sorted(set(after) - {'img_np_tint', 'np_remaining', 'np_elapsed', 'img_np_scrim_lyrics', 'img_np_scrim_info', 'img_np_shadow', 'np_lyrics', 'np_i_scroll'} - {w.name for w in own}), 'a widget name was lost'
+    assert sorted(set(names)) == sorted(set(after) - {'img_np_tint', 'np_remaining', 'np_elapsed', 'img_np_scrim_lyrics', 'img_np_scrim_info', 'img_np_shadow', 'np_lyrics', 'np_i_scroll'} - {w.name for w in own} - CHIP_NAMES), 'a widget name was lost'
     assert album in find(root, 'np_i_scroll').children
     return root
 
@@ -614,6 +656,20 @@ def check_touch(root):
     for x, y in ((W // 2, ART_Y + ART // 2), (ART_X + 8, ART_Y + ART - 8), (M + 20, TITLE_Y + TITLE_H // 2), (M + 20, ARTIST_Y + ARTIST_H // 2)):
         t = hit(root, (0, 0, W, H), x, y)
         assert inside(t, sv), f'touch at ({x},{y}) on the cover page lands on {t.name or t.type}, not the slide_view'
+    # the playlist chips: hidden and insensitive in the asset (the cover and title above stay the slide_view's); shown, each chip's centre reaches it, 44 px targets, the pills never take a touch
+    row = find(root, 'np_chips')
+    assert row.get('visible') == 'false' and row.get('sensitive') == 'false', 'np_chips is hidden and insensitive until the payload shows it'
+    assert sorted(w.name for w in row.walk() if w.name) == sorted(CHIP_NAMES), 'np_chips holds the chips and their pills'
+    row.set('sensitive', 'true')
+    try:
+        for b in row.children:
+            x, y, w, h = rects[b.name]; t = hit(root, (0, 0, W, H), x + w // 2, y + h // 2)
+            assert t is b and w >= 44 and h >= 44, f'touch at the centre of {b.name} lands on {t.name or t.type} ({w}x{h})'
+            assert b.children[0].get('sensitive') == 'false', f'{b.children[0].name} must be insensitive'
+        for x, y in ((W // 2, ART_Y + CHIP_ART // 2), (M + 20, TITLE_Y + TITLE_H // 2)):
+            assert inside(hit(root, (0, 0, W, H), x, y), sv), f'touch at ({x},{y}) with the chips shown lands outside the slide_view'
+    finally:
+        row.set('sensitive', 'false')
     # the decoration never takes a touch
     for n in ('img_np_tint', 'img_np_scrim_lyrics', 'img_np_scrim_info', 'img_np_shadow', 'np_remaining', 'np_elapsed', 'label_info', 'label_playtime', 'label_playlen', 'img_repeata', 'img_repeatb', 'image_wait'):
         assert find(root, n).get('sensitive') == 'false', f'{n} must be insensitive'

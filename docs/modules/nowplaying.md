@@ -1,7 +1,7 @@
 # Now Playing
 
-**Sources:** `patch/nowplaying.c`, `tools/mod_nowplaying.py`, `patch/common.c`. **Tests:**
-`test/pod/nowplaying.py`, `test/pod/shared.py`. **Preview:**
+**Sources:** `patch/nowplaying.c`, `patch/npchips.c`, `tools/mod_nowplaying.py`, `patch/common.c`. **Tests:**
+`test/pod/nowplaying.py`, `test/pod/npchips.py`, `test/pod/shared.py`. **Preview:**
 `tools/preview/preview_nowplaying.py`.
 
 The stock `playing_page` gets cover-coloured backgrounds, rounded artwork, elapsed/remaining time
@@ -41,6 +41,32 @@ has 12 px corners. Existing widget names are kept.
 - Favourite is a filled or outline star. While a podcast plays it is a saved/unsaved bookmark.
   While a server track plays it is the server's favourite ([subsonic](subsonic.md)); stock's
   `manage_myfav` never writes the stream record.
+
+## Playlist chips
+
+`patch/npchips.c` adds a row of one-tap playlist chips under the cover (`np_chips`, y 248, 44 px
+high). The page's tick, start, return to the front and end drive it; there is no paint work.
+
+- **Contents.** Up to three chips (`np_chip0..2`), then `np_chip_add` ("+"). The chips are the
+  recent playlists (`picker_recent`, newest first) that still exist, then the stock list's order.
+  They flow left from x 28: name width plus 12 px padding a side, 44..140 px, 8 px apart, as many
+  as fit before the "+". Names end in "..." (`np_fit`). `chip_layout` is the model.
+- **Taps.** A chip adds the playing song to its playlist the stock way (`checkPlayListExist`,
+  `getPlayListMaxId`, `addPlayList`), checks the chip and makes the playlist the newest recent
+  one (`picker_note`). A checked chip removes the song from that playlist only
+  (`so_playlist_remove`: one `delete from playlist where id > 100 and cd_num=..` on the columns
+  `checkPlayListExist` matches). A failed write leaves the chip as it was. "+" opens the picker on
+  the song (`picker_open_one`). Chips keep their places while the page is up.
+- **Checked state.** A checked pill is white with `#111111` text, otherwise `#FFFFFF2E` with
+  white text. Membership is `checkPlayListExist` per chip, read when the track key changes.
+- **Reads.** The playlist list (`loadLocalClassList`, browsing class, classinfo and navigation
+  title put back) is read when the page starts and each time it returns to the front.
+- **Applies.** Only to a local song file while at least one playlist exists. Podcast episodes,
+  audiobook parts, server tracks, streams, the radio and an empty queue hide the row (hidden and
+  insensitive) and keep the stock layout. While the row shows, the cover is 216 px at x 52
+  (`np_art_small`), its shadow follows with `np_shadow_s.png`, and the corners and a server
+  cover are painted at that size. The star keeps its bookmark and server-favourite roles.
+- A page without the whole row (`np_chips`, the four chips and their `_t` pills) is left as it is.
 
 ## Cover tone and corners
 
@@ -141,4 +167,5 @@ separate pinned asset patch (`mod_nowplaying.patch_markers`) with prologue and c
 the affected functions are outside the boot path.
 
 Runtime work is page-scoped, with no new thread or lock. Widgets and styles use stock setters, and
-fallbacks keep stock behaviour. Only the cover widget has paint-time payload work.
+fallbacks keep stock behaviour. Only the cover widget has paint-time payload work. The playlist
+chips write the database and the recent file only on a tap.

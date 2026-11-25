@@ -102,7 +102,7 @@ int picker_recent(int *ids, int max) {
 }
 
 /* The playlist first, the others after it, at most PICKER_RECENT. */
-static void pk_note(int id) {
+void picker_note(int id) {
     int ids[PICKER_RECENT], n = picker_recent(ids, PICKER_RECENT), k, kept = 1, w;
     char text[PICKER_RECENT * 12 + 1];
     w = snprintf(text, sizeof text, "%d\n", id);
@@ -139,7 +139,7 @@ void picker_add(int playlist, const char *name) {
         return;
     }
     if (!all) batch_add_file(pk.cls, fav ? CLASS_FAV : CLASS_PLAYLISTS, pk.list, *(void **)SEL_VEC, fav ? 0 : playlist);
-    if (!fav) pk_note(playlist);
+    if (!fav) picker_note(playlist);
     wk_subst(msg, sizeof msg, TR(all ? "Already in “%s”" : "Added to “%s”"), name ? name : "");
     pod_toast(msg);
 }
