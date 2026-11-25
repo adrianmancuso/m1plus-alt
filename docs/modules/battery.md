@@ -5,9 +5,9 @@
 in `tools/pod_pins.py`. **Tests:** `test/pod/battery.py`. **Preview:**
 `tools/preview/preview_battery.py`, `tools/preview/preview.py`.
 
-The [Charge Limit](charging.md), [Battery History](batthist.md) and the
-[automatic scrobble upload](scrobble.md#automatic-upload) run on the same status bar hook,
-independently of the Battery Percentage setting.
+The [Charge Limit](charging.md), [Battery History](batthist.md), the
+[automatic scrobble upload](scrobble.md#automatic-upload) and [the clock](#the-clock) run on the
+same status bar hook, independently of the Battery Percentage setting.
 
 ## One battery
 
@@ -77,6 +77,19 @@ calls `toolSetBackLight` with the same argument. So the first frame the panel sh
 **Cost:** about 34 ms on a wake (measured on the device), nothing while the screen stays lit (the
 flag is clear, so a second on paints nothing). With the kill switch present both hooks are a plain
 `toolSetBackLight` call. Tests: `test/pod/battery.py` section 9.
+
+## The clock
+
+Stock's status bar clock `bar_dclock` (a `digit_clock`) shows a meaningless time until the time is
+set. The same tick (`bp_clock`) reads `time()` and, while it is before 2022 or from 2051 on
+(`BP_CLOCK_MIN` / `BP_CLOCK_END`: stock's Set Date years, 2022 .. 2050, as UTC), hides the clock
+(visible and sensitive off). The first tick with a set time shows it again, and from then on the tick
+only tests a cached flag. Setting the time (Settings > General > Date & Time, or Set Automatically)
+shows it within a second. `bp_pulldown` hides the pull-down's copy at its init while the status
+bar's is hidden. The clock is absolutely placed, so nothing else moves. Stock never changes its
+visibility (its only lookup, `change_time24h_12h`, sets the format). The kill switch: the clock is
+shown (stock) and not checked. **Cost** while unset: one `time()` per tick after the one hide; set:
+none. The lock screen's clock is unchanged. Tests: `test/pod/battery.py` section 10.
 
 ## BP_LOW
 
