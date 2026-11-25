@@ -184,7 +184,7 @@ def album(ctx):
     drain_all(m, th)
     expect(m.curl_site.views().index('getAlbum') < m.curl_site.views().index('getCoverArt'), f'the worker takes the list before the covers ({m.curl_site.views()[-9:]})')
     tick(m)
-    expect(shows(m) == (1, 0) and meta(m) == '2013 \xb7 11 tracks', f'the album page lists the 11 tracks of the demo album ({shows(m)}, {meta(m)!r})')
+    expect(shows(m) == (1, 0) and meta(m) == '2013 \xb7 11 tracks \xb7 49 min', f'the album page lists the 11 tracks of the demo album ({shows(m)}, {meta(m)!r})')
     expect('Feij\xe3o' in titles(m), f'the first track is drawn ({titles(m)[:3]})')
     expect(views(m, 'getAlbum') == 1, 'one request for the album')
     # 2. the header cover: the file the source names is decoded (a demo cover id, the Navidrome folder)
@@ -216,7 +216,7 @@ def album(ctx):
     expect(m.thread is not None, 'ten seconds on the page reads again and asks again')
     drain_all(m, m.thread)
     tick(m)
-    expect(shows(m) == (1, 0) and meta(m) == '2013 \xb7 11 tracks' and views(m, 'getAlbum') == 2, f'and the tracks appear ({shows(m)}, {meta(m)!r})')
+    expect(shows(m) == (1, 0) and meta(m) == '2013 \xb7 11 tracks \xb7 49 min' and views(m, 'getAlbum') == 2, f'and the tracks appear ({shows(m)}, {meta(m)!r})')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
 
     # 4. a full queue refuses the request: it is asked for again a moment later
@@ -233,7 +233,7 @@ def album(ctx):
     expect(m.thread is not None, 'a second and a half on, the page reads again and asks')
     drain_all(m, m.thread)
     tick(m)
-    expect(shows(m) == (1, 0) and meta(m) == '2013 \xb7 11 tracks', f'the tracks appear ({shows(m)})')
+    expect(shows(m) == (1, 0) and meta(m) == '2013 \xb7 11 tracks \xb7 49 min', f'the tracks appear ({shows(m)})')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
 
     # 5. no Wi-Fi when the album was tapped: the guard refuses it; when the Wi-Fi is back the next read asks
