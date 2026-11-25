@@ -2643,4 +2643,44 @@ def clean_tests(ctx):
     expect(m.played and m.played[1] == 0, 'a row whose file is there plays as before')
 
 
-SECTIONS = [asset_tests, open_and_paint_tests, touch_tests, rail_tests, switch_tests, order_search_and_stale_tests, collapse_and_select_tests, loader_tests, big_library_tests, lists_tests, clean_tests, src_tests, src_marks_tests, src_ring_accent_tests, src_dsd_tests, src_dlqueue_tests]   # tools/check.py runs each as its own task
+SHUFBTN = '/mnt/data/m1plus/playback-shuffle-pills'
+
+
+def shufbtn_tests(ctx):
+    """Settings > Playback > Shuffle Buttons off ("0"): the library's Shuffle pill hidden and insensitive with Play across both pills' room; a playlist's Shuffle disc hidden and
+    insensitive with the Play pill centred alone; select mode keeps them so. On (missing, or anything but "0"): the built layout."""
+    expect = ctx.expect
+    wide, solo = O['SG_PILL_X1'] + O['SG_PILL_W'] - O['SG_PILL_X0'], (320 - O['AH_PLAY_W']) // 2
+    for content in (None, b'1\n'):
+        m = songs_machine(TITLES)
+        if content is not None: m.fs[SHUFBTN] = content
+        calls = open_page(m)
+        expect(vis(m, 'btn_play') == (1, 1) and vis(m, 'btn_shuffle') == (1, 1) and not [c for c in calls if c[0] in ('widget_move', 'widget_resize') and c[1] in (m.widgets['btn_play'], m.widgets['btn_shuffle'])],
+               f'Shuffle Buttons {content!r}: the two flat pills where the asset put them')
+    m = songs_machine(TITLES); m.fs[SHUFBTN] = b'0\n'
+    calls = open_page(m)
+    expect(vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_play') == (1, 1) and ('widget_resize', m.widgets['btn_play'], wide, O['SG_PILL_H']) in calls
+           and not [c for c in calls if c[0] == 'widget_move' and c[1] == m.widgets['btn_play']], f'off: the library\'s Shuffle pill hidden and insensitive, Play {wide} px wide from x {O["SG_PILL_X0"]}')
+    pick(m, 'select')
+    expect(vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_play')[0] == 1, 'select mode: Shuffle stays hidden and insensitive')
+    m.call(PSYMS['sg_on_destroy'], count=4000000)
+
+    def glyph_x(m): return [c[2] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets['sg_glyph']][-1]
+    xs = []
+    for content in (None, b'0\n'):
+        m = list_machine(TITLES); m.playlist_songs = {7: list(m.songs[:5])}
+        if content is not None: m.fs[SHUFBTN] = content
+        m.call(PSYMS['songs_open_playlist'], a0=7, a1=m.cstr('Road Trip'), count=900000000)
+        xs.append(glyph_x(m))
+        calls = list(m.calls)
+        if content is None: continue
+        expect(vis(m, 'hd_shuffle') == (0, 0) and vis(m, 'hd_play') == (1, 1) and vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_play') == (0, 0)
+               and [c for c in calls if c[0] == 'widget_move' and c[1] == m.widgets['hd_play']][-1][2:] == (solo, O['PH_BTN_Y']),
+               f'a playlist with Shuffle Buttons off: the disc hidden and insensitive, the pill centred alone at x {solo}')
+        pick(m, 'select')
+        expect(vis(m, 'hd_shuffle') == (0, 0) and vis(m, 'hd_play')[0] == 1, 'select mode: the disc stays hidden and insensitive')
+        m.call(PSYMS['sg_on_destroy'], count=4000000)
+    expect(xs[1] == xs[0] - (O['AH_PLAY_X'] - solo), f'the pill\'s glyph moves with it ({xs})')
+
+
+SECTIONS = [asset_tests, open_and_paint_tests, touch_tests, rail_tests, switch_tests, order_search_and_stale_tests, collapse_and_select_tests, loader_tests, big_library_tests, lists_tests, clean_tests, src_tests, src_marks_tests, src_ring_accent_tests, src_dsd_tests, src_dlqueue_tests, shufbtn_tests]   # tools/check.py runs each as its own task

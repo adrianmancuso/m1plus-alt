@@ -589,11 +589,11 @@ int m1_pill_pair(int x0, int w0, int glyph, int gap, int tw, int *tx, int *twide
     return gx;
 }
 
-void m1_pill_place(m1_pill_t *p, int y) {
+void m1_pill_place(m1_pill_t *p, int x0, int y) {
     const unsigned *text = widget_get_text(p->ptext);
     int tw = text && *text ? m1_text_w(p->ptext, text) : 0, x;
     if (tw <= 0 || AH_PILL_GLYPH + AH_PILL_GAP + tw > AH_PLAY_W) tw = AB_PLAY_TEXT_W;
-    x = m1_pill_pair(AH_PLAY_X, AH_PLAY_W, AH_PILL_GLYPH, AH_PILL_GAP, tw, &p->tx, &p->tw);
+    x = m1_pill_pair(x0, AH_PLAY_W, AH_PILL_GLYPH, AH_PILL_GAP, tw, &p->tx, &p->tw);
     widget_move(p->glyph, x, y + (AH_BTN_H - AH_PILL_GLYPH) / 2);
 }
 

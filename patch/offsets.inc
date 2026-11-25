@@ -286,6 +286,7 @@
 #define AH_DISC 40              /* the Shuffle disc as drawn (ah_shuffle*.png), centred in its AH_SHUF_W x AH_BTN_H touch rectangle */
 #define AH_PLAY_X 96            /* AH_SHUF_X + (AH_SHUF_W + AH_DISC) / 2 + 12 (the drawn gap): the pill's touch rectangle starts where it is drawn (a playlist's page uses AH_SHUF_X / AH_PLAY_X too) */
 #define AH_PLAY_W 180
+#define AH_PLAY_SOLO_X 70       /* (320 - AH_PLAY_W) / 2: the Play pill alone, centred, while the Shuffle buttons are hidden (Settings > Playback Settings > Shuffle Buttons) */
 #define AH_PILL_H 40            /* the pill as drawn (ah_pill*.png), centred in its AH_BTN_H touch rectangle */
 /* The pill's glyph and text: the AH_PILL_GLYPH px glyph, AH_PILL_GAP px, then the measured text, centred as a pair in the pill. */
 #define AH_PILL_GLYPH 16
@@ -920,6 +921,7 @@
 #define SG_PILL_W 129
 #define SG_PILL_X0 10
 #define SG_PILL_X1 149
+#define SG_PILL_SOLO_W 268      /* SG_PILL_X1 + SG_PILL_W - SG_PILL_X0: the Play pill alone across both places while the Shuffle buttons are hidden */
 #define AL_PLAY_X 10             /* an artist's albums page (patch/albums.c): Play x 10 .. 155 and Shuffle x 165 .. 310, both 145 wide with a 10 px gap (the Songs page's select-bar pills' width; the Songs page's own pills keep SG_PILL_W / SG_PILL_X0 / SG_PILL_X1) */
 #define AL_PLAY_W 145
 #define AL_SHUFFLE_X 165

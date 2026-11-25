@@ -112,6 +112,10 @@
 #define SHUFFLE_FILE \
     "/mnt/data/m1plus/playback-shuffle" /* Shuffle (patch/shuffle.c): "1" = on, anything else or missing = off; stock's play mode is never 2 */
 #define SHUFFLE_TMP "/mnt/data/m1plus/playback-shuffle.tmp"
+#define SHUFBTN_FILE \
+    "/mnt/data/m1plus/playback-shuffle-pills" /* the Shuffle buttons beside Play (album page, Songs, playlists): "0" = hidden, anything else or missing = shown */
+#define SHUFBTN_TMP "/mnt/data/m1plus/playback-shuffle-pills.tmp"
+extern int ps_shufbtn(void); /* patch/playset.c: 1 while the Shuffle buttons are shown */
 #define REBUILD_FILE \
     "/mnt/data/m1plus/covers-rebuild" /* exists while a Settings > Library > Rebuild Covers is requested; Home's cover build (patch/homecover.c) does it and removes it when done */
 #define REBUILD_TMP "/mnt/data/m1plus/covers-rebuild.tmp"

@@ -236,6 +236,8 @@ int ps_memplay(void);
 int ps_memplay_set(int v);
 int ps_folderskip(void);
 int ps_folderskip_toggle(void);
+int ps_shufbtn(void);
+int ps_shufbtn_toggle(void);
 int ps_gain_locked(void); /* the Line Out byte: stock greys Gain and ignores its click */
 int ps_gain(void);
 int ps_gain_set(int v);

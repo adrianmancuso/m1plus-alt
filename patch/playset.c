@@ -1,7 +1,7 @@
 /* M1+ Music Settings > Playback Settings (docs/modules/playset.md): the state behind our page's rows and their seven pickers.
  *
  * Every state is stock's own, loaded by config_init (anything out of range becomes its default) and shown by stock's pages, which stay reachable where stock still opens them (the pull-down's Playback tile, the
- * Control Center) and read the same words and bytes. Nothing of ours is saved. The setters repeat what stock's click handlers do, in their order (tools/pod_pins.py PLAYSET_PINS), and nothing else: stock's
+ * Control Center) and read the same words and bytes. Nothing of ours is saved but Shuffle Buttons (its own file). The setters repeat what stock's click handlers do, in their order (tools/pod_pins.py PLAYSET_PINS), and nothing else: stock's
  * handlers need their own widgets for the refresh, so they are not called. The mcl getters are stock's own functions; a state without a getter is the word itself (tools/pod.py DATA). Play Mode is the one
  * exception to "stock's setter": pod_set_mode (patch/shuffle.c) is stock's sequence with the meaning of a Shuffle request. The three loudness pages (end of file) bind stock's own handlers instead. */
 #include "offsets.inc"
@@ -70,6 +70,12 @@ int ps_folderskip_toggle(void) {
     mclSetJumpFolder(next);
     return next != 0;
 }
+
+/* Shuffle Buttons: ours, not stock's (SHUFBTN_FILE). Shown (1) unless the file holds 0. Off hides the Shuffle pill beside Play (album page, Songs, playlists) and Now Playing's mode button
+ * skips Shuffle (patch/shuffle.c sh_click_mode); a Shuffle already on stays on. The new state, or -1 when it could not be saved. */
+int ps_shufbtn(void) { return set_read(SHUFBTN_FILE, 0) != '0'; }
+
+int ps_shufbtn_toggle(void) { return home_set_digit(SHUFBTN_FILE, SHUFBTN_TMP, !ps_shufbtn(), 1); }
 
 /* Gain: stock's mode, 0 low, 1 high. While the Line Out byte is set stock greys the row and its click does nothing at all (0x4a0224), so the choice is refused here and the page dims the row. */
 int ps_gain_locked(void) { return lineout != 0; }

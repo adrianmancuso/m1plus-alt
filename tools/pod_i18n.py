@@ -788,6 +788,8 @@ TEXT = dict([
        'Posición', 'Posizione', 'ตำแหน่ง', 'Pozycja', 'Позиция', 'Позиція'),
     _t('Folder Skip', '文件夹跳曲', '資料夾跳曲', 'フォルダ間移動', '폴더 건너뛰기', 'Saut de dossier', 'Ordnersprung',
        'Saltar carpeta', 'Salta cartella', 'ข้ามโฟลเดอร์', 'Pomiń folder', 'Пропуск папки', 'Пропуск папки'),
+    _t('Shuffle Buttons', '随机播放按钮', '隨機播放按鈕', 'シャッフルボタン', '셔플 버튼', 'Boutons Aléatoire', 'Zufallstasten',
+       'Botones aleatorios', 'Pulsanti casuale', 'ปุ่มสุ่มเพลง', 'Przyciski losowania', 'Кнопки «Смешать»', 'Кнопки «Змішати»'),
     _t('Low', '低', '低', 'ロー', '낮음', 'Bas', 'Niedrig',
        'Bajo', 'Basso', 'ต่ำ', 'Niskie', 'Низкий', 'Низький'),
     _t('High', '高', '高', 'ハイ', '높음', 'Haut', 'Hoch',

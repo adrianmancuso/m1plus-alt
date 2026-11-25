@@ -114,7 +114,7 @@ Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), o
 
 | Page | Settings |
 |---|---|
-| Playback Settings | Play Mode, Gapless, Resume, Folder Skip and Continue Playing. |
+| Playback Settings | Play Mode, Shuffle Buttons, Gapless, Resume, Folder Skip and Continue Playing. |
 | Volume & Sound | Gain, Max Volume, Default Volume, ReplayGain, Channel Balance, Mono Audio and Crossfeed. |
 | Output | Digital Filter, DSD Output Mode, USB Mode, USB Volume and Digital Output. |
 

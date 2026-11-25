@@ -81,6 +81,7 @@ static struct {
     unsigned dur; /* the album's total seconds when every track's length is known, else 0 */
     unsigned tone; /* the window's colour as 0x00BBGGRR once tinted */
     int tinted;
+    int shuf; /* the Shuffle disc is shown (ps_shufbtn, read as the page opens): 0 hides it and centres Play alone */
     int fg; /* 1 from the page's start and EVT_WINDOW_TO_FG, 0 after EVT_WINDOW_TO_BG */
     int barok; /* both window events are registered: the status bar may be tinted */
     int bar; /* the status bar's bg_color is ours and must go back to black */
@@ -670,7 +671,7 @@ static void ab_size(void) {
 static void ab_pills(int on) {
     if (!ab.src) return;
     m1_show(ab.btn_play, on);
-    m1_show(ab.btn_shuffle, on);
+    m1_show(ab.btn_shuffle, on && ab.shuf);
     widget_set_visible(ab.pill.glyph, on, 0); /* (an insensitive image: taps reach btn_play) */
     if (ab.btn_more) { /* no tracks yet (loading, or none): the "..." keeps its place in the capsule but is dead, its one row (Download Album) has nothing to work on */
         widget_set_sensitive(ab.btn_more, on);
@@ -811,7 +812,7 @@ static void ab_select(int on) {
     m1_show(ab.btn_del, on);
     m1_show(ab.btn_cancel, on);
     widget_set_sensitive(ab.btn_play, !on); /* the header's buttons stay, dead */
-    widget_set_sensitive(ab.btn_shuffle, !on);
+    widget_set_sensitive(ab.btn_shuffle, !on && ab.shuf);
     ab_selall_icon();
     ab_retext();
     ab_size();
@@ -1124,7 +1125,12 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
     widget_on(ab.view, EVT_POINTER_MOVE, ab_on_move, (void *)0);
     widget_on(ab.view, EVT_POINTER_ABORT, ab_on_abort, (void *)0);
     widget_on(ab.view, EVT_AFTER_PAINT, ab_on_paint, (void *)0);
-    m1_pill_place(&ab.pill, AH_BTN_Y);
+    ab.shuf = ps_shufbtn();
+    if (!ab.shuf) {
+        m1_show(ab.btn_shuffle, 0);
+        widget_move(ab.btn_play, AH_PLAY_SOLO_X, AH_BTN_Y);
+    }
+    m1_pill_place(&ab.pill, ab.shuf ? AH_PLAY_X : AH_PLAY_SOLO_X, AH_BTN_Y);
     if (src) { /* (no select mode on a source's page yet: the "..." takes Select's place) */
         m1_show(ab.btn_select, 0);
         m1_show(ab.btn_more, 1);

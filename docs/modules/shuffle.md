@@ -1,6 +1,6 @@
 # Shuffle
 
-**Sources:** `patch/shuffle.c`, `tools/pod_pins.py` (`SETMODE`, `LOADPL`, `MODE_SITES`,
+**Sources:** `patch/shuffle.c`, `tools/pod_pins.py` (`SETMODE`, `LOADPL`, `MODE_SITES`, `MODE_CLICK_SITE`,
 `SHUFFLE_PINS`). **Tests:** `test/pod/shuffle.py`, `test/pod/queuepage.py`, `test/pod/settings.py`.
 
 Shuffle is a payload flag, not stock's mode 2, and owns the queue's locking. Two hooks
@@ -129,6 +129,20 @@ flag is on (`MODE_SITES`):
 
 The lock screen reads no play mode. The Queue page and the Cassette page read stock's mode (Repeat)
 and the flag separately.
+
+### Shuffle Buttons
+
+Settings > Playback Settings > **Shuffle Buttons** (`ACT_SHUFBTN`, `ps_shufbtn` in
+`patch/playset.c`; file `playback-shuffle-pills`, `0` hidden, missing/other shown). Off:
+
+- The album page and the Songs page (library pills and a playlist's header) hide their Shuffle
+  button (hidden and insensitive) as the page opens, and Play takes the room
+  ([album page](album-page.md), [Songs](songs.md)).
+- Now Playing's mode click handler (`MODE_CLICK_SITE` 0x53b62c, one of `MODE_SITES`) calls
+  `sh_click_mode` instead: Repeat one reads as Shuffle, so the click goes List play -> Repeat one ->
+  Repeat all. A Shuffle already on is left on (no reorder) and still shown; its click turns it off.
+- Unchanged: the Shuffle page, the Play Mode picker, the Queue page's Shuffle, the artist and folder
+  pages, Daily Mix and remotes.
 
 ## Albums, Folders
 

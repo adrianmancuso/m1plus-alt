@@ -190,7 +190,8 @@ enum {
     ACT_BATTHIST = 188, /* Battery History page: the switch (patch/batthist.c) */
     ACT_BHPAGE = 190, /* Settings > Battery: Battery History, a value row (On or Off) opening its page */
     ACT_SCHEME = 191, /* Settings > Appearance > Scheme: a value row (the scheme's name) opening its picker */
-    ACT_SCHEMESET = 192 /* the Scheme picker's rows (arg = the scheme 0 .. 8) */
+    ACT_SCHEMESET = 192, /* the Scheme picker's rows (arg = the scheme 0 .. 8) */
+    ACT_SHUFBTN = 193 /* Playback Settings: Shuffle Buttons, a switch (patch/playset.c) */
 };
 
 struct pod_row {
@@ -226,8 +227,8 @@ enum {
     INFO_CAP,
     INFO_FREE,
     INFO_CC, /* the Cache page's seven Covers values start here: homecover_stat(kind - INFO_CC) */
-    INFO_SF = INFO_CC + 7, /* the Settings Files page's 55 values: setfiles_stat(kind - INFO_SF) */
-    INFO_SFOLD = INFO_SF + 55, /* the Unsupported Files count (setfiles_old_count), above those rows */
+    INFO_SF = INFO_CC + 7, /* the Settings Files page's 56 values: setfiles_stat(kind - INFO_SF) */
+    INFO_SFOLD = INFO_SF + 56, /* the Unsupported Files count (setfiles_old_count), above those rows */
     INFO_DUR = INFO_SFOLD + 1, /* the Cache page's Measured Tracks: dur_stat (patch/durations.c) */
     INFO_APHOTOS = INFO_DUR +
         1, /* the Cache page's Artist Photos card: the photos, and the artists with none (homecover_stat 7, 8) */
@@ -762,6 +763,7 @@ static const struct pod_switch {
     {ACT_LBAUTO, scrobble_auto_setting, scrobble_auto_toggle},
     {ACT_GAPLESS, ps_gapless, ps_gapless_toggle},
     {ACT_FOLDERSKIP, ps_folderskip, ps_folderskip_toggle},
+    {ACT_SHUFBTN, ps_shufbtn, ps_shufbtn_toggle},
     {ACT_DIGITAL, ps_digital, ps_digital_toggle},
     {ACT_FOLDERCOVER, ps_foldercover, ps_foldercover_toggle},
     {ACT_BOOTMEM, ps_bootmem, ps_bootmem_toggle},

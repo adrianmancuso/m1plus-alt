@@ -1276,4 +1276,43 @@ def more_tests(ctx):
     m.call(PSYMS['ab_on_destroy'], count=4000000)
 
 
-SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests]   # tools/check.py runs each as its own task
+SHUFBTN = '/mnt/data/m1plus/playback-shuffle-pills'
+
+
+def shufbtn_tests(ctx):
+    """Settings > Playback > Shuffle Buttons off ("0"): the Shuffle disc hidden and insensitive, the Play pill centred alone (its glyph and text with it); select mode and a
+    source's loading keep the disc hidden; a missing file or any other content is on (the built layout)."""
+    expect = ctx.expect
+    solo = (320 - O['AH_PLAY_W']) // 2
+
+    def glyph_x(m): return [c[2] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets['ab_glyph']][-1]
+    def text_x(m): return [t[1][0] for t, s in paint(m)[1] if s == 'ab_play_text']
+    text_on = text_x(opened())
+    expect(len(text_on) == 1, f'the pill text is painted once ({text_on})')
+    for content in (None, b'1\n', b'x'):
+        m = album_machine()
+        if content is not None: m.fs[SHUFBTN] = content
+        r, calls = open_album(m)
+        expect(r == 0 and vis(m, 'btn_shuffle') == (1, 1) and vis(m, 'btn_play') == (1, 1) and not [c for c in calls if c[0] == 'widget_move' and c[1] in (m.widgets['btn_play'], m.widgets['btn_shuffle'])]
+               and glyph_x(m) == pill(O['AB_PLAY_TEXT_W']), f'Shuffle Buttons {content!r}: the disc and the pill where the asset put them')
+        m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = album_machine(); m.fs[SHUFBTN] = b'0\n'
+    r, calls = open_album(m)
+    expect(r == 0 and vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_play') == (1, 1) and ('widget_move', m.widgets['btn_play'], solo, O['AH_BTN_Y']) in calls
+           and glyph_x(m) == pill(O['AB_PLAY_TEXT_W']) - (O['AH_PLAY_X'] - solo), f'off: the disc hidden and insensitive, the pill centred alone at x {solo}, its glyph with it')
+    expect(text_x(m) == [x - (O['AH_PLAY_X'] - solo) for x in text_on], f'and its text ({text_x(m)}, {text_on})')
+    click(m, 'btn_select'); click(m, 'btn_cancel')
+    expect(vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_play') == (1, 1), 'select mode in and out: the disc stays hidden and insensitive, the pill live')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = fake_machine(n=5); m.fs[SHUFBTN] = b'0'
+    m.fake_tracks, m.state_ret = [], 1
+    m.call(PSYMS['album_open_src'], a0=m.src, a1=ALBUMS, a2=m.fake_row, count=900000000)
+    expect(vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_play') == (0, 0), 'a source\'s album loading: neither shows')
+    m.fake_tracks = [m.record(album='Fake Album', artist='Fake Artist', path=f'nd://t{i}', title=f'Remote {i}', name='', rid=-3 - i) for i in range(3)]
+    m.state_ret, m.gen = 0, 2
+    m.call(PSYMS['ab_on_gen'], count=80000000)
+    expect(vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_play') == (1, 1), 'the tracks arrive: the pill shows alone, the disc stays hidden and insensitive')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+
+
+SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, shufbtn_tests]   # tools/check.py runs each as its own task

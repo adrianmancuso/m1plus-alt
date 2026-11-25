@@ -136,6 +136,12 @@ static void flag_only(int on) {
 
 /* The mode the player is shown to be in (the call sites of tools/pod.py MODE_SITES): 2 while the flag is on. */
 int sh_display_mode(void) { return flag() ? MODE_SHUFFLE : mclGetPlayMode(); }
+/* Now Playing's mode button reads the mode here (tools/pod.py MODE_CLICK_SITE) and asks for the next one: with the Shuffle buttons hidden (Settings > Playback Settings > Shuffle Buttons)
+ * Repeat One reads as Shuffle, so the click goes on to Repeat All. A Shuffle already on still shows, and its click (to Repeat All) turns it off. */
+int sh_click_mode(void) {
+    int m = sh_display_mode();
+    return m == MODE_REPEAT_ONE && !ps_shufbtn() ? MODE_SHUFFLE : m;
+}
 int pod_play_mode(void) { return sh_display_mode(); }
 int pod_shuffle_on(void) { return flag(); }
 

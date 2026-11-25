@@ -157,6 +157,7 @@ static struct {
     void *
         hname; /* a playlist's header: the name (sg_hname, an optional label of the content view; the count is the list's footer) */
     unsigned *htmp; /* one quadrant of the header's mosaic (PH_COVER / 2 squared words) for grid_mosaic */
+    int shuf; /* the Shuffle pill / disc is shown (ps_shufbtn, read as the page opens): 0 hides it and Play takes the room */
     int head; /* the page has a playlist's header (class 0xff13, its labels, its tile and quadrant buffer): the pills and the rows start lower, the large title is not shown */
     grid_t hg; /* the header's one tile, PH_COVER px (patch/grid.c, as the Playlists page's mosaics) */
     void *st_gtitle, *st_gsub; /* the album view's two grid text styles (optional hidden labels) */
@@ -1075,13 +1076,13 @@ static void sg_pills(void) {
     int lib = !sg.rv && !sg.head && !sg.wait,
         hd = !sg.rv && sg.head && !sg.wait; /* (a source's rows still on their way: neither set) */
     widget_set_visible(sg.btn_play, lib, 0);
-    widget_set_visible(sg.btn_shuffle, lib, 0);
+    widget_set_visible(sg.btn_shuffle, lib && sg.shuf, 0);
     widget_set_sensitive(sg.btn_play, lib && !sg.select);
-    widget_set_sensitive(sg.btn_shuffle, lib && !sg.select);
+    widget_set_sensitive(sg.btn_shuffle, lib && sg.shuf && !sg.select);
     widget_set_visible(sg.hd_play, hd, 0);
-    widget_set_visible(sg.hd_shuffle, hd, 0);
+    widget_set_visible(sg.hd_shuffle, hd && sg.shuf, 0);
     widget_set_sensitive(sg.hd_play, hd && !sg.select);
-    widget_set_sensitive(sg.hd_shuffle, hd && !sg.select);
+    widget_set_sensitive(sg.hd_shuffle, hd && sg.shuf && !sg.select);
     widget_set_visible(sg.pill.glyph, hd, 0); /* (an insensitive image: taps reach hd_play) */
 }
 
@@ -1808,6 +1809,7 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
         grid_title_end(sg.title, sg_title_end());
         az_fit(sg.big, sg_name_text());
     }
+    sg.shuf = ps_shufbtn();
     /* A playlist's header (docs/modules/songs.md): the mosaic tile (the Playlists page's, patch/grid.c) and the name under it (the count is the footer under the last row,
      * as Apple Music's), the pills and the rows lower, the large title gone. Without the label, the tile or the quadrant buffer the page keeps its plain look (the large title). */
     if (sg_playlist() && sg.hname) {
@@ -1817,7 +1819,7 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
             grid_placeholder(&sg.hg);
             sg.head = 1;
             sg.al.top = PH_TOP;
-            widget_move(sg.hd_play, AH_PLAY_X, PH_BTN_Y);
+            widget_move(sg.hd_play, sg.shuf ? AH_PLAY_X : AH_PLAY_SOLO_X, PH_BTN_Y);
             widget_move(sg.hd_shuffle, AH_SHUF_X, PH_BTN_Y);
             az_fit(sg.hname, sg_name_text());
             m1_show(sg.big, 0);
@@ -1826,9 +1828,10 @@ static int sg_open_page(int cls, int pl_id, const char *key, const char *name, c
             grid_free(&sg.hg);
     }
     if (sg.head)
-        m1_pill_place(&sg.pill, PH_BTN_Y);
+        m1_pill_place(&sg.pill, sg.shuf ? AH_PLAY_X : AH_PLAY_SOLO_X, PH_BTN_Y);
     else {
-        m1_centre_pill(sg.btn_play, SG_PILL_W);
+        if (!sg.shuf) widget_resize(sg.btn_play, SG_PILL_SOLO_W, SG_PILL_H);
+        m1_centre_pill(sg.btn_play, sg.shuf ? SG_PILL_W : SG_PILL_SOLO_W);
         m1_centre_pill(sg.btn_shuffle, SG_PILL_W);
     }
     sg_pills();
