@@ -1385,6 +1385,12 @@ def label_tests(ctx):
     tap(lm, 300, my + 7)
     expect(opens(lm) == [('albums_show_label', 'Kye Records', lm.window)], f'a tap on the count line under it too ({opens(lm)})')
     lm.call(PSYMS['ab_on_destroy'], count=4000000)
+    # a label past LB_MAX - 1 bytes in the table (the payload's writer never makes one): the name tapped is cut on a character boundary
+    lm = label_machine(label='É' * 100)
+    tap(lm, 200, ly + 7)
+    got = [c[1].encode('latin-1') for c in opens(lm)]
+    expect(got == [('É' * 63).encode()], f'a long label\'s name is cut whole characters at a time ({[len(g) for g in got]} bytes)')
+    lm.call(PSYMS['ab_on_destroy'], count=4000000)
     expect(not any(c[0] == 'navigator_to_with_context' for c in calls), 'and plays nothing')
     m.calls.clear()
     tap(m, 290, O['AH_ARTIST_Y'] + 4)

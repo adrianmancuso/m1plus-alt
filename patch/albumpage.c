@@ -42,6 +42,7 @@
 #include "entries.h"
 #include "labels.h"
 #include "albums.h"
+#include "utf8.h"
 
 #define ROW LIST_ROW_H
 
@@ -661,7 +662,7 @@ static unsigned ab_label_color(void) {
  * year and count up to the label's line. */
 static int ab_label_line(const char *line) {
     const char *l;
-    unsigned v[4]; /* value_t: the uint32 at 8 */
+    unsigned v[4], n; /* v: value_t, the uint32 at 8 */
     ab.lb[0] = 0;
     if (!ab.hlabel || !ab.lbheld || ab.wait || !ab.count || !ab.list || !*line) return 0;
     l = lb_path(cc_str(deque_at(ab.list, 0), REC_PATH));
@@ -676,7 +677,9 @@ static int ab_label_line(const char *line) {
     widget_set_style(ab.hlabel, "focused:text_color", v);
     widget_set_visible(ab.hlabel, 1, 0);
     widget_set_sensitive(ab.hlabel, 0); /* (a tap reaches view_grid: ab_on_down) */
-    snprintf(ab.lb, sizeof ab.lb, "%s", l);
+    n = m1_utf8_cut(l, sizeof ab.lb - 1); /* (whole characters: the label page matches it) */
+    memcpy(ab.lb, l, n);
+    ab.lb[n] = 0;
     return 1;
 }
 

@@ -22,6 +22,7 @@
 #include "songops.h"
 #include "minibar.h"
 #include "npchips.h"
+#include "utf8.h"
 
 static const char *const nc_names[NC_N + 1] = {"np_chip0", "np_chip1", "np_chip2", "np_chip_add"};
 
@@ -91,10 +92,7 @@ static void nc_layout(void) {
 /* rec's name copied (whole characters, at most NC_NAME - 1 bytes) into chip k. */
 static void nc_name(int k, void *rec) {
     const char *s = cc_str(rec, REC_TITLE);
-    unsigned n = 0;
-    while (s[n] && n < NC_NAME - 1) ++n;
-    if (s[n])
-        while (n && ((unsigned char)s[n] & 0xc0) == 0x80) --n;
+    unsigned n = m1_utf8_cut(s, NC_NAME - 1);
     memcpy(nc.name[k], s, n);
     nc.name[k][n] = 0;
 }
