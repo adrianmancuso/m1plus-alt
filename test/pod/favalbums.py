@@ -170,6 +170,8 @@ def filter_asset_tests(ctx):
     expect(lab is not None and lab.get('tr_text') == 'Favorites' and g is not None and g.get('image') == 'pod_ic_vsfav', 'the Albums card\'s slot 7 is Favorites, with the star')
     png = os.path.join(WORK, 'rootfs', 'release/assets/default/raw/images/xx')
     expect(all(os.path.exists(os.path.join(png, n + '.png')) for n in ('vs_glass8', 'pod_ic_vsfav', 'pod_ic_vsfaved')), 'the eight-row glass and both stars are built')
+    ink = {n: open(os.path.join(png, n + '.png'), 'rb').read() for n in ('pod_ic_vsfav', 'pod_ic_vsfaved')}
+    expect(ink['pod_ic_vsfav'] != ink['pod_ic_vsfaved'], 'the filled star is not the outline')
 
 
 SECTIONS = [storage_tests, rekey_tests, show_tests, filter_tests, filter_asset_tests]
