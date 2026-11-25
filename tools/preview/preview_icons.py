@@ -319,20 +319,21 @@ def albums_big_title(s, im, scroll, text='Albums'):
     y = 50 - scroll
     if y + t.height > 50: im.paste(t.crop((0, max(0, 50 - y), t.width, t.height)), (0, max(50, y)))
 
-def albums_card(s, list_mode=False, current=1, pressed=None, scoped=False, rev=False):
-    """The Albums page with the "..." card open (patch/viewsort.c): the scrim's dim, the card fitted to the language as vs_fit does, its own glass (vs_glass7, the six-row vs_glass6 on one
-    artist's page) stretched as patch3_x does, the Search Albums row (glyph, no tick), a hairline, the View group (Grid, List with their glyphs; a tick on the current view), one hairline, then the Sort group (Title, Artist, Recently Added, Year;
+def albums_card(s, list_mode=False, current=1, pressed=None, scoped=False, rev=False, fav=False, base=None):
+    """The Albums page with the "..." card open (patch/viewsort.c): the scrim's dim, the card fitted to the language as vs_fit does, its own glass (vs_glass8, the six-row vs_glass6 on one
+    artist's page) stretched as patch3_x does, the Search Albums row and (the library page) the Favorites row (glyphs, no tick; `fav`: the filled star, the filter on; `base`: the page under the card), a hairline, the View group (Grid, List with their glyphs; a tick on the current view), one hairline, then the Sort group (Title, Artist, Recently Added, Year;
     a tick on `current` and its direction line under the label, `rev`: Z-A / Oldest First). `scoped`: one artist's page, no Artist row, `current` the sort row's number among Title,
     Recently Added, Year (0..2). `pressed`: the row's position from the top."""
     import preview_songs as PS
-    im = albums_list(s) if list_mode else albums_grid(s)
+    im = base.copy() if base is not None else albums_list(s) if list_mode else albums_grid(s)
     im.alpha_composite(Image.new('RGBA', im.size, (0, 0, 0, 0x82)))
     sorts = ('Title', 'Recently Added', 'Year') if scoped else ('Title', 'Artist', 'Recently Added', 'Year')
     kind = (0, 2, 3) if scoped else (0, 1, 2, 3)   # the order each sort row stands for: 0 Title, 1 Artist, 2 Recently Added, 3 Year
     sub = lambda k: PS.tr(s, ('Z–A' if rev else 'A–Z') if k < 2 else ('Oldest First' if rev else 'Newest First'))
-    rows = [('Search Albums', 'pod_ic_vssearch', False, None), ('Grid', 'pod_ic_vsgrid', not list_mode, None), ('List', 'pod_ic_vslist', list_mode, None)]
+    acts = [('Search Albums', 'pod_ic_vssearch', False, None)] + ([] if scoped else [('Favorites', 'pod_ic_vsfaved' if fav else 'pod_ic_vsfav', False, None)])
+    rows = acts + [('Grid', 'pod_ic_vsgrid', not list_mode, None), ('List', 'pod_ic_vslist', list_mode, None)]
     rows += [(k, None, i == current, sub(kind[i]) if i == current else None) for i, k in enumerate(sorts)]
-    return view_card(s, im, rows, 'vs_glass6' if scoped else 'vs_glass7', (1, 3), pressed)
+    return view_card(s, im, rows, f'vs_glass{len(rows)}', (len(acts), len(acts) + 2), pressed)
 
 def view_card(s, im, rows, glass_name, hairs, pressed=None):
     """The shared "..." card (patch/viewsort.c) drawn on im: rows = [(key, glyph or None, ticked, direction line or None)] from the top, fitted to the language as vs_fit does, in the glass
