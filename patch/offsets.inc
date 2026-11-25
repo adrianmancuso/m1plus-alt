@@ -772,6 +772,11 @@
 #define RC_TICK_MS 30
 #define RC_TAP_PX 10
 #define RC_RESOLVE_MS 5000   /* the menu's to-foreground resolves an album's cover key (loads the stock album list) only this long after the menu opened */
+/* Favourite Albums (patch/favalbums.c, docs/modules/favalbums.md): FA_MAX albums the file keeps (the newest first), FA_STR bytes per name (NUL
+ * included), FA_FILE_MAX the most bytes read (every line at its longest) */
+#define FA_MAX 500
+#define FA_STR 128
+#define FA_FILE_MAX (FA_MAX * 2 * FA_STR)
 
 /* Scrobbling (patch/scrobble.c, docs/modules/scrobble.md): a listen is LISTEN_MAX_S heard, or half the length, of a track longer than LISTEN_MIN_S (q2-pod's play counts, Last.fm's rule) */
 #define SC_MIN_S 30

@@ -103,6 +103,12 @@
 #define SEARCH_RECENT_FILE \
     "/mnt/data/m1plus/search-history" /* the last searches, newest first, one UTF-8 line each (patch/search.c); missing or malformed = none */
 #define SEARCH_RECENT_TMP "/mnt/data/m1plus/search-history.tmp"
+#define FAVALB_FILE \
+    "/mnt/data/m1plus/favourite-albums" /* the favourite albums, newest first, "album\tartist" a line (patch/favalbums.c); missing or malformed lines = none */
+#define FAVALB_TMP "/mnt/data/m1plus/favourite-albums.tmp"
+#define ALBUMS_SHOW_FILE \
+    "/mnt/data/m1plus/albums-show" /* the Albums page's Show filter: "1" = favourite albums only, anything else or missing = every album */
+#define ALBUMS_SHOW_TMP "/mnt/data/m1plus/albums-show.tmp"
 #define SHELF_FILE \
     "/mnt/data/m1plus/home-recent-albums" /* the Recently Played shelf: "0" = off, anything else or missing = on (Settings > Home Screen) */
 #define SHELF_TMP "/mnt/data/m1plus/home-recent-albums.tmp"

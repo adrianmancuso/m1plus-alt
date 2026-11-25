@@ -35,7 +35,7 @@ struct sf_file {
     char kind;
 };
 
-/* The order of the page's rows (INFO_SF + index): 4 guard files, the folder, then the 51 setting files from SF_SETTING on. */
+/* The order of the page's rows (INFO_SF + index): 4 guard files, the folder, then the 53 setting files from SF_SETTING on. */
 static const struct sf_file sf_files[] = {
     {START_FILE, K_CHAR},
     {MARKER, K_PRESENT},
@@ -44,6 +44,7 @@ static const struct sf_file sf_files[] = {
     {SET_DIR, K_PRESENT},
     {ALBUMS_FILE, K_CHAR},
     {ALBUMS_SORT_FILE, K_CHAR},
+    {ALBUMS_SHOW_FILE, K_CHAR},
     {ARTISTS_SORT_FILE, K_CHAR},
     {GENRES_SORT_FILE, K_CHAR},
     {COMPOSERS_SORT_FILE, K_CHAR},
@@ -83,6 +84,7 @@ static const struct sf_file sf_files[] = {
     {SCROBBLE_FILE, K_CHAR},
     {SCROBBLE_AUTO_FILE, K_CHAR},
     {SEARCH_RECENT_FILE, K_LINES},
+    {FAVALB_FILE, K_LINES},
     {RD_VIEW_FILE, K_CHAR},
     {RD_RECENT_FILE, K_PRESENT},
     {REBUILD_FILE, K_PRESENT},

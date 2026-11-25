@@ -141,7 +141,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 - One reader serves every one-character file below: `set_read(path, default)` (`patch/home.c`) returns the
   character of a file that is exactly `x` or `x\n`, and the default for a missing file, an empty one or
   anything longer. The values in the table are those characters. `home-menu`, `pulldown-tiles`,
-  `search-history` and the boot guard's `m1plus-start` have their own parsers.
+  `search-history`, `favourite-albums` and the boot guard's `m1plus-start` have their own parsers.
 - Feature settings live in `/mnt/data/m1plus/` (`SET_DIR`). `home_write_atomic` makes the folder when a
   write finds it missing and fsyncs it after the rename.
 - The boot guard's files stay directly in `/mnt/data/` (`m1plus-start`, `m1plus-run`, `m1plus-bad`,
@@ -152,6 +152,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | File | Setting | Values / default |
 |---|---|---|
 | `albums-sort` | Albums order | one character: `0` Title, `1` Artist, `2` Recently Added, `3` Year, or `a` .. `d` for the same order reversed; missing/other Artist, not reversed ([albums](albums.md#album-order-and-initial-selection)) |
+| `albums-show` | Albums > Show | `1` Favorites; missing/other every album ([favalbums](favalbums.md)) |
 | `albums-view` | Albums view | `0` list; missing/other grid |
 | `appearance-accent` | Accent | one digit, the index 0 Neutral (default) .. 6 Champagne; missing/other Neutral ([accent](accent.md)) |
 | `appearance-background` | Background | `0` Black (default), `1` Tinted; missing/other Black ([accent](accent.md)) |
@@ -167,6 +168,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `covers-rebuild` | Rebuild Covers request | exists while requested; written as `1\n`; removed when Home's cover build completes ([homecover](homecover.md#rebuild-covers)) |
 | `coverflow-landscape` | Cover Flow Landscape | `1` landscape; missing/other portrait ([coverflow](coverflow.md)) |
 | `coverflow-volume-keys` | Cover Flow Volume Buttons | `1` the volume buttons step Cover Flow; missing/other off (the default) ([coverflow](coverflow.md) "Volume buttons") |
+| `favourite-albums` | Favourite albums | up to 500 lines `album<TAB>artist`, newest first; malformed lines skipped ([favalbums](favalbums.md)) |
 | `folders-sort` | Folders order | `0` Name, `1` Date Modified, `2` Type, or `a` `b` `c` for the same order reversed; missing/other Name A-Z; one order for every level ([folders](folders.md)) |
 | `home-daily-mix` | Daily Mix | `0` off; missing/other on ([dailymix](dailymix.md)) |
 | `home-menu` | Main Menu / Extras | item ids in order, optional `-` then the hidden ids; invalid = defaults ([menu](menu.md)) |
@@ -365,7 +367,7 @@ as the page opens; a refresh on coming back reads nothing, and there is no timer
   `m1plus-off` present or missing).
 - **Card 2:** `m1plus/` (present or missing), then one row per file in it. A one-character setting shows
   its character (`other` for anything longer, `empty`); `home-menu` and `pulldown-tiles` their first 12
-  characters; `playback-eq` (binary) present or missing; `search-history` its line count; the two rebuild
+  characters; `playback-eq` (binary) present or missing; `search-history` and `favourite-albums` their line counts; the two rebuild
   requests present or missing; an absent file reads `missing`.
 - **Delete.** Only setting-file rows are tappable (`ACT_SFDEL`), and only while their file is there. A tap
   asks "Delete this settings file?"; Yes calls `setfiles_delete`, which unlinks that one file, reads that
