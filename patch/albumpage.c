@@ -524,6 +524,7 @@ static void ab_cp_arm(void) { ls_cover_poll(&ab.cp, ab.win, ab_cp_ask, ab_cp_spi
 
 static int ab_on_dur(const void *unused);
 static void ab_foot(void);
+static void ab_texts(void);
 
 /* The footer under the last row, its own block at the number column's left edge (AB_NUM_X): "13 tracks, 49 minutes", AB_FOOT_GAP under the last row, only when the duration is
  * known; otherwise hidden and no band is kept. The content grows by AB_FOOT_GAP + AB_FOOT_TEXT_H + AB_FOOT_PAD when it appears; the scroll offset is untouched. */
@@ -541,6 +542,7 @@ static void ab_foot(void) {
     }
     widget_set_visible(ab.foot, ab.count != 0 && ab.dur != 0, 0); /* (never sensitive: the label takes no touch) */
     ab_size();
+    if (ab.dur) ab_texts(); /* (the header's count line gains the length) */
 }
 
 /* The album's total from the table, or its missing tracks queued for the worker. The line is rewritten when the total became known. */
@@ -627,18 +629,22 @@ static const char *ab_artist(void) {
     return (const char *)ab.ci + (ab.cls == CLASS_14 ? CLASSINFO_ARTIST_14 : CLASSINFO_ARTIST);
 }
 
-/* "1959 . 8 tracks" when a track carries a year (the first that does), else "8 tracks". */
+/* "1959 . 8 tracks" when a track carries a year (the first that does), else "8 tracks"; ". 46 min" after it once the album's length is known (dur_short). */
 static void ab_meta(char *out, unsigned size) {
     int year = 0;
     unsigned o = 0, i;
-    char count[48];
+    char count[48], len[48];
     for (i = 0; ab.list && i < ab.count && !year; ++i) {
         year = I(deque_at(ab.list, i), REC_YEAR);
         if (year < 1000 || year > 2999) year = 0;
     }
     m1_fmt(count, sizeof count, TR(ab.count == 1 ? "%d track" : "%d tracks"), (int)ab.count);
     if (year) o = (unsigned)snprintf(out, size, "%d \xc2\xb7 ", year);
-    snprintf(out + o, size - o, "%s", count);
+    o += (unsigned)snprintf(out + o, size - o, "%s", count);
+    if (ab.dur && o < size) {
+        dur_short(len, sizeof len, ab.dur);
+        snprintf(out + o, size - o, " \xc2\xb7 %s", len);
+    }
 }
 
 /* The label's colour: the fill; on a light page (pal_light) a coloured fill at AB_LABEL_DIM % of each channel, since the accent alone keeps 1.0..2.9:1 on the paper (Neutral's
@@ -650,33 +656,20 @@ static unsigned ab_label_color(void) {
     return out;
 }
 
-/* The meta line with the album's record label after it (the first track's, labels.h; the stock library's page only): "1959 . 8 tracks . " in ab_meta, the label in ab_label in the
- * accent (ab_label_color), the pair centred on the line where ab_meta is; a label wider than the room the year and count leave is cut there (the widget's ellipsis). 0 when there is
- * no label to show (none, no table, no ab_label, the tracks not read): the caller puts today's line back. */
+/* The album's record label (the first track's, labels.h; the stock library's page only) on its own line under the artist, in ab_label in the accent (ab_label_color), cut with
+ * the widget's ellipsis; the year and count stay on their line under it. 0 when there is no label to show (none, no table, no ab_label, the tracks not read): the caller moves the
+ * year and count up to the label's line. */
 static int ab_label_line(const char *line) {
-    char head[104];
     const char *l;
-    const unsigned *t;
-    int hw, lw, x;
     unsigned v[4]; /* value_t: the uint32 at 8 */
     ab.lb[0] = 0;
     if (!ab.hlabel || !ab.lbheld || ab.wait || !ab.count || !ab.list || !*line) return 0;
     l = lb_path(cc_str(deque_at(ab.list, 0), REC_PATH));
     if (!l || !*l) return 0;
-    snprintf(head, sizeof head, "%s \xc2\xb7 ", line);
-    widget_set_text_utf8(ab.hmeta, head);
+    widget_set_text_utf8(ab.hmeta, line);
+    widget_move(ab.hmeta, AH_TEXT_X, AH_META_Y);
+    widget_resize(ab.hmeta, AH_TEXT_W, AH_META_H);
     widget_set_text_utf8(ab.hlabel, l);
-    t = widget_get_text(ab.hmeta);
-    hw = t ? m1_text_w(ab.hmeta, t) : 0;
-    t = widget_get_text(ab.hlabel);
-    lw = t ? m1_text_w(ab.hlabel, t) : 0;
-    if (hw <= 0 || lw <= 0 || hw >= AH_TEXT_W) return 0;
-    if (lw > AH_TEXT_W - hw) lw = AH_TEXT_W - hw; /* (the label is cut, never the year and count) */
-    x = AH_TEXT_X + (AH_TEXT_W - hw - lw) / 2;
-    widget_move(ab.hmeta, x, AH_META_Y);
-    widget_resize(ab.hmeta, hw, AH_META_H);
-    widget_move(ab.hlabel, x + hw, AH_META_Y);
-    widget_resize(ab.hlabel, lw, AH_META_H);
     memset(v, 0, sizeof v);
     value_set_uint32(v, ab_label_color());
     widget_set_style(ab.hlabel, "normal:text_color", v);
@@ -703,7 +696,7 @@ static void ab_texts(void) {
         ab_meta(line, sizeof line);
     if (ab_label_line(line)) return;
     widget_set_text_utf8(ab.hmeta, line);
-    widget_move(ab.hmeta, AH_TEXT_X, AH_META_Y);
+    widget_move(ab.hmeta, AH_TEXT_X, AH_LABEL_Y); /* (no label: the year and count take its line) */
     widget_resize(ab.hmeta, AH_TEXT_W, AH_META_H);
     if (ab.hlabel) m1_show(ab.hlabel, 0);
 }
@@ -977,12 +970,13 @@ static void ab_on_hold(int row) {
     if (ab.view && !ab.select && (unsigned)row < ab.count) ab_open_menu(row);
 }
 
-/* The press or release is on the meta line's band (under the artist, over the pills; the whole width) while the line names a label, out of select mode. */
+/* The press or release is on the label's band (under the artist, over the pills, right of the cover: the label's and the count's lines, 46 px) while the header names a label,
+ * out of select mode. */
 static int ab_on_label(void *e) {
     int pt[2];
     if (!ab.lb[0] || ab.select) return 0;
     grid_ev_local(ab.view, e, pt);
-    return pt[1] >= AH_ARTIST_Y + AH_ARTIST_H && pt[1] < AH_BTN_Y;
+    return pt[0] >= AH_ART_X + AH_ART && pt[1] >= AH_ARTIST_Y + AH_ARTIST_H && pt[1] < AH_BTN_Y;
 }
 
 static int ab_on_move(void *ctx, void *e) {

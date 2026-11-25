@@ -1399,10 +1399,10 @@ def build_album_page(page):
         for st in ('normal', 'disable', 'focused'):
             styled(lab, (st,), 'font_size', str(px))
             styled(lab, (st,), 'text_color', colour)
-            styled(lab, (st,), 'text_align_h', 'center')
+            styled(lab, (st,), 'text_align_h', 'left')   # the compact header: the lines left-aligned at the cover's right
         kids.append(lab)
-    # the album's record label after the meta line's text, in the accent (patch/albumpage.c ab_texts places, colours and shows it; the Neutral fill here): cut with an ellipsis, never scrolled
-    kids.append(hidden(scroll_text('ab_label', o['AH_TEXT_X'], o['AH_META_Y'], o['AH_TEXT_W'], o['AH_META_H'], 15, '#EEEEEC', 'left')))
+    # the album's record label on its own line under the artist, in the accent (patch/albumpage.c ab_texts colours and shows it; the Neutral fill here): cut with an ellipsis, never scrolled
+    kids.append(hidden(scroll_text('ab_label', o['AH_TEXT_X'], o['AH_LABEL_Y'], o['AH_TEXT_W'], o['AH_LABEL_H'], 15, '#EEEEEC', 'left')))
     kids.append(ab_button('btn_shuffle', o['AH_SHUF_X'], o['AH_SHUF_W'], 'ah_shuffle', 'ah_shuffle_down'))
     kids.append(ab_button('btn_play', o['AH_PLAY_X'], o['AH_PLAY_W'], 'ah_pill', 'ah_pill_down'))
     pair = o['AH_PILL_GLYPH'] + o['AH_PILL_GAP'] + AB_PLAY_TEXT_W

@@ -258,28 +258,30 @@
  * (@0x5edfc4) writes it from taglib_tag_year. There is no duration column (time / time_end are CUE offsets, 0 for ordinary files,
  * @0x5edb88): the page's total comes from the durations table (patch/durations.c). CLASSINFO_ALL_SONGS: the byte loadAlbumdetailList sets in the browsing record for the stock
  * All songs row (0xff01, @0x4eebec).
- * Geometry in the window (320 wide, the lines centred on x 160): the cover AH_ART square at (AH_ART_X, AH_ART_Y) with its four AH_CORNER px
- * corners cut; the title, artist and "year . N tracks" lines centred in AH_TEXT_W; the round Shuffle (AH_SHUF_W) and the Play
- * pill (AH_PLAY_W) centred as a pair; the track rows follow at AH_HDR_H. The list starts at the window's top (the glass controls
- * sit over it), so the header's first rows are padding.
+ * Geometry in the window (320 wide), the compact header: the cover AH_ART square at (AH_ART_X, AH_ART_Y) with its four AH_CORNER px
+ * corners cut; at its right, from AH_TEXT_X (12 px after it) and AH_TEXT_W wide (to the scroll bar), the title, the artist, the record
+ * label (AH_LABEL_Y, in the accent) and "year . N tracks . M min" left-aligned (with no label the count line takes the label's place);
+ * under the cover the round Shuffle (AH_SHUF_W) and the Play pill (AH_PLAY_W) centred as a pair; the track rows follow at AH_HDR_H. The
+ * list starts at the window's top (the glass controls sit over it), so the header's first rows are padding.
  */
 #define REC_YEAR 0x30
 #define CLASSINFO_ALL_SONGS 8
-#define AH_ART 160
-#define AH_ART_X 80
-#define AH_ART_Y 50
+#define AH_ART 96
+#define AH_ART_X 16
+#define AH_ART_Y 56             /* 6 px under the glass controls' 50 */
 #define AH_CORNER 10
-#define AH_TEXT_X 17
-#define AH_TEXT_W 286
-/* vertical rhythm (tools/ah_ink.py, measured ink): cover bottom -> title capitals 16, title baseline -> artist capitals 9,
- * artist baseline -> year digits 9, year baseline -> pill top 16; the label rects are their font size high */
-#define AH_TITLE_Y 224
+#define AH_TEXT_X 124           /* AH_ART_X + AH_ART + 12 */
+#define AH_TEXT_W 182           /* to x 306, before the scroll bar strip (the scroll_view is 310 wide) */
+/* the four lines, their font size high, stacked in the cover's band (62 .. 143 of 56 .. 152) */
+#define AH_TITLE_Y 62
 #define AH_TITLE_H 22
-#define AH_ARTIST_Y 247
+#define AH_ARTIST_Y 86
 #define AH_ARTIST_H 18
-#define AH_META_Y 267
+#define AH_LABEL_Y 108
+#define AH_LABEL_H 15
+#define AH_META_Y 128
 #define AH_META_H 15
-#define AH_BTN_Y 292
+#define AH_BTN_Y 164            /* AH_ART_Y + AH_ART + 12 */
 #define AH_BTN_H 44
 #define AH_SHUF_X 42
 #define AH_SHUF_W 44
@@ -291,9 +293,9 @@
 /* The pill's glyph and text: the AH_PILL_GLYPH px glyph, AH_PILL_GAP px, then the measured text, centred as a pair in the pill. */
 #define AH_PILL_GLYPH 16
 #define AH_PILL_GAP 8
-/* The header ends 12 px under the Play pill (drawn y 294..334, the touch rectangle AH_BTN_Y 292 + 44 is 2 px taller): the first track row
+/* The header ends 12 px under the Play pill (drawn y 166..206, the touch rectangle AH_BTN_Y 164 + 44 is 2 px taller): the first track row
  * starts there. A playlist's and the Daily Mix page keep the same 12 px gap under their pills. */
-#define AH_HDR_H 346
+#define AH_HDR_H 218
 /* Now Playing opens like a track tap (pod_open_player, patch/songops.c): the widget name field the stock pop loop compares
  * (@0x525920 lw a0, 0x10(top)), and at most POP_MAX pages popped. */
 #define WIDGET_NAME 0x10
@@ -301,13 +303,13 @@
 #define POP_MAX 16
 /* The cover tint (the album page, the Podcasts Show level; tools/mod_icons.py ah_tint): the window colour is the cover's tone (m1_tone,
  * the constants of Now Playing's) under a black gradient image, ah_tint.png (a window sized child of the page window, first,
- * insensitive), whose alpha runs from AH_TINT_A_TOP on window row 0 to AH_TINT_A_BOT on row AH_TINT_ROWS - 1 (the end of
- * the header: AH_HDR_H) and stays there below (200: the deep tint, 78 % dark), so the transparent track rows and the scroll bar
+ * insensitive), whose alpha runs from AH_TINT_A_TOP on window row 0 to AH_TINT_A_BOT on row AH_TINT_ROWS - 1 (the stock
+ * header's end; the compact album header ends earlier, AH_HDR_H, and its first rows sit on the ramp's end) and stays there below (200: the deep tint, 78 % dark), so the transparent track rows and the scroll bar
  * strip show a deep version of the cover colour. AH_WIN_H: the window's height. */
 #define AH_WIN_H 450
 #define AH_TINT_A_TOP 64
 #define AH_TINT_A_BOT 200
-#define AH_TINT_ROWS 346        /* AH_HDR_H: the ramp ends with the header */
+#define AH_TINT_ROWS 346        /* the stock album header's height (the Podcasts Show level's ramp too) */
 /* The tone cache (patch/common.c): entries of {key, tone, stamp}, 12 bytes each. The album page names its album as the stock
  * header does: classinfo + 0xd the title, the artist at +0x10d (+0x20d when g_class_type is 0xff14, @0x524b00). */
 #define TONE_CACHE_N 64
@@ -316,7 +318,7 @@
 #define CLASSINFO_ARTIST_14 0x20d
 #define CLASS_14 0xff14
 /* Our album page (patch/albumpage.c, docs/modules/album-page.md; ui/m1plus_album.bin, tools/pod_ui.py build_album_page, which reads this file and must equal it): the
- * header numbers (AH_*: the cover at (AH_ART_X, AH_ART_Y) with AH_CORNER px corners, the lines at AH_TITLE_Y / AH_ARTIST_Y / AH_META_Y, the Shuffle disc and the Play pill at
+ * header numbers (AH_*: the cover at (AH_ART_X, AH_ART_Y) with AH_CORNER px corners, the lines at AH_TITLE_Y / AH_ARTIST_Y / AH_LABEL_Y / AH_META_Y, the Shuffle disc and the Play pill at
  * AH_BTN_Y, the rows from AH_HDR_H) in a list that is the whole window (AH_WIN_H, the glass controls float over it). A row is LIST_ROW_H high: the track's number (right aligned in
  * ROW_NUM_W, ROW_NUM_W3 from 100) from x AB_NUM_X, the title AB_NUM_GAP after it to AB_TEXT_END, both in a AB_TEXT_H high line AB_TEXT_Y down the row; the press fill and the 1 px
  * hairline are translucent white over the tint (AB_PRESS, AB_HAIR) across AB_ROW_W (the list less its scroll bar). The select mode's glass buttons (the all / none toggle at

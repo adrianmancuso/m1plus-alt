@@ -339,3 +339,16 @@ void dur_text(char *out, unsigned size, unsigned sec) {
                          : (m == 1 ? "%d hours, %d minute" : "%d hours, %d minutes")),
                (int)h, (int)m);
 }
+
+void dur_short(char *out, unsigned size, unsigned sec) {
+    unsigned m = (sec + 30) / 60, h;
+    if (m < 1) m = 1;
+    h = m / 60;
+    m %= 60;
+    if (!h)
+        m1_fmt(out, size, TR("%d min"), (int)m);
+    else if (!m)
+        m1_fmt(out, size, TR("%d h"), (int)h);
+    else
+        dur_subst2(out, size, TR("%d h %d min"), (int)h, (int)m);
+}

@@ -42,6 +42,8 @@ int dur_probe(const char *path);
 void dur_subst(char *out, unsigned size, const char *f, int n, const char *s1, const char *s2);
 /* "49 minutes", "1 hour, 12 minutes" (rounded to the minute, at least one) in the page's language. */
 void dur_text(char *out, unsigned size, unsigned sec);
+/* "46 min", "2 h", "2 h 53 min" (rounded the same way): the album page header's short form. */
+void dur_short(char *out, unsigned size, unsigned sec);
 /* Settings > Developer > Clear Track Durations: the file is deleted and the table held in memory (if any) emptied. */
 void dur_clear(void);
 /* Settings > Developer > Cache, Measured Tracks: the table's header (magic, count) and file size are read here, once as the page opens and

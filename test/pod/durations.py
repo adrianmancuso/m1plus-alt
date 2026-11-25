@@ -334,17 +334,17 @@ def album_tests(ctx):
     # every length known: the total is in the line at once, no worker
     m = album_with_files(); known(m)
     AP.open_album(m)
-    expect(both(m) == '1959 · 8 tracks|8 tracks, 46 minutes', f'known durations: "year · N tracks, M minutes" ({both(m)})')
+    expect(both(m) == '1959 · 8 tracks · 46 min|8 tracks, 46 minutes', f'known durations: the header "year · N tracks · M min", the footer "N tracks, M minutes" ({both(m)})')
     expect('pthread_create' not in m.names() and build_state(m)['jobs'] == 0 and not [c for c in m.calls if c[0] == 'timer_add' and c[1] == DURS], 'and nothing is measured')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
     # a long album: hours; one track: singular
     m = album_with_files(); known(m, secs=[1300] * 8)
     m.measure = lambda t: 6 * len(t)
-    AP.open_album(m); expect(both(m) == '1959 · 8 tracks|8 tracks, 2 hours, 53 minutes', f'10400 s: hours and minutes ({both(m)})'); m.call(PSYMS['ab_on_destroy'], count=4000000)
+    AP.open_album(m); expect(both(m) == '1959 · 8 tracks · 2 h 53 min|8 tracks, 2 hours, 53 minutes', f'10400 s: hours and minutes ({both(m)})'); m.call(PSYMS['ab_on_destroy'], count=4000000)
     m = album_with_files(n=1); known(m, n=1)
-    AP.open_album(m); expect(both(m) == '1959 · 1 track|1 track, 3 minutes', f'one track: singular ({both(m)})'); m.call(PSYMS['ab_on_destroy'], count=4000000)
+    AP.open_album(m); expect(both(m) == '1959 · 1 track · 3 min|1 track, 3 minutes', f'one track: singular ({both(m)})'); m.call(PSYMS['ab_on_destroy'], count=4000000)
     m = album_with_files(year=0); known(m)
-    AP.open_album(m); expect(both(m) == '8 tracks|8 tracks, 46 minutes', f'no year: "{both(m)}"'); m.call(PSYMS['ab_on_destroy'], count=4000000)
+    AP.open_album(m); expect(both(m) == '8 tracks · 46 min|8 tracks, 46 minutes', f'no year: "{both(m)}"'); m.call(PSYMS['ab_on_destroy'], count=4000000)
 
     # CUE tracks with both ends add up without the table; the last one is the file's length less its start
     m = album_with_files(n=3)
@@ -352,7 +352,7 @@ def album_tests(ctx):
     m.files['/mnt/mmc/m/0.flac'] = 777
     m.fs[DUR] = table([('/mnt/mmc/m/0.flac', 777, 2100)])
     AP.open_album(m)
-    expect(both(m) == '1959 · 3 tracks|3 tracks, 35 minutes', f'CUE image of 2100 s in three tracks: 600 + 900 + 600 s = 35 minutes ({both(m)})')
+    expect(both(m) == '1959 · 3 tracks · 35 min|3 tracks, 35 minutes', f'CUE image of 2100 s in three tracks: 600 + 900 + 600 s = 35 minutes ({both(m)})')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
     m = album_with_files(n=3)
     for i, (s, e) in enumerate(((0, 600), (600, 1500), (1500, 0))): m.setword(m.songs[i] + O['REC_CUE_START'], s); m.setword(m.songs[i] + O['REC_CUE_END'], e); m.setword(m.songs[i] + O['REC_PATH'], m.cstr('/mnt/mmc/m/0.flac'))
@@ -373,7 +373,7 @@ def album_tests(ctx):
     m.call(PSYMS['cc_worker'], count=40000000)
     new = fired(m, 'ab_on_dur', 80000000)
     expect([c for c in new if c[0] == 'pthread_join'] and build_state(m)['jobs'] == 0 and not [c for c in new if c[0] == 'timer_add' and c[1] == DURS], 'the worker done: joined, the set freed, no more polls')
-    expect(both(m) == '1959 · 8 tracks|8 tracks, 46 minutes', f'the line now has the total ({both(m)})')
+    expect(both(m) == '1959 · 8 tracks · 46 min|8 tracks, 46 minutes', f'the line now has the total ({both(m)})')
     ents = parse(m.fs[DUR])
     expect(ents is not None and len(ents) == 8 and sorted((k, sz, t) for k, sz, t in ents) == sorted((key(f'/mnt/mmc/m/{i}.flac'), SIZES[i], SECS[i]) for i in range(8)), 'and the measured durations were saved to the table')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
@@ -381,7 +381,7 @@ def album_tests(ctx):
     m.present |= set(); m.calls = []
     m2 = album_with_files(); m2.fs[DUR] = m.fs[DUR]
     AP.open_album(m2)
-    expect(both(m2) == '1959 · 8 tracks|8 tracks, 46 minutes' and 'pthread_create' not in m2.names(), 'opened again: the total at once, nothing measured')
+    expect(both(m2) == '1959 · 8 tracks · 46 min|8 tracks, 46 minutes' and 'pthread_create' not in m2.names(), 'opened again: the total at once, nothing measured')
     m2.call(PSYMS['ab_on_destroy'], count=4000000)
 
     # only the missing tracks are measured; a track whose size changed is missing
@@ -392,7 +392,7 @@ def album_tests(ctx):
     expect(sorted(j[0] for j in jobs) == ['/mnt/mmc/m/3.flac', '/mnt/mmc/m/5.flac'], f'one track absent, one with another size: just those two ({[j[0] for j in jobs]})')
     m.call(PSYMS['cc_worker'], count=40000000); fired(m, 'ab_on_dur', 80000000)
     ents = {k: (sz, t) for k, sz, t in parse(m.fs[DUR])}
-    expect(both(m) == f'1959 · 8 tracks|8 tracks, {(sum(SECS[i] + (99 if i not in (3, 5) else 0) for i in range(8)) + 30) // 60} minutes' and ents[key('/mnt/mmc/m/3.flac')] == (SIZES[3], SECS[3]) and ents[key('/mnt/mmc/m/0.flac')] == (SIZES[0], SECS[0] + 99),
+    expect(both(m) == '1959 · 8 tracks · {0} min|8 tracks, {0} minutes'.format((sum(SECS[i] + (99 if i not in (3, 5) else 0) for i in range(8)) + 30) // 60) and ents[key('/mnt/mmc/m/3.flac')] == (SIZES[3], SECS[3]) and ents[key('/mnt/mmc/m/0.flac')] == (SIZES[0], SECS[0] + 99),
            f'the two were measured, the others kept ({both(m)})')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
 
@@ -458,7 +458,7 @@ def footer_tests(ctx):
     m = album_with_files(); known(m)
     AP.open_album(m)
     f = m.widgets['ab_foot']
-    expect(foot(m) == '8 tracks, 46 minutes' and meta(m) == '1959 · 8 tracks', f'the footer reads "8 tracks, 46 minutes", the header line is as before ({foot(m)!r}, {meta(m)!r})')
+    expect(foot(m) == '8 tracks, 46 minutes' and meta(m) == '1959 · 8 tracks · 46 min', f'the footer reads "8 tracks, 46 minutes", the header line has the short total ({foot(m)!r}, {meta(m)!r})')
     expect(('widget_move', f, X, rows_end + GAP) in m.calls and ('widget_resize', f, 320 - X - 10, LINE) in m.calls, f'at x {X} (the number column), {GAP} px under the last row, {LINE} px high')
     expect(vh(m) == rows_end + GAP + LINE + PAD, f'the scroll height includes it and the {PAD} px under it ({vh(m)})')
     expect(('widget_set_sensitive', f, 1) not in m.calls and m.props.get((f, 'visible')) == 1, 'it is shown and never made sensitive')
@@ -469,7 +469,7 @@ def footer_tests(ctx):
     for i in range(130): m.files[f'/mnt/mmc/m/{i}.flac'] = 10_000_000 + i
     m.fs[DUR] = table([(f'/mnt/mmc/m/{i}.flac', 10_000_000 + i, 200) for i in range(130)])
     AP.open_album(m)
-    expect(('widget_move', m.widgets['ab_foot'], X, HDR + 130 * ROW + GAP) in m.calls and foot(m) == '130 tracks, 7 hours, 13 minutes', f'130 tracks: the footer is still at x {X} ({foot(m)!r})')
+    expect(('widget_move', m.widgets['ab_foot'], X, HDR + 130 * ROW + GAP) in m.calls and foot(m) == '130 tracks, 7 hours, 13 minutes' and meta(m) == '1959 · 130 tracks · 7 h 13 min', f'130 tracks: the footer is still at x {X} ({foot(m)!r}, {meta(m)!r})')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
 
     # unknown (the worker is held by another owner): no footer, no band
