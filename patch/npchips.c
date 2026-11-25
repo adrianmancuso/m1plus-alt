@@ -2,13 +2,14 @@
  *
  * Under a smaller cover (np_art_small), a row of the recent playlists (picker_recent, newest first, then the stock list's order) as chips, and a "+" that opens the
  * picker on the playing song. A tap on a chip adds the song to that playlist (the stock row add, as dp_save: checkPlayListExist, getPlayListMaxId, addPlayList), checks the
- * chip and makes it the newest recent playlist; a tap on a checked chip takes the song out of that playlist alone (so_playlist_remove). The check is the song's real
+ * chip and makes it the newest recent playlist; a tap on a checked chip takes the song (every copy of it) out of that playlist alone (so_playlist_remove). The check is the song's real
  * membership (checkPlayListExist per chip), read when the track changes. The row is there only for a local song while at least one playlist exists: podcasts, audiobooks,
  * server tracks, streams and the radio keep the stock layout, with the row hidden and insensitive.
  *
  * Page scoped: the page's tick and window events (patch/nowplaying.c) drive it, on the UI thread. The playlists are read (loadLocalClassList, the browsing class,
  * classinfo[0..1] and the navigation title put back after it, as dp_look) when the page starts and each time it comes back to the front; a track change costs one
- * checkPlayListExist per chip; a tap one database write. A page without the whole row (np_chips, np_chip0..2, np_chip_add and their _t pills) is left as it is. */
+ * checkPlayListExist per chip; a tap one database write (a removal then one checkPlayListExist, the chip's state is what the table holds; a tap after a track change no
+ * tick has seen first reads that song's membership). A page without the whole row (np_chips, np_chip0..2, np_chip_add and their _t pills) is left as it is. */
 #include "offsets.inc"
 #include "stock.h"
 #include "common.h"
@@ -136,13 +137,19 @@ static void nc_load(void) {
     nc_layout();
 }
 
-/* Whether rec is in each chip's playlist (stock's own test, on a copy of the record). */
-static void nc_check(void *rec) {
+/* Whether rec is in chip k's playlist (stock's own test, on a copy of the record). */
+static int nc_in(int k, void *rec) {
     unsigned char copy[REC_SIZE];
-    int k;
     memcpy(copy, rec, REC_SIZE);
+    return checkPlayListExist(copy, nc.id[k]) != 0;
+}
+
+/* Whether rec is in each chip's playlist, for the song with track key key. */
+static void nc_check(void *rec, unsigned key) {
+    int k;
+    nc.key = key;
     for (k = 0; k < nc.n; ++k) {
-        nc.in[k] = checkPlayListExist(copy, nc.id[k]) != 0;
+        nc.in[k] = nc_in(k, rec);
         nc_look(k);
     }
 }
@@ -162,6 +169,7 @@ static int nc_add(int pid, void *rec) {
 static int nc_on_chip(void *ctx, void *e) {
     int k = (int)(long)ctx;
     void *rec = cc_playing();
+    unsigned key;
     (void)e;
     if (!nc.ok || !nc.on || !nc_applies(rec)) return RET_OK;
     if (k == NC_N) { /* "+": the picker on the song; the chips are read again when the page is back in front */
@@ -169,8 +177,12 @@ static int nc_on_chip(void *ctx, void *e) {
         return RET_OK;
     }
     if (k < 0 || k >= nc.n) return RET_OK;
+    key = mb_track_key(rec);
+    if (key != nc.key) nc_check(rec, key); /* the track changed since the last tick: its own membership decides */
     if (nc.in[k]) {
-        if (so_playlist_remove(nc.id[k], rec)) nc.in[k] = 0; /* a failed delete leaves the chip checked */
+        /* what is there now: a failed delete, or one that matched no row, leaves the chip checked */
+        so_playlist_remove(nc.id[k], rec);
+        nc.in[k] = nc_in(k, rec);
     } else if (nc_add(nc.id[k], rec)) {
         nc.in[k] = 1;
         picker_note(nc.id[k]); /* the newest recent playlist (the chips keep their places while the page is up) */
@@ -225,10 +237,7 @@ void nc_tick(void) {
     }
     if (!on) return;
     key = mb_track_key(rec);
-    if (key != nc.key) {
-        nc.key = key;
-        nc_check(rec);
-    }
+    if (key != nc.key) nc_check(rec, key);
 }
 
 void nc_refresh(void) {

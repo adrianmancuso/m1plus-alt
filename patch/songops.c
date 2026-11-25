@@ -147,7 +147,8 @@ static int so_set_path(int id, const char *path) {
 }
 
 /* The song rec out of the playlist pid alone: its row there (the columns checkPlayListExist matches: the file name, the path, the CUE start and end) deleted with
- * a `delete from playlist where id > 100 and cd_num=..` through toolsUpdateDbTable (stock's deleteMusicFromPlaylist takes it out of every playlist). 1 when it ran. */
+ * a `delete from playlist where id > 100 and cd_num=..` through toolsUpdateDbTable (stock's deleteMusicFromPlaylist takes it out of every playlist); every copy of the song
+ * in that playlist goes. 1 when it ran, matched rows or not: the caller reads membership again. */
 int so_playlist_remove(int pid, void *rec) {
     static const char head[] = "delete from playlist where id > 100 and cd_num=";
     const char *name = cc_str(rec, REC_NAME), *path = cc_str(rec, REC_PATH);

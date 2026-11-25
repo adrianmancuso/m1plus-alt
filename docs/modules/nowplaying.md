@@ -55,7 +55,10 @@ high). The page's tick, start, return to the front and end drive it; there is no
   `getPlayListMaxId`, `addPlayList`), checks the chip and makes the playlist the newest recent
   one (`picker_note`). A checked chip removes the song from that playlist only
   (`so_playlist_remove`: one `delete from playlist where id > 100 and cd_num=..` on the columns
-  `checkPlayListExist` matches). A failed write leaves the chip as it was. "+" opens the picker on
+  `checkPlayListExist` matches, so every copy of the song in that playlist goes), then reads
+  membership again: the chip shows what the table holds. A tap after a track change the tick has
+  not seen yet reads the new song's membership first. A failed add leaves the chip as it was.
+  "+" opens the picker on
   the song (`picker_open_one`). Chips keep their places while the page is up.
 - **Checked state.** A checked pill is white with `#111111` text, otherwise `#FFFFFF2E` with
   white text. Membership is `checkPlayListExist` per chip, read when the track key changes.

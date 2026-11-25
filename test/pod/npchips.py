@@ -124,6 +124,19 @@ def run(ctx):
     expect(on(m, 1)[-1:] == [O['NC_ON_BG']], 'added again')
     m.calls = []; m.click('np_chip1')
     expect(not on(m, 1) and [r for r in m.pl_rows if r[1] == 2], 'a failed remove leaves the chip checked')
+    # a track change no tick has seen yet: the tap reads the new song's membership first
+    m = machine(NP, recent=b'1\n2\n'); m.pl_rows = [(101, 2, SONG['path'], 'Song')]; m.init()
+    other = m.record(title='Other', path='/mnt/mmc/a/2.flac', name='2.flac', rid=8); m.play([other], 0); m.calls = []
+    m.click('np_chip1')
+    add = [c for c in m.calls if c[0] == 'addPlayList']
+    expect(add == [('addPlayList', 102, 2, '/mnt/mmc/a/2.flac', 'Other')] and on(m, 1)[-1:] == [O['NC_ON_BG']] and not any(c[0] == 'toolsUpdateDbTable' for c in m.calls),
+           f'the stale check of the last song does not turn the tap into a remove: the new song is added and the chip checked ({add})')
+    # a delete that ran but matched no row: the chip shows the song's real membership
+    m = machine(NP, recent=b'1\n2\n'); m.pl_rows = [(101, 2, SONG['path'], 'Song')]; m.init(); m.delete_matches_none = True; m.calls = []
+    m.click('np_chip1')
+    expect(any(c[0] == 'toolsUpdateDbTable' for c in m.calls) and on(m, 1)[-1:] != [O['NC_OFF_BG']] and [r for r in m.pl_rows if r[1] == 2],
+           'a remove that took no row out leaves the chip checked (membership is read after the delete)')
+    m = machine(NP, recent=b'1\n2\n'); m.init()
     # the + chip opens the picker on the playing song
     m.calls = []; m.click('np_chip_add')
     expect(('picker_open_one', O['CLASS_ALL_SONGS']) in m.calls, 'the + chip opens the picker on the playing song')

@@ -50,7 +50,7 @@ unsigned so_keep_ids(void *list, unsigned count, unsigned char *sel, const int *
  * with the same file name, CUE range, title, album and artist whose path is under /mnt/mmc/ and whose file is there (the first when several are); the row's fileurl becomes that song's path
  * (toolsUpdateDbTable, one row by its id). Returns how many rows were rewritten; the list in memory is not changed (the caller reads it again). */
 unsigned so_relink(void *list, unsigned count, const unsigned char *sel);
-/* The song rec out of the playlist pid alone (Now Playing's chips): 1 when the delete ran. */
+/* The song rec (every copy) out of the playlist pid alone (Now Playing's chips): 1 when the delete ran, whether or not a row matched. */
 int so_playlist_remove(int pid, void *rec);
 /* Clean Up Playlist, the removal: each marked row leaves the playlist table by its own id (toolsDeleteItemById: this playlist's row only, never a file, never another
  * playlist's copy of the song). Returns how many rows went. */

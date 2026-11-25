@@ -896,7 +896,7 @@ class Machine:
             u_ = re.fullmatch(r"update playlist set fileurl='((?:[^']|'')*)' where id=(\d+)", sql)
             d_ = re.fullmatch(r"delete from playlist where id > 100 and cd_num=(-?\d+) and filename='((?:[^']|'')*)' and fileurl='((?:[^']|'')*)' and time=(-?\d+) and time_end=(-?\d+)", sql)
             ret = 1 if (u_ or d_) and not self.__dict__.get('update_fails') else 0xffffffff
-            if ret == 1 and d_:
+            if ret == 1 and d_ and not self.__dict__.get('delete_matches_none'):   # delete_matches_none: the statement runs (1) but its WHERE matches no row
                 self.pl_rows = [r for r in self.pl_rows if not (r[0] > 100 and r[1] == int(d_.group(1)) and r[2] == d_.group(3).replace("''", "'"))]
             elif ret == 1:
                 for rows in self.playlist_songs.values():
