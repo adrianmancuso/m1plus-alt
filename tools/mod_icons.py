@@ -380,7 +380,7 @@ NP = {'np_play': ('pil:play', 44, 0, 'fg', 'np_play_down'), 'np_pause': ('pil:pa
       'mb_glass': ('pil:glass', (304, 56), 0, 'fg', 'mb_glass_down'),
       'lk_card': ('pil:glass_card', (288, 334), 0, 'fg', None),
       'pl_glass': ('pil:glass_menu', (72, 200), 0, 'fg', None),
-      'vs_glass7': ('pil:glass_viewsort', (72, 350), 0, 'fg', None), 'vs_glass6': ('pil:glass_viewsort6', (72, 300), 0, 'fg', None),
+      'vs_glass8': ('pil:glass_viewsort8', (72, 400), 0, 'fg', None), 'vs_glass7': ('pil:glass_viewsort', (72, 350), 0, 'fg', None), 'vs_glass6': ('pil:glass_viewsort6', (72, 300), 0, 'fg', None),
       'vs_glass5': ('pil:glass_viewsort5', (72, 250), 0, 'fg', None), 'vs_glass4': ('pil:glass_viewsort4', (72, 200), 0, 'fg', None), 'vs_glass1': ('pil:glass_viewsort1', (72, 50), 0, 'fg', None),
       'vs_glass3': ('pil:glass_viewsort3', (72, 150), 0, 'fg', None), 'vs_glass2': ('pil:glass_viewsort2', (72, 100), 0, 'fg', None),
       'pq_glass': ('pil:glass_peqdialog', (72, 276), 0, 'fg', None),   # the band page's unsaved-changes dialog (patch/peqband.c): the Playlists menu's glass (patch3_x), 76 px of head and four 50 px buttons high
@@ -908,6 +908,7 @@ SONGS_IMAGES = {'sg_play': ('play:filled', WHITE, 14, 16), 'sg_shuffle': ('shuff
                 'sg_shuffle_on': ('shuffle', DARK_GLYPH, 16, 16), 'sg_repeat_on': ('repeat', DARK_GLYPH, 16, 16), 'sg_repeat1_on': ('repeat-1', DARK_GLYPH, 16, 16),   # the Queue page's lit buttons (#C8C8C8): a near black glyph
                 'sg_trash': ('trash', (0xFF, 0x6B, 0x6B), 16, 16), 'sg_tick': ('+check', WHITE, 14, 14),
                 'pod_ic_vslist': ('list', WHITE, None, 20), 'pod_ic_vsgrid': ('layout-grid', WHITE, None, 20), 'pod_ic_vssearch': ('search', WHITE, None, 20), 'pod_ic_vsselect': ('T:circle-check', WHITE, None, 20),
+                'pod_ic_vsfav': ('star', WHITE, None, 20), 'pod_ic_vsfaved': ('star:filled', WHITE, None, 20),   # the Albums page's Favorites row (patch/albums.c): the Show filter off, on
                 'pod_ic_vsartist': ('mic-vocal', WHITE, None, 20), 'pod_ic_vsalbumartist': ('user-star', WHITE, None, 20),
                 'pod_ic_vsrefresh': ('refresh-cw', WHITE, None, 20), 'pod_ic_vsserver': ('server', WHITE, None, 20),   # the Subsonic root's "..." card (patch/ndroot.c): Sync Now, Server Settings
                 'pod_ic_vsdownload': ('download', WHITE, None, 20),   # the Subsonic album page's "..." card (patch/albumpage.c): Download Album
@@ -1519,6 +1520,7 @@ GLASS_SHEET6 = (320, 300, 18)                               # the same sheet wit
 GLASS_SHEET = (320, 250, 18)                                  # Now Playing's More sheet, page 2 (five rows: the back header, Speed, A-B repeat, Find Cover & Lyrics, Delete; patch/playmore.c, docs/modules/playmore.md): top corners only
 GLASS_SHEET_FILL = ((0x2A, 0x2A, 0x2C), (0x1E, 0x1E, 0x20), 0.88)   # denser than the card (0.76): rows, labels and grey badges sit straight on it (docs/modules/playmore.md)
 GLASS_VIEWSORT = (72, 350, 14)    # the Albums "..." card (patch/viewsort.c, docs/modules/albums.md): Search, Grid, List and four sort rows of 50 px; one picture per height
+GLASS_VIEWSORT8 = (72, 400, 14)   # the library's Albums card with the Favorites row (Search, Favorites, Grid, List and the four sorts): eight rows
 GLASS_VIEWSORT6 = (72, 300, 14)   # the same card one row short (one artist's albums: no Artist row): six rows
 GLASS_VIEWSORT5 = (72, 250, 14)   # the Songs library's card: Select and the four sorts (five rows)
 GLASS_VIEWSORT4 = (72, 200, 14)   # the Artists "..." card: Search, the two Show rows and Name (four rows)
@@ -1584,6 +1586,7 @@ def np_images():
             elif g == 'pil:glass_card': out[name] = glass_image(*GLASS_CARD, fill=GLASS_CARD_FILL)
             elif g == 'pil:glass_menu': out[name] = glass_image(*GLASS_MENU, fill=GLASS_SHEET_FILL)
             elif g == 'pil:glass_viewsort': out[name] = glass_image(*GLASS_VIEWSORT, fill=GLASS_SHEET_FILL)
+            elif g == 'pil:glass_viewsort8': out[name] = glass_image(*GLASS_VIEWSORT8, fill=GLASS_SHEET_FILL)
             elif g == 'pil:glass_viewsort6': out[name] = glass_image(*GLASS_VIEWSORT6, fill=GLASS_SHEET_FILL)
             elif g == 'pil:glass_viewsort5': out[name] = glass_image(*GLASS_VIEWSORT5, fill=GLASS_SHEET_FILL)
             elif g == 'pil:glass_viewsort4': out[name] = glass_image(*GLASS_VIEWSORT4, fill=GLASS_SHEET_FILL)

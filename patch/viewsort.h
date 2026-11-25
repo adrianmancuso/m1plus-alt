@@ -23,7 +23,7 @@ typedef struct {
 
 /* Finds and binds the widgets of the page `win`: a click on sort row i calls item(ctx = (void *)i), the Grid row item(ctx = (void *)VS_SORTS), the List row item(ctx = (void *)(VS_SORTS + 1)), the Search row item(ctx = (void *)VS_SEARCH), the Select row item(ctx = (void *)VS_SELECT), the
  * scrim scrim(NULL). `sorts` is the set of rows the page offers (bit i = sort row i, VS_ALL_SORTS for all sorts; | VS_WITH_SEARCH for the Search row, | VS_WITH_SELECT for the Select row): the others are hidden and insensitive, the rest packed
- * (sort row 0 must be offered: it is the row with the hairline above it, which goes when no view row is offered; | VS_WITH_VIEWS for the two view rows), and the card gets the glass of its row count (VS_GLASS_FMT: 1, 2, 3, 4, 6 and 7 rows exist).
+ * (sort row 0 must be offered: it is the row with the hairline above it, which goes when no view row is offered; | VS_WITH_VIEWS for the two view rows), and the card gets the glass of its row count (VS_GLASS_FMT: 1, 2, 3, 4, 6, 7 and 8 rows exist).
  * With no first-group row offered the hairline under it is hidden; with one it sits under the last of them.
  * 0 when everything is there; -1 for an asset that is not ours (nothing is bound then). */
 int vs_bind(vs_t *v, void *win, int (*item)(void *, void *), int (*scrim)(void *, void *), unsigned sorts);

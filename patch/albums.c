@@ -77,6 +77,7 @@
 #include "entries.h"
 #include "pcdetail.h"
 #include "artsplit.h"
+#include "favalbums.h"
 
 /* patch/songs.c: our Songs page on all the artist's (or composer's: scope CLASS_COMPOSERS) songs; -1 when it did not open */
 
@@ -202,6 +203,7 @@ static struct {
     unsigned stamp
         [AS_STAMP]; /* what the sections shown were made from (as_sect_stamp; stamped 0: none): a foreground with the same inputs keeps them */
     int stamped;
+    int fav; /* the library's page with the Show filter on (favalbums_show): the favourites the library has (al_fav_list), lrow the library row of each */
 } al __attribute__((section(".scratch")));
 
 /* The room of the circle, when the artist page has none (no photo): everything under it is this much higher. */
@@ -814,9 +816,9 @@ static void al_reload_with(void *albums, unsigned n, unsigned *keys, unsigned *y
 static void al_scoped_reload(int fg);
 static int al_same_u(const unsigned *a, const unsigned *b, unsigned n);
 
-/* A label's albums: the library Albums rows (cc_albums) whose first track's file has the label (labels.h lb_path, ASCII case aside; an album's label is its first track's), copied in the
- * library's order into a list the page owns; *lrow (heap) the library row of each. NULL (and *lrow NULL) when none has it or there is no memory. */
-static void *al_label_list(unsigned **lrow) {
+/* The library Albums rows (cc_albums) that keep(row, ctx) takes, Unknown Album never, copied in the library's order into a list the page owns; *lrow (heap) the library row of each. NULL (and
+ * *lrow NULL) when none is taken or there is no memory. */
+static void *al_rows_where(int (*keep)(void *, const void *), const void *ctx, unsigned **lrow) {
     void *all = cc_albums(), *out = (void *)0;
     unsigned i, n = all ? deque_size(all) : 0, k = 0, *rows = n ? calloc(n, sizeof *rows) : (unsigned *)0;
     *lrow = (unsigned *)0;
@@ -824,7 +826,7 @@ static void *al_label_list(unsigned **lrow) {
         deque_init(out);
         for (i = 0; i < n; ++i) {
             void *rec = deque_at(all, i);
-            if (I(rec, REC_ID) == -1 || !lb_same(lb_path(cc_str(rec, REC_PATH)), al.label)) continue;
+            if (I(rec, REC_ID) == -1 || !keep(rec, ctx)) continue;
             _deque_push_back(out, rec); /* (the stock copy: the record and its strings) */
             if (deque_size(out) != k + 1) break;
             rows[k++] = i;
@@ -840,6 +842,37 @@ static void *al_label_list(unsigned **lrow) {
     return out;
 }
 
+/* A label's albums: the rows whose first track's file has the label (labels.h lb_path, ASCII case aside; an album's label is its first track's). */
+static int al_has_label(void *rec, const void *ctx) {
+    (void)ctx;
+    return lb_same(lb_path(cc_str(rec, REC_PATH)), al.label);
+}
+
+static void *al_label_list(unsigned **lrow) { return al_rows_where(al_has_label, (const void *)0, lrow); }
+
+/* The Show filter's albums: the rows whose title is in the favourites' list (favalbums_find, ASCII case aside), read once. */
+static int al_is_fav(void *rec, const void *l) { return favalbums_find(l, cc_str(rec, REC_ALBUM)) >= 0; }
+
+static void *al_fav_list(unsigned **lrow) {
+    void *l = favalbums_load(), *out = (void *)0;
+    *lrow = (unsigned *)0;
+    if (l && favalbums_count(l)) out = al_rows_where(al_is_fav, l, lrow);
+    favalbums_free(l);
+    return out;
+}
+
+/* The library's own list (no artist, label or source): every album, or with the Show filter on the favourites (and their library rows). */
+static void *al_lib_list(unsigned **lrow) {
+    *lrow = (unsigned *)0;
+    return al.fav ? al_fav_list(lrow) : cc_albums();
+}
+
+/* The Favorites row's star: filled while the Show filter is on. */
+static void al_fav_glyph(void) {
+    if (al.vs.glyph[VS_SELECT - VS_SORTS])
+        image_base_set_image(al.vs.glyph[VS_SELECT - VS_SORTS], al.fav ? "pod_ic_vsfaved" : "pod_ic_vsfav");
+}
+
 static int al_on_fg(void *ctx, void *e) {
     (void)ctx;
     (void)e;
@@ -852,14 +885,15 @@ static int al_on_fg(void *ctx, void *e) {
     else if (al.started && !al.src) {
         if (al.artist_row)
             al_scoped_reload(1);
-        else if (al.label) { /* a label's: its rows found again (the new row numbers with them) */
+        else if (al.label ||
+                 al.fav) { /* a label's, the favourites': the rows found again (the new row numbers with them) */
             unsigned *rows;
-            void *fresh = al_label_list(&rows);
+            void *fresh = al.label ? al_label_list(&rows) : al_fav_list(&rows);
             if (fresh || !cc_list_failed()) {
                 free(al.lrow);
                 al.lrow = rows;
                 al_reload_with(fresh, fresh ? deque_size(fresh) : 0, (unsigned *)0, (unsigned *)0);
-                al_label_meta();
+                if (al.label) al_label_meta();
             } else
                 free(rows);
         } else {
@@ -968,8 +1002,12 @@ static void al_show(void *row, char *label, unsigned scope, int sect, int off) {
     m1_show(al.name_lbl, al.head);
     m1_show(al.big, !al.head);
     find = row && al_can_find();
-    vs_offer(&al.vs, (row ? VS_ALL_SORTS & ~(1u << CC_SORT_ARTIST) : VS_ALL_SORTS) | VS_WITH_VIEWS |
-                         (find || (!row && !label && ls_caps(al.src) & LS_CAP_SEARCH) ? VS_WITH_SEARCH : 0));
+    al.fav = !row && !label && !al.src && favalbums_show();
+    vs_offer(&al.vs,
+             (row ? VS_ALL_SORTS & ~(1u << CC_SORT_ARTIST) : VS_ALL_SORTS) | VS_WITH_VIEWS |
+                 (find || (!row && !label && ls_caps(al.src) & LS_CAP_SEARCH) ? VS_WITH_SEARCH : 0) |
+                 (!row && !label && !al.src ? VS_WITH_SELECT : 0)); /* (the library's page: the Favorites row) */
+    al_fav_glyph();
     widget_set_tr_text(al.vs.label[VS_SEARCH], find ? "Find Artist Photo" : "Search Albums");
     if (al.vs.glyph[VS_SEARCH - VS_SORTS])
         image_base_set_image(al.vs.glyph[VS_SEARCH - VS_SORTS], find ? "pod_ic_vsphoto" : "pod_ic_vssearch");
@@ -988,7 +1026,7 @@ static void al_show(void *row, char *label, unsigned scope, int sect, int off) {
         al_scoped_reload(0);
     else {
         unsigned *rows = (unsigned *)0;
-        void *list = label ? al_label_list(&rows) : cc_albums();
+        void *list = label ? al_label_list(&rows) : al_lib_list(&rows);
         free(al.lrow);
         free(al.sec);
         al.lrow = rows, al.sec = (unsigned char *)0, al.nmem = 0;
@@ -1523,6 +1561,19 @@ static int al_on_item(void *ctx, void *e) {
             search_open_src_in(al.src, SEARCH_ALBUMS); /* the server's search, not the card's */
         else if (search_open_in(SEARCH_ALBUMS) < 0)
             search_open();
+    } else if (
+        k == VS_SELECT && !al.artist_row && !al.label &&
+        !al.src) { /* the Favorites row: the Show filter the other way, saved first, the list read again from the top */
+        unsigned *rows;
+        void *list;
+        if (favalbums_set_show(!al.fav) < 0) return RET_OK;
+        al.fav = !al.fav;
+        al_fav_glyph();
+        list = al_lib_list(&rows);
+        free(al.lrow);
+        al.lrow = rows;
+        widget_set_prop_int(al.sv, "yoffset", 0);
+        al_reload_with(list, list ? deque_size(list) : 0, (unsigned *)0, (unsigned *)0);
     } else if (k == VS_SORTS || k == VS_SORTS + 1) {
         int list = k == VS_SORTS + 1;
         if (list == al.list) return RET_OK;
@@ -1629,6 +1680,7 @@ static void al_empty(void) {
     ls_spin(al.spin, st == LS_ST_LOADING && al.spin != (void *)0);
     if (al.az_ok) m1_show(al.az.rail, 0), m1_show(al.az.bubble, 0); /* (nothing to index) */
     widget_set_tr_text(al.status, al.count                              ? "Not enough memory"
+                                  : al.fav                              ? "No favorite albums"
                                   : al.artist_row || al.src || al.label ? ls_empty_key(st, "No albums")
                                                                         : "Update Local Music first");
 }
@@ -1825,12 +1877,11 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
         navigator_back(); /* an asset that is not ours */
         return -2;
     }
-    if (vs_bind(
-            &al.vs, al.win, al_on_item, al_on_scrim,
-            (artist_row ? VS_ALL_SORTS & ~(1u << CC_SORT_ARTIST) : VS_ALL_SORTS) | VS_WITH_VIEWS |
-                ((artist_row ? al_can_find() : !al.label && ls_caps(al.src) & LS_CAP_SEARCH)
-                     ? VS_WITH_SEARCH
-                     : 0))) { /* (one artist's albums: no Artist row, and no Search row: it searched the whole library's albums; a source without Search: no row. A library artist's page has Find Artist Photo in the Search row's slot) */
+    if (vs_bind(&al.vs, al.win, al_on_item, al_on_scrim,
+                (artist_row ? VS_ALL_SORTS & ~(1u << CC_SORT_ARTIST) : VS_ALL_SORTS) | VS_WITH_VIEWS |
+                    ((artist_row ? al_can_find() : !al.label && ls_caps(al.src) & LS_CAP_SEARCH) ? VS_WITH_SEARCH : 0) |
+                    (!artist_row && !al.label && !al.src ? VS_WITH_SELECT : 0))) {
+        /* (the library's page: the Favorites row) */ /* (one artist's albums: no Artist row, and no Search row: it searched the whole library's albums; a source without Search: no row. A library artist's page has Find Artist Photo in the Search row's slot) */
         navigator_back(); /* an asset that is not ours */
         return -2;
     }
@@ -1888,7 +1939,9 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
     } else {
         az_fit(al.big, TR("Albums")); /* (the language's word) */
         az_fit(al.small, TR("Albums"));
-        al.albums = al.src ? al.src->list(al.src, LS_ALBUMS, (void *)0) : cc_albums();
+        al.fav = !al.src && favalbums_show(); /* (the Show filter: the library's page alone) */
+        al_fav_glyph();
+        al.albums = al.src ? al.src->list(al.src, LS_ALBUMS, (void *)0) : al_lib_list(&al.lrow);
         al.count = al.albums ? deque_size(al.albums) : 0;
         al.order = al_order();
     }

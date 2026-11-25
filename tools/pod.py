@@ -54,8 +54,8 @@ BN_KEEP = ['bd_fat', 'bd_present']
 # Record labels (patch/labels.c): the reader and the table, kept by the linker until the Home pass and the Labels pages call them; test/pod/labels.py calls these
 LB_KEEP = ['lb_probe', 'lb_acquire', 'lb_release', 'lb_file', 'lb_song', 'lb_merge', 'lb_pass_begin', 'lb_pass_seen', 'lb_pass_end', 'lb_has', 'lb_count', 'lb_name', 'lb_path', 'lb_names', 'lb_same', 'lb_rows', 'lb_extras', 'lb_clear', 'lb_epoch']
 
-# Favourite Albums (patch/favalbums.c): the list's readers, kept by the linker until the Home shelf and the Albums page call them; test/pod/favalbums.py calls these
-FA_KEEP = ['favalbums_load', 'favalbums_count', 'favalbums_album', 'favalbums_artist', 'favalbums_find', 'favalbums_free', 'favalbums_has', 'favalbums_toggle', 'favalbums_present', 'favalbums_rekey', 'favalbums_show', 'favalbums_set_show']
+# Favourite Albums (patch/favalbums.c): the list's readers only favalbums.c calls (inlined there), kept by the linker; test/pod/favalbums.py calls these
+FA_KEEP = ['favalbums_album', 'favalbums_artist', 'favalbums_present']
 
 # Settings > Bluetooth control layer (patch/btset.c): the entry point the page (patch/btpage.c) does not call, kept by the linker; test/pod/btset.py calls these
 BS_KEEP = ['bs_codec_key']
@@ -1235,7 +1235,7 @@ def compile_payload(out, demo_path, tag=TAG):
             '--undefined=bc_timed_open', '--undefined=m1_scan_dir', '--undefined=sh_set_mode', '--undefined=sbs_play_record', '--undefined=sh_load_playlist', '--undefined=sh_display_mode', '--undefined=sh_click_mode', '--undefined=sh_clear_queue', '--undefined=pod_na_site', '--undefined=na_next_key', '--undefined=na_set_cur', '--undefined=na_cur', '--undefined=na_active', '--undefined=stock_setmode_trampoline', '--undefined=stock_loadplaylist_trampoline', '--undefined=ft_created', '--undefined=stock_file_created_trampoline', '--undefined=ll_load', '--undefined=ll_assign', '--undefined=stock_loadclass_trampoline', '--undefined=tz_select', '--undefined=tz_row', '--undefined=tz_label', '--undefined=stock_timezone_trampoline', '--undefined=bp_capacity', '--undefined=bp_light_on', '--undefined=bp_light_off', '--undefined=lo_set_text', '--undefined=wifi_hub_open', '--undefined=bt_hub_open', '--undefined=tidal_kb_focus', '--undefined=pod_eq_site', '--undefined=pod_lock_site', '--undefined=pf_items', '--undefined=pf_seen', '--undefined=so_play_src', '--undefined=lib_navidrome', '--undefined=sba_songs_window', '--undefined=sbs_playing', '--undefined=sbs_track']   # (pf_items, pf_seen: accessors of the parser the tests read; so_play_src, albums_open_src: the library seam, no caller yet)
     keep += ['--undefined=' + n for n in ND_KEEP]   # (the Navidrome data layer has no caller until the pages land: patch/sbapi.h; the tests call these)
     keep += ['--undefined=' + n for n in BS_KEEP]   # (the Bluetooth control layer has no caller until the page lands: patch/btset.h; test/pod/btset.py calls these)
-    keep += ['--undefined=' + n for n in FA_KEEP]   # (the favourite albums' list has no caller until the album page, Home and Albums use it: patch/favalbums.h)
+    keep += ['--undefined=' + n for n in FA_KEEP]   # (the favourite albums' readers have no caller outside patch/favalbums.c; test/pod/favalbums.py calls these)
     keep += ['--undefined=' + n for n in LB_KEEP]   # (record labels have no caller until the Home pass lands: patch/labels.h; test/pod/labels.py calls these)
     keep += ['--undefined=' + n for n in BN_KEEP]   # (the LibriVox catalog has no caller until the pages land: patch/bknet.h; test/pod/bknet.py calls these)
     keep += ['--undefined=bk_mp4_index_kb', '--undefined=bk_parse_meminfo', '--undefined=bk_natcmp']   # (helpers of the Audiobooks model, patch/bkmodel.c, that test/pod/bkmodel.py calls on their own: the page reaches them through bk_load_parts and bk_mp4_fits)

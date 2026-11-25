@@ -1,6 +1,7 @@
 """Favourite Albums (patch/favalbums.c, docs/modules/favalbums.md): the list file (round trip, newest first, the cap, NOCASE matching, malformed
 lines skipped, a missing or bad file, atomic writes, a failed write), the library check (rekey: the artist follows the library row, albums the
 library lacks are absent), the Albums page's Show setting, and the Home shelf (its asset, the tiles, a tap, hidden and insensitive when nothing shows)."""
+import os
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
 
 FAV, FAV_TMP = '/mnt/data/m1plus/favourite-albums', '/mnt/data/m1plus/favourite-albums.tmp'
@@ -109,4 +110,66 @@ def show_tests(ctx):
         expect(show() == 0, f'{bad}: every album')
 
 
-SECTIONS = [storage_tests, rekey_tests, show_tests]
+def filter_tests(ctx):
+    """The Albums page's Show filter (patch/albums.c, the "..." card's Favorites row, slot 7): offered on the library's page alone; a tap saves the setting and shows only the
+    favourites the library has, in the page's order, grid and list; a tap opens the album's library row; nothing to show: "No favorite albums"."""
+    expect = ctx.expect
+    AL = sibling('albums')
+    favs = b'Gamma\tZed\nalpha\tZed\nNot In Library\tNobody\n'
+    def mk(fav=favs, show=None, list_mode=True):
+        m = AL.sort_machine(list_mode=list_mode, **{AL.SORT_FILE: b'0\n'})
+        if fav is not None: m.fs[FAV] = fav
+        if show is not None: m.fs[SHOW] = show
+        AL.open_grid(m)
+        return m
+    def grid_titles(m):
+        _, texts = AL.settle(m)
+        t, _ = AL.grid_texts(m, texts)
+        return sorted(t, key=lambda k: (t[k][1], t[k][0]))
+    card = lambda m: m.widgets['vs_card']
+    m = mk()
+    expect(AL.shown(m) == ['Alpha', 'beta', 'Delta', 'Epsilon', 'Gamma'] and SHOW not in m.fs, 'no setting: every album')
+    m.click('btn_more')
+    expect(vis(m, 'vs_item7') == (1, 1) and m.props.get((card(m), 'style:normal:bg_image')) == 'vs_glass8', 'the library\'s card offers the Favorites row: the eight-row glass')
+    m.calls = []; m.click('vs_item7')
+    star = [c[2] for c in m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets['vs_glyph7']]
+    expect(m.fs.get(SHOW) == b'1\n' and AL.shown(m) == ['Alpha', 'Gamma'] and vis(m, 'vs_card') == (0, 0),
+           f'a tap saves the filter and shows the favourites the library has, in the page\'s order ({AL.shown(m)})')
+    expect(star == ['pod_ic_vsfaved'], f'the row\'s star is filled while the filter is on ({star})')
+    calls = AL.tap_at(m, 100, AL.TOP + AL.ROW + 10)
+    expect(('navigator_to_with_context', 'albuminfo_page', O['CLASS_ALBUMS'], 2) in calls, 'a tap on the second row (Gamma) opens its library row 2')
+    m.click('btn_more'); m.calls = []; m.click('vs_item7')
+    star = [c[2] for c in m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets['vs_glyph7']]
+    expect(m.fs.get(SHOW) == b'0\n' and len(AL.shown(m)) == 5 and star == ['pod_ic_vsfav'], f'a second tap: every album again, the outline star ({star})')
+    # the saved setting at open, both modes
+    m = mk(show=b'1\n')
+    expect(AL.shown(m) == ['Alpha', 'Gamma'], f'list: the favourites at open ({AL.shown(m)})')
+    m = mk(show=b'1\n', list_mode=False)
+    expect(grid_titles(m) == ['Alpha', 'Gamma'], f'grid: the favourites at open ({grid_titles(m)})')
+    # back on the page: the list read again
+    m = mk(show=b'1\n'); m.fs[FAV] = b'Delta\tThe Xu\n' + favs
+    fired(m, 'al_on_fg')
+    expect(AL.shown(m) == ['Alpha', 'Delta', 'Gamma'], f'a favourite added elsewhere shows at foreground ({AL.shown(m)})')
+    # nothing to show
+    for fav in (None, b'', b'Not In Library\tNobody\n'):
+        m = AL.sort_machine(**{AL.SORT_FILE: b'0\n'}); m.fs[SHOW] = b'1\n'
+        if fav is not None: m.fs[FAV] = fav
+        calls = AL.open_grid(m)
+        said = ('widget_set_text_utf8', m.widgets['label_status'], 'No favorite albums') in calls
+        expect(said and vis(m, 'label_status')[0] and AL.shown(m) == [], f'{fav!r}: no favourites shown, the status says so')
+    # a source's page: no Favorites row, every album
+    m = AL.fake_albums_machine(6, grid=False); m.fs[SHOW] = b'1\n'; m.fs[FAV] = b'Fake Album 1\tFake Artist 1\n'
+    m.call(PSYMS['albums_open_src'], a0=m.fake_src, a1=0, count=20000000); m.click('btn_more')
+    expect(vis(m, 'vs_item7') == (0, 0) and AL.content_h(m) == AL.TOP + 6 * AL.ROW, 'a source\'s page: no Favorites row, its albums unfiltered')
+
+
+def filter_asset_tests(ctx):
+    expect = ctx.expect
+    tree = awtk_ui.parse(open(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui/m1plus_albums.bin'), 'rb').read())
+    lab, g = tree.find('vs_label7'), tree.find('vs_glyph7')
+    expect(lab is not None and lab.get('tr_text') == 'Favorites' and g is not None and g.get('image') == 'pod_ic_vsfav', 'the Albums card\'s slot 7 is Favorites, with the star')
+    png = os.path.join(WORK, 'rootfs', 'release/assets/default/raw/images/xx')
+    expect(all(os.path.exists(os.path.join(png, n + '.png')) for n in ('vs_glass8', 'pod_ic_vsfav', 'pod_ic_vsfaved')), 'the eight-row glass and both stars are built')
+
+
+SECTIONS = [storage_tests, rekey_tests, show_tests, filter_tests, filter_asset_tests]

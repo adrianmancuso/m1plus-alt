@@ -419,7 +419,7 @@ def build_grid_page(page, toggle='list', coverflow=True, names=('albums_listview
         root.children.extend(azlist_labels())
         root.children.extend(azlist_rail())
     if albums:
-        root.children.extend(view_sort_card())   # last: above everything
+        root.children.extend(view_sort_card(select_key='Favorites', act_glyphs=('pod_ic_vssearch', 'pod_ic_vsfav')))   # last: above everything (slot 7 is the Favorites row, the Show filter: patch/albums.c)
     return root
 
 

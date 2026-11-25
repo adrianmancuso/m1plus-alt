@@ -1169,10 +1169,10 @@ def scoped_sort_tests(ctx):
     expect(all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == 'vs_glass6' for st in ('normal', 'pressed', 'over')), 'the card is drawn in the 300 px, six-row glass')
     expect([c[2:] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.widgets['vs_card']][-1][1] == 300, 'the card is 300 px high')
     expect([vis(m, f'vs_tick{i}')[0] for i in range(4)] == [1, 0, 0, 0], 'the saved Artist (the default) shows as Title: Title is ticked')
-    # the library page keeps four sorts, the 350 px card and the asset's own seven-row glass
+    # the library page keeps four sorts and adds the Favorites row: eight rows, the eight-row glass
     ml = scoped_machine(); ml.call(PSYMS['albums_open'], count=20000000); ml.calls = []; ml.click('btn_more')
-    expect(all(vis(ml, f'vs_item{i}') == (1, 1) for i in range(7)) and [c[2:] for c in ml.calls if c[0] == 'widget_resize' and c[1] == ml.widgets['vs_card']][-1][1] == 350
-           and ml.props.get((ml.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass7', 'the library page keeps its seven rows on the 350 px card, in the seven-row glass')
+    expect(all(vis(ml, f'vs_item{i}') == (1, 1) for i in range(8)) and ml.props.get((ml.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass8',
+           'the library page keeps its rows and the Favorites row, in the eight-row glass')
     # each saved order on the scoped page: the list, the tick, the stock row a tap opens
     for k, order in SCOPED_ORDERS.items():
         m = scoped_machine(f'{k}\n'.encode()); m.call(PSYMS['ar_open'], a0=0, count=40000000)

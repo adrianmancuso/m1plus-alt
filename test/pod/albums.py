@@ -1822,7 +1822,7 @@ def sort_card_tests(ctx):
     expect(not m.calls and SORT_FILE not in m.fs, 'a late card event after the page closed does nothing')
     # the card's width follows the language: the widest label (or second line) + its x + 16, 206 .. 292, the right edge 311 under the glass; unmeasurable keeps the asset's width
     m = sort_machine(cls=ListMachine); open_grid(m)
-    for i, t in enumerate(('Title', 'Artist', 'Recently Added', 'Year', 'Grid', 'List', 'Search Albums')): m.wtext[m.widgets[f'vs_label{i}']] = t
+    for i, t in enumerate(('Title', 'Artist', 'Recently Added', 'Year', 'Grid', 'List', 'Search Albums', 'Favorites')): m.wtext[m.widgets[f'vs_label{i}']] = t
     for i in range(4): m.wtext[m.widgets[f'vs_sub{i}']] = 'A–Z'
 
     def fit(widest):
@@ -1836,14 +1836,14 @@ def sort_card_tests(ctx):
         return mv, rs, lab
     for widest, w in ((60, 206), (130, 206), (200, 254), (300, 292)):
         mv, rs, lab = fit(widest)
-        expect(mv == [(311 - w, 52)] and rs == [(w, 350)] and lab == [w - 38 - 16], f'a widest label of {widest} px: a card {w} px wide (38 + the label + 16, 206 .. 292), 350 px high, right edge 311 ({mv} {rs} {lab})')
+        expect(mv == [(311 - w, 52)] and rs == [(w, 400)] and lab == [w - 38 - 16], f'a widest label of {widest} px: a card {w} px wide (38 + the label + 16, 206 .. 292), 400 px high (eight rows: Favorites too), right edge 311 ({mv} {rs} {lab})')
     m.measure = lambda t: 150 if t == 'Search Albums' else 40
     m.calls = []; m.click('btn_more')
     rs = [tuple(c[2:]) for c in m.calls if c[0] == 'widget_resize' and c[1] == m.widgets['vs_card']]
     pos = [tuple(c[2:]) for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets['vs_item6']]
     hr = [tuple(c[2:]) for c in m.calls if c[0] in ('widget_move', 'widget_resize') and c[1] == m.widgets['vs_hair']]
-    expect(rs == [(232, 350)] and pos == [(0, 0)] and hr == [(0, 50), (232, 1)],
-           f'the Search row counts, from its glyph x 66: 66 + 150 + 16 = 232 wide; it is the first row, the hairline under it at y 50 ({rs} {pos} {hr})')
+    expect(rs == [(232, 400)] and pos == [(0, 0)] and hr == [(0, 100), (232, 1)],
+           f'the Search row counts, from its glyph x 66: 66 + 150 + 16 = 232 wide; it is the first row, the hairline under the two action rows at y 100 ({rs} {pos} {hr})')
     m.click('btn_more')
     m.measure = lambda t: 0
     m.calls = []; m.click('btn_more')

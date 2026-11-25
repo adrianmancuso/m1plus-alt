@@ -60,10 +60,13 @@ static void fa_copy(char *out, const char *s) {
 
 int favalbums_find(const void *lv, const char *album) {
     const fa_list_t *l = lv;
+    char a[FA_STR];
     unsigned k;
-    if (!l || !*album) return -1;
-    for (k = fa_hash(album) & (FA_SLOTS - 1); l->slot[k]; k = (k + 1) & (FA_SLOTS - 1))
-        if (!cc_nocase(l->alb[l->slot[k] - 1], album)) return l->slot[k] - 1;
+    if (!l) return -1;
+    fa_copy(a, album); /* (a library title as the list keeps it: cut, control bytes as spaces) */
+    if (!*a) return -1;
+    for (k = fa_hash(a) & (FA_SLOTS - 1); l->slot[k]; k = (k + 1) & (FA_SLOTS - 1))
+        if (!cc_nocase(l->alb[l->slot[k] - 1], a)) return l->slot[k] - 1;
     return -1;
 }
 
