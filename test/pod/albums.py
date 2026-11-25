@@ -3312,7 +3312,7 @@ def sections_cache_tests(ctx):
 def label_hop_tests(ctx):
     """albums_show_label (an album page's label tap) with our Albums page open under it: the single window swaps in place onto the label's albums (the view it showed, with its scroll, kept for
     Back), the album page closes so the label is on top; Back returns where it was. From all albums, a sectioned artist page and another label; the same label only closes the album page; the
-    back stack keeps the last four, shared with the Members hops; the page closed: albums_open_label's new window."""
+    back stack keeps the last four, shared with the Members hops; the page closed: albums_open_label's new window; a source's page: it closes, then the same new window."""
     expect = ctx.expect
     A = sibling('artists')
     songs = [('Mem A', 'Solo A', 'a', 2000), ('Mem B', 'Solo B', 'b', 2001)] + [('Big Band', f'Band {i:02}', 't', 1990 + i) for i in range(16)]
@@ -3440,6 +3440,25 @@ def label_hop_tests(ctx):
            f'the page closed: a new label page, nothing restacked ({r})')
     r, calls = show(m, '', over)
     expect(r == -1 and not [c for c in calls if c[0] in ('window_manager_switch_to', 'window_close')], f'an empty name: nothing ({r})')
+
+    # a source's Albums page is open under the album page: it closes and the label's page opens over the album page; the old window's late destroy leaves the new page alone
+    m = fake_albums_machine(6)
+    m.fs[A.LB_TABLE] = A.label_table([('nd://x', 1, 1)], ['Kye Records'])
+    for w in ('btn_play', 'btn_shuffle'): Machine.widget(m, w)
+    m.call(PSYMS['albums_open_src'], a0=m.fake_src, a1=0, count=20000000)
+    old = m.window; new = m.alloc(0x80); m.windows['m1plus_albums'] = new
+    over = m.alloc(0x80)
+    destroy = {c[1]: c[3:] for c in m.calls if c[0] == 'widget_on' and c[2] == O['EVT_DESTROY']}
+    r, calls = show(m, 'Kye Records', over)
+    expect(r == 0 and ('window_close', old) in calls and ('window_open', 'm1plus_albums') in calls and title(m) == ['Kye Records']
+           and not [c for c in calls if c[0] == 'window_manager_switch_to' or c == ('window_close', over)],
+           f'a source\'s page: it closes, the label\'s page opens over the album page ({r}, {[c for c in calls if c[0].startswith("window")]}, {title(m)})')
+    expect(any(c[0] == 'timer_remove' for c in calls), 'the source page\'s timers stop with it')
+    fn, ctx_ = destroy[old]
+    m.call(fn, a0=ctx_, a1=0, count=2000000)
+    r, calls = show(m, 'Kye Records', over)
+    expect(r == 0 and ('window_open', 'm1plus_albums') not in calls and ('window_close', over) in calls,
+           f'the closed source window\'s destroy does not clear the label\'s page: the same label again only closes the album page ({[c for c in calls if c[0].startswith("window")]})')
 
 
 def label_catalogue_tests(ctx):

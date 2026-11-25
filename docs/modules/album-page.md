@@ -51,7 +51,8 @@ When the header names a label, a tap on the label's and the metadata line's band
 y 104..163, right of the cover: a 60 px target) opens that label's albums (`albums_show_label(name, ab.win)`). With no Albums page open that is a
 new label page and Back returns to the album page. With our Albums page open it swaps in place to
 the label, comes to the top and this page closes; Back there returns to the Albums page's previous
-view ([albums](albums.md#by-sections)). A drag scrolls,
+view ([albums](albums.md#by-sections)). A source's Albums page closes and a new label page
+opens over this one. A drag scrolls,
 and select mode, no label, the cover or the title and artist lines open nothing. The page holds the labels
 table (`lb_acquire` / `lb_release`) while it is open. Reading it when nothing else holds it adds
 about 3M payload instructions to the open's 7.3M with 2,000 files and 300 labels, 16M when the names

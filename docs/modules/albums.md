@@ -95,7 +95,9 @@ Search row, Cover Flow hidden and insensitive, the list mode), the window is res
 album page (`window_manager_switch_to`) and the album page closes. Back returns to the pushed view
 where it was scrolled. The same label (ASCII case aside) pushes nothing; only the album page
 closes. The restack's own foreground does not read the list again (`al.fresh`). With no page open
-it is `albums_open_label`; a source's page refuses. `al_show` sets everything that differs by view:
+it is `albums_open_label`. A source's page cannot share its window with the label page: it lets
+its state go and closes, then `albums_open_label` opens over the album page (the closed window's
+destroy, bound with that window, leaves the new page alone). `al_show` sets everything that differs by view:
 the labels table hold and folder, pills (bound once; their place and Play's width), name header
 and circle, Cover Flow, the "..." icon and small title end, the card's rows and Search slot, the
 sort, the mode (a label's list, else the saved view), the list and its library rows.

@@ -1232,9 +1232,8 @@ static int al_on_shuffle(void *ctx, void *e) {
     return RET_OK;
 }
 
-static int al_on_destroy(void *ctx, void *e) {
-    (void)ctx;
-    (void)e;
+/* The page's state let go: its timers, worker, bitmaps, lists and back stack (the window is left to its owner). */
+static void al_release(void) {
     m1_timer_stop(&al.more_timer);
     m1_timer_stop(&al.gen_timer);
     ls_cover_end(&al.cp);
@@ -1262,6 +1261,12 @@ static int al_on_destroy(void *ctx, void *e) {
         free(b->label);
     }
     memset(&al, 0, sizeof al);
+}
+
+/* ctx: the window the handler was bound on (0: the page's own). A window albums_show_label closed after letting its state go is no longer the page's: its destroy leaves the page alone. */
+static int al_on_destroy(void *ctx, void *e) {
+    (void)e;
+    if (!ctx || ctx == al.win) al_release();
     return RET_OK;
 }
 
@@ -1791,7 +1796,7 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
     al.list = list;
     al.artist_row = artist_row, al.scope = scope;
     al.src = src == &lib_stock ? (const lib_src_t *)0 : src; /* (the stock source is no source: today's code) */
-    widget_on(al.win, EVT_DESTROY, al_on_destroy, (void *)0);
+    widget_on(al.win, EVT_DESTROY, al_on_destroy, al.win);
     m1_bind(al.win, "btn_return", al_on_back,
             (void *)0); /* (an artist's page goes back through the members it showed first) */
     m1_bind(al.win, "btn_backtoplayer", m1_on_player, (void *)0);
@@ -1941,13 +1946,20 @@ int albums_open_label(const char *name) {
 }
 
 /* An album page's label tap (patch/albumpage.c; `over` its window): with our page open (the library's) the single window swaps in place onto the label's albums, the page it showed kept for Back,
- * and is brought over `over`, which closes (the label's page on top; the same label shown already: only `over` closes). Else albums_open_label's new page over the album page. 0 once the label is
- * shown, -1 if it could not be (a source's page, an empty name, no memory), else albums_open_label's. */
+ * and is brought over `over`, which closes (the label's page on top; the same label shown already: only `over` closes). With a source's page open (the library's label page cannot share its
+ * window) that page lets its state go and closes, and albums_open_label's new page opens over the album page, as when no page is open. 0 once the label is shown, -1 if it could not be (an empty
+ * name, no memory), else albums_open_label's. */
 int albums_show_label(const char *name, void *over) {
     unsigned n = name ? (unsigned)strlen(name) : 0;
     int hop = 0;
+    if (!n) return -1;
+    if (al.win && al.src) {
+        void *old = al.win;
+        al_release(); /* (the window's own destroy, later, finds it is no longer the page's) */
+        window_close(old);
+    }
     if (!al.win) return albums_open_label(name);
-    if (!n || al.src || !al.view) return -1;
+    if (!al.view) return -1;
     if (!lb_same(al.label, name)) {
         char *copy = calloc(n + 1, 1);
         if (!copy) return -1;
