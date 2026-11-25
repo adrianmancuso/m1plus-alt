@@ -211,6 +211,8 @@ extern void menu_shelf(void *win,
                        int on); /* patch/menu.c: show or hide the shelf and move the rows (the list keeps its place) */
 extern void menu_daily(void *win,
                        int on); /* patch/menu.c: the same for the Daily Mix section, which sits above the shelf */
+/* patch/menu.c: the same for the Favorite Albums shelf (patch/favalbums.c), which sits below the Recently Played one */
+extern void menu_favshelf(void *win, int on);
 
 /* patch/dailymix.c: the Daily Mix card of the Home instance of the menu (dailymix_start, called by home_menu_opened) and its Settings > Home Screen rows */
 extern void dailymix_start(void *win);

@@ -315,6 +315,10 @@ TEXT = dict([
        'Favoritos', 'Preferiti', 'รายการโปรด', 'Ulubione', 'Избранное', 'Вибране'),
     _t('Recently Added', '最近添加', '最近新增', '最近追加した曲', '최근 추가됨', 'Ajoutés récemment', 'Kürzlich hinzugefügt',
        'Añadidos recientemente', 'Aggiunti di recente', 'เพิ่มล่าสุด', 'Ostatnio dodane', 'Недавно добавленные', 'Нещодавно додані'),
+    _t('Favorite Albums', '收藏的专辑', '收藏的專輯', 'お気に入りのアルバム', '즐겨찾는 앨범', 'Albums favoris', 'Lieblingsalben',
+       'Álbumes favoritos', 'Album preferiti', 'อัลบั้มโปรด', 'Ulubione albumy', 'Избранные альбомы', 'Улюблені альбоми'),
+    _t('No favorite albums', '没有收藏的专辑', '沒有收藏的專輯', 'お気に入りのアルバムはありません', '즐겨찾는 앨범 없음', 'Aucun album favori', 'Keine Lieblingsalben',
+       'No hay álbumes favoritos', 'Nessun album preferito', 'ไม่มีอัลบั้มโปรด', 'Brak ulubionych albumów', 'Нет избранных альбомов', 'Немає улюблених альбомів'),
     _t('Recently Played', '最近播放', '最近播放', '最近再生した曲', '최근 재생', 'Lus récemment', 'Zuletzt gespielt',
        'Reproducido hace poco', 'Riprodotti di recente', 'เล่นล่าสุด', 'Ostatnio odtwarzane', 'Недавно слушали', 'Нещодавно відтворені'),
     # Settings > Home Screen > the Recently Played shelf's switch (patch/recent.c). Its own wording: the menu item's text above is too

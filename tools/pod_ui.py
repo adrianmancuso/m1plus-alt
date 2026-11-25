@@ -2524,22 +2524,23 @@ SH_BOTTOM = 0                                      # the artist line's box ends 
 def SH_H(n): return SH_TOP + n * GRID_CELL_H + (n - 1) * GRID_ROW_GAP + SH_BOTTOM   # the shelf's height for n rows of covers: 234, 434, 634
 SH_HMAX = SH_H(SH_ROWS)
 SH_NAMES = ('pod_shelf', 'pod_sh_head', 'pod_sh_title', 'pod_sh_sub')
+FS_NAMES = ('pod_favshelf', 'pod_fs_head', 'pod_fs_title', 'pod_fs_sub')   # the Favorite Albums shelf (patch/favalbums.c): the same shelf under its own names, below this one
 SH_TITLE_RGB, SH_SUB_RGB = INK_RGB, SUB_RGB
 SH_TITLE_PX, SH_SUB_PX = GRID_ALBUM_PX, GRID_ARTIST_PX
 
 
-def shelf():
-    sh = hidden(Widget('view', 0, 0, SH_W, SH_HMAX, [('name', 'pod_shelf')]))
+def shelf(names=SH_NAMES, title='Recently Played'):
+    sh = hidden(Widget('view', 0, 0, SH_W, SH_HMAX, [('name', names[0])]))
     styled(sh, ('normal', 'disable', 'focused', 'pressed', 'over', 'selected'), 'bg_color', '#000000')   # (no state of a plain view shows another colour)
     head = Widget('hscroll_label', SH_HEAD_X, SH_HEAD_TOP, SH_HEAD_W, SH_HEAD_H, [
-        ('name', 'pod_sh_head'), pod_i18n.text_prop('Recently Played'), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
+        ('name', names[1]), pod_i18n.text_prop(title), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
     for st in ('normal', 'disable', 'focused'):
         styled(head, (st,), 'font_size', str(SH_HEAD_PX))
         styled(head, (st,), 'text_color', SH_TITLE_RGB)
         styled(head, (st,), 'text_align_h', 'left')
         styled(head, (st,), 'text_align_v', 'middle')
     sh.children.append(head)
-    sh.children += style_labels((('pod_sh_title', SH_TITLE_PX, SH_TITLE_RGB), ('pod_sh_sub', SH_SUB_PX, SH_SUB_RGB)))
+    sh.children += style_labels(((names[2], SH_TITLE_PX, SH_TITLE_RGB), (names[3], SH_SUB_PX, SH_SUB_RGB)))
     return sh
 
 
@@ -3401,6 +3402,7 @@ def build_page(page):
         assert sv.w == SH_W
         sv.children.append(daily())   # after the rows, before the shelf: the Daily Mix card (the payload moves it below the last shown row and shows it when there is a mix)
         sv.children.append(shelf())   # then the shelf (the payload moves it below the last shown row and shows it when there are albums to show)
+        sv.children.append(shelf(FS_NAMES, 'Favorite Albums'))   # then the Favorite Albums shelf, the same (patch/favalbums.c)
         sv.children.append(hidden(Widget('view', 0, len(page.rows) * ROW_H, sv.w, MB_PAD, [('name', 'pod_pad')])))   # last child; the payload shows it with the bar
         root.children.append(cache_pill())   # (hidden; the bar stays the last child: it paints over everything)
         root.children.append(minibar())

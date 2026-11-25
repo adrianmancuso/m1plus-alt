@@ -17,6 +17,7 @@
 #include "covercache.h"
 #include "common.h"
 #include "fnv.h"
+#include "grid.h"
 #include "favalbums.h"
 
 #define FA_SLOTS 1024 /* the list's title index: a power of two, at least twice FA_MAX */
@@ -223,10 +224,15 @@ void favalbums_rekey(void *albums) {
     const char **artist;
     char (*cut)[FA_STR];
     int changed = 0;
-    if (!albums) return;
+    if (!albums || !(l = favalbums_load())) return;
+    if (!l->n) { /* no favourite: the library is not walked (the scan's first callback stays bounded) */
+        fa.nmiss = 0, fa.known = 1;
+        favalbums_free(l);
+        fs_refresh();
+        return;
+    }
     n = deque_size(albums);
     t = fa_rows(albums, n, &mask);
-    l = favalbums_load();
     miss = calloc(FA_MAX, sizeof *miss);
     artist = calloc(FA_MAX, sizeof *artist);
     cut = calloc(FA_MAX, sizeof *cut);
@@ -266,8 +272,267 @@ int favalbums_show(void) { return set_read(ALBUMS_SHOW_FILE, '0') == '1'; }
 int favalbums_set_show(int on) { return home_set_digit(ALBUMS_SHOW_FILE, ALBUMS_SHOW_TMP, on ? 1 : 0, 1); }
 
 /* ---------------------------------------------------------------------------
- * The Home shelf
+ * The Home shelf: the Recently Played shelf's twin (patch/recent.c), pod_favshelf under it. Its cells show the first SH_TILES favourites the
+ * library check did not mark absent, newest first; ceil(albums / 2) rows. A cover is the Cover Flow cache file of the entry's artist + album
+ * (cc_key_of: rekey keeps the artist the library row's), ONE per RC_TICK_MS tick once the shelf is within a row of the viewport; paint never
+ * decodes. A tap (press and release on the same cell, closer than RC_TAP_PX) opens the library row of that title (cc_find_album, then
+ * cc_open_album). EVT_WINDOW_TO_FG and the library check read the list again; nothing to show: hidden and insensitive (menu_favshelf).
  */
-static void fs_refresh(void) {}
+static struct {
+    void *win, *shelf, *sv;
+    unsigned timer; /* the one-shot or the decode tick, 0 none */
+    int fg, warm, shown, noscroll;
+    int down, down_x, down_y; /* the tile a press began on + 1, and where (screen coordinates) */
+    unsigned n; /* albums shown */
+    unsigned id[SH_TILES], ckey[SH_TILES]; /* each cell's title (fa_hash) and cover key */
+    char alb[SH_TILES][FA_STR], art[SH_TILES][FA_STR];
+    grid_t g; /* SH_TILES tiles, cell i shows album i */
+} fs __attribute__((section(".scratch")));
 
-void favshelf_start(void *win) { (void)win; }
+/* The first SH_TILES favourites the library has, from a fresh read of the file. */
+static void fs_load(void) {
+    void *l = favalbums_load();
+    unsigned i, c = favalbums_count(l);
+    fs.n = 0;
+    for (i = 0; i < c && fs.n < SH_TILES; ++i) {
+        const char *a = favalbums_album(l, i), *r = favalbums_artist(l, i);
+        if (!favalbums_present(a)) continue;
+        fa_copy(fs.alb[fs.n], a);
+        fa_copy(fs.art[fs.n], r);
+        fs.ckey[fs.n] = cc_key_of(r, a);
+        fs.id[fs.n] = fa_hash(a);
+        ++fs.n;
+    }
+    favalbums_free(l);
+}
+
+/* The tiles for the albums: a tile whose album and cover key moved keeps its cover, the others are made again (a tick makes the cover). */
+static void fs_tiles(const unsigned *oid) {
+    grid_tile_t old[SH_TILES];
+    unsigned i, j, used = 0;
+    char url[80];
+    memcpy(old, fs.g.tiles, sizeof old);
+    memset(fs.g.tiles, 0, sizeof old);
+    for (i = 0; i < fs.n; ++i) {
+        for (j = 0; j < SH_TILES; ++j)
+            if (!(used >> j & 1) && old[j].album && oid[j] == fs.id[i] && old[j].ckey == fs.ckey[i]) {
+                used |= 1u << j;
+                memcpy(&fs.g.tiles[i], &old[j], sizeof old[j]);
+                if (old[j].art == 2 && cc_url(url, fs.ckey[i])) fs.g.tiles[i].art = 0; /* the cover exists now */
+                break;
+            }
+        if (j == SH_TILES) grid_set(&fs.g.tiles[i], fs.alb[i], fs.art[i], fs.ckey[i]);
+        fs.g.tiles[i].album = (int)i + 1;
+    }
+    for (j = 0; j < SH_TILES; ++j)
+        if (!(used >> j & 1)) grid_free_art(&old[j]);
+}
+
+static int fs_near(int i) {
+    if (fs.noscroll) return 1;
+    return widget_get_prop_int(fs.shelf, "y", 0) + SH_TOP + i / GRID_COLS * GRID_PITCH <
+           widget_get_prop_int(fs.sv, "yoffset", 0) + widget_get_prop_int(fs.sv, "h", 0) + POD_ROW_H;
+}
+
+static int fs_next(void) {
+    unsigned i;
+    if (!fs.shown || !fs.g.tiles) return -1;
+    for (i = 0; i < fs.n; ++i)
+        if (!fs.g.tiles[i].art && fs_near((int)i)) return (int)i;
+    return -1;
+}
+
+/* The next waiting cover; 1 while another waits. */
+static int fs_work(void) {
+    int i = fs_next();
+    if (i >= 0) {
+        grid_art(&fs.g, &fs.g.tiles[i]);
+        if (fs.g.tiles[i].art == 2 && !fs.g.placeholder) grid_placeholder(&fs.g);
+        widget_invalidate_force(fs.shelf, (void *)0);
+    }
+    return fs_next() >= 0;
+}
+
+static int fs_dark(const void *timer);
+
+static int fs_tick(const void *timer) {
+    (void)timer;
+    if (!fs.win || !fs.fg) {
+        fs.timer = 0;
+        return RET_OK;
+    }
+    if (!m1_screen_lit()) {
+        fs.timer = timer_add(fs_dark, (void *)0, POD_DARK_MS);
+        return RET_OK;
+    }
+    if (!fs_work()) {
+        fs.timer = 0;
+        return RET_OK;
+    }
+    return RET_REPEAT;
+}
+
+/* The screen was dark, or the one-shot: the tick again when a cover waits. */
+static int fs_dark(const void *timer) {
+    (void)timer;
+    fs.timer = 0;
+    if (!fs.win || !fs.fg) return RET_OK;
+    if (!m1_screen_lit())
+        fs.timer = timer_add(fs_dark, (void *)0, POD_DARK_MS);
+    else if (fs_next() >= 0) {
+        fs.timer = timer_add(fs_tick, (void *)0, RC_TICK_MS);
+        if (fs.timer && !fs_work()) m1_timer_stop(&fs.timer);
+    }
+    return RET_OK;
+}
+
+static int fs_first(const void *timer) {
+    fs.warm = 1;
+    return fs_dark(timer);
+}
+
+static void fs_kick(void) {
+    if (fs.timer || !fs.win || !fs.fg || fs_next() < 0) return;
+    fs.timer = fs.warm ? timer_add(fs_tick, (void *)0, RC_TICK_MS) : timer_add(fs_first, (void *)0, RC_FIRST_MS);
+}
+
+static int fs_on_scroll(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (fs.win) fs_kick();
+    return RET_OK;
+}
+
+static void fs_apply(void) {
+    unsigned oid[SH_TILES];
+    int want;
+    if (!fs.g.tiles) return;
+    memcpy(oid, fs.id, sizeof oid);
+    fs_load();
+    fs_tiles(oid);
+    want = fs.n > 0;
+    if (want) widget_resize(fs.shelf, SH_W, SH_H((int)(fs.n + GRID_COLS - 1) / GRID_COLS));
+    if (want || want != fs.shown) menu_favshelf(fs.win, want);
+    fs.shown = want;
+    if (want) {
+        widget_invalidate_force(fs.shelf, (void *)0);
+        fs_kick();
+    }
+}
+
+static void fs_refresh(void) {
+    if (fs.win && fs.fg) fs_apply();
+}
+
+static grid_tile_t *fs_tile_of(void *ctx, int a) {
+    (void)ctx;
+    return &fs.g.tiles[a];
+}
+
+static int fs_on_paint(void *ctx, void *e) {
+    void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+    (void)ctx;
+    if (!canvas || !fs.win || !fs.shown || !fs.g.tiles) return RET_OK;
+    grid_paint(canvas, &fs.g, 0, (int)fs.n, SH_TOP, 0, fs_tile_of, (void *)0);
+    return RET_OK;
+}
+
+static int fs_pe(void *e, int field) { return *(int *)((char *)e + field); }
+
+static int fs_local(void *e) {
+    int pt[2];
+    pt[0] = fs_pe(e, PE_X), pt[1] = fs_pe(e, PE_Y);
+    widget_to_local(fs.shelf, pt);
+    return grid_cell_at(&fs.g, pt[0], pt[1], SH_TOP, (int)fs.n);
+}
+
+static int fs_on_down(void *ctx, void *e) {
+    (void)ctx;
+    fs.down = 0;
+    if (!e || !fs.win) return RET_OK;
+    fs.down = fs_local(e) + 1;
+    fs.down_x = fs_pe(e, PE_X), fs.down_y = fs_pe(e, PE_Y);
+    return RET_OK;
+}
+
+static int fs_on_up(void *ctx, void *e) {
+    int a = fs.down - 1, dx, dy, row;
+    (void)ctx;
+    fs.down = 0;
+    if (a < 0 || !e || !fs.win || !fs.shown) return RET_OK;
+    dx = fs_pe(e, PE_X) - fs.down_x;
+    dy = fs_pe(e, PE_Y) - fs.down_y;
+    if (dx < 0) dx = -dx;
+    if (dy < 0) dy = -dy;
+    if (dx >= RC_TAP_PX || dy >= RC_TAP_PX || fs_local(e) != a) return RET_OK;
+    row = cc_find_album(fs.alb[a]);
+    if (row >= 0) cc_open_album((void *)0, 0, row);
+    return RET_OK;
+}
+
+static int fs_on_abort(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    fs.down = 0;
+    return RET_OK;
+}
+
+static void fs_stop(void) {
+    m1_timer_stop(&fs.timer);
+    grid_free(&fs.g);
+    memset(&fs, 0, sizeof fs);
+}
+
+static int fs_on_destroy(void *ctx, void *e) {
+    (void)e;
+    if (ctx == fs.win) fs_stop();
+    return RET_OK;
+}
+
+static int fs_on_background(void *ctx, void *e) {
+    (void)e;
+    if (!fs.win || ctx != fs.win) return RET_OK;
+    fs.fg = 0;
+    fs.down = 0;
+    m1_timer_stop(&fs.timer);
+    return RET_OK;
+}
+
+static int fs_on_foreground(void *ctx, void *e) {
+    (void)e;
+    if (!fs.win || ctx != fs.win) return RET_OK;
+    fs.fg = 1;
+    fs_apply();
+    return RET_OK;
+}
+
+/* The Home instance of the menu is up (patch/home.c, after recent_start). Any widget, registration or the timer missing: nothing shown. */
+void favshelf_start(void *win) {
+    void *st_title, *st_sub;
+    if (!win) return;
+    if (fs.win) fs_stop();
+    fs.win = win;
+    fs.shelf = widget_lookup(win, "pod_favshelf", 1);
+    fs.sv = widget_lookup(win, "pod_scrollview", 1);
+    st_title = widget_lookup(win, "pod_fs_title", 1);
+    st_sub = widget_lookup(win, "pod_fs_sub", 1);
+    fs.fg = 1;
+    if (!fs.shelf || !fs.sv || !st_title || !st_sub || !widget_on(win, EVT_DESTROY, fs_on_destroy, win) ||
+        !widget_on(win, EVT_WINDOW_TO_BG, fs_on_background, win) ||
+        !widget_on(win, EVT_WINDOW_TO_FG, fs_on_foreground, win) ||
+        !widget_on(fs.shelf, EVT_AFTER_PAINT, fs_on_paint, (void *)0) ||
+        !widget_on(fs.shelf, EVT_POINTER_DOWN, fs_on_down, (void *)0) ||
+        !widget_on(fs.shelf, EVT_POINTER_UP, fs_on_up, (void *)0) ||
+        !widget_on(fs.shelf, EVT_POINTER_ABORT, fs_on_abort, (void *)0)) {
+        fs_stop();
+        return;
+    }
+    fs.timer = timer_add(fs_first, (void *)0, RC_FIRST_MS);
+    if (!fs.timer || !grid_init(&fs.g, win, SH_TILES, GRID_COVER, GRID_R)) {
+        fs_stop();
+        return;
+    }
+    fs.noscroll = !widget_on(fs.sv, EVT_SCROLL, fs_on_scroll, (void *)0);
+    fs.g.st_title = st_title, fs.g.st_sub = st_sub;
+    fs_apply();
+}
