@@ -13,7 +13,7 @@ Drag a list to scroll; tap a row to open it or play a track.
 | Page | What you can do |
 |---|---|
 | Cover Flow | Drag through albums. Tap a side cover to centre it, then tap it again to open the album. |
-| Albums | Use **…** to switch grid/list or sort by Title, Artist, Recently Added or Year. |
+| Albums | Use **…** to switch grid/list, sort by Title, Artist, Recently Added or Year, or show only **Favorites**. |
 | Artists | Use **…** to switch Artist/Album Artist. Open an artist to play or shuffle their songs. |
 | Songs | Use Search or the A–Z rail. Use **…** to select songs or change the sort order. |
 | Playlists | Open a playlist to play or shuffle it. Use the list-plus button to create, import, export or delete playlists. |
@@ -25,6 +25,13 @@ also offers artist photos, grid/list and album order. Composers are under Extras
 
 In Albums, Year order groups the list by year and the grid by decade. The list has a decades rail;
 albums without a year appear under Unknown. View and sort choices are remembered.
+
+### Favourite albums
+
+Tap the star beside **Play** on an album page to add the album to your favourites. Tap it again to
+remove it. Your newest favourites appear in **Favorite Albums** on Home, below Recently Played.
+In Albums, **… → Favorites** shows only your favourites; tap it again to show every album.
+Favourites are kept after Update Library. **Reset All Settings** clears them.
 
 ### Repair a playlist
 

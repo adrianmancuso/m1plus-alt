@@ -41,14 +41,14 @@ place when a page returns to the foreground. The scroll bar and hit tests follow
 
 ## Home content
 
-Child order is shown rows, Daily Mix section, Recently Played shelf, hidden rows, spacer.
-`menu_daily` and `menu_shelf` share `mn_section` to show/resize/hide their section and arrange
+Child order is shown rows, Daily Mix section, Recently Played shelf, Favorite Albums shelf, hidden
+rows, spacer. `menu_daily`, `menu_shelf` and `menu_favshelf` share `mn_section` to show/resize/hide their section and arrange
 again without losing scroll position. A hidden section contributes no height.
 
 The mini player is the window's last child: hidden/insensitive `pod_minibar`, at (8, 384),
 304 × 56. A queued track shows it and the 64 px `pod_pad` spacer, letting the final list item
 scroll above the floating pill. Details: [mini player](minibar.md), [Daily Mix](dailymix.md),
-[Recently Played](recent.md) and the [cover build line](homecover.md).
+[Recently Played](recent.md), [Favourite Albums](favalbums.md) and the [cover build line](homecover.md).
 
 ## Saved menu
 

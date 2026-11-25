@@ -15,7 +15,7 @@ After you add or move music on the card, run **Update Library** again so the pla
 ## Find your way around
 
 Home is where you choose what to listen to. It opens with Cover Flow, Albums, Artists, Songs,
-Playlists and Extras. Scroll down for Daily Mix and Recently Played.
+Playlists and Extras. Scroll down for Daily Mix, Recently Played and Favorite Albums.
 
 - **Tap** an item to open it. Drag a list up or down to scroll.
 - Tap **Back** at the top left to return to the previous page.

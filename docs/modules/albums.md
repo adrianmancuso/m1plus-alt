@@ -223,11 +223,14 @@ Genres / Composers ([artists](artists.md)), Songs ([songs](songs.md)), [folders]
 [playlists](playlists.md).
 
 **This page's card** (`btn_more`, x 214): an Apple-style grouped menu on the card's own glass
-(`vs_glass7`, `mod_icons.GLASS_VIEWSORT`). Full-window scrim `#00000082` (a tap closes it), right
-edge 311, top y 52, seven 50 px rows, pressed 6 % white.
+(`vs_glass8`, `mod_icons.GLASS_VIEWSORT8`). Full-window scrim `#00000082` (a tap closes it), right
+edge 311, top y 52, eight 50 px rows, pressed 6 % white.
 
 1. **Search Albums** (slot 6, glyph `pod_ic_vssearch`): closes the card, then
    `search_open_in(SEARCH_ALBUMS)` ([search](search.md)), the library search if that will not open.
+   **Favorites** (slot 7, `VS_SELECT`; glyph `pod_ic_vsfav`, filled `pod_ic_vsfaved` while on)
+   shows only the favourite albums (`albums-show`, [favalbums](favalbums.md#albums-show-filter)).
+   It appears on the library page only, never on an artist, label or source page.
 2. **View**: Grid, List (glyphs `pod_ic_vsgrid` / `pod_ic_vslist`), tick on the current view; a tap on
    the other switches.
 3. **Sort**: Title, Artist, Recently Added, Year, a tick on the current one with its direction line
@@ -236,7 +239,7 @@ edge 311, top y 52, seven 50 px rows, pressed 6 % white.
 Hairlines (13 % white) sit between groups only. The tick column is x 14 on every row; a card of
 action rows only (nothing tickable) has none, and `vs_fit` moves glyphs to x 14 and labels to x 42.
 The card is as wide as its widest label from its own x plus 16 px, 206 (`VS_CARD_MIN`) to 292,
-measured again at every open. Strings: `Search Albums`, `Title`, `Grid`, `List`, `A–Z`, `Z–A`,
+measured again at every open. Strings: `Search Albums`, `Favorites`, `Title`, `Grid`, `List`, `A–Z`, `Z–A`,
 `Newest First`, `Oldest First` (13 languages in `tools/pod_i18n.py`).
 
 **Order and direction.** A sort row saves `albums-sort` (`cc_sort_mode_set(mode, rev)`, **atomic; a
@@ -311,7 +314,7 @@ of its row count.
   0 must stay. `vs_offer(v, mask)` changes the mask later and repacks an open card. A row not
   offered is hidden and insensitive. The hairline under the first group sits under the last of it and
   hides when nothing follows.
-- Glass is height-specific (`VS_GLASS_FMT`: `vs_glass1`..`vs_glass7`, `mod_icons.GLASS_VIEWSORT*`);
+- Glass is height-specific (`VS_GLASS_FMT`: `vs_glass1`..`vs_glass8`, `mod_icons.GLASS_VIEWSORT*`);
   another height needs its own picture.
 - A page keeps its sort and direction (`vs_menu(on, sort, rev, list)`) and its handler reverses the
   ticked row. `vs_dated(v, mask)` picks which sort rows read Newest First / Oldest First (default

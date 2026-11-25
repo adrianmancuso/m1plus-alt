@@ -50,6 +50,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Songs](modules/songs.md) | A-Z sections, rail, sort, selection |
 | [Recently Added](modules/recent-albums.md) | Newest songs and albums |
 | [Recently Played](modules/recent.md) | History file, covers, shelf |
+| [Favourite Albums](modules/favalbums.md) | Album page star, list file, Albums filter, Home shelf |
 | [Daily Mix](modules/dailymix.md) | Selection job, stored mix, page |
 | [Playlists](modules/playlists.md) | Mosaics, list mode, cleanup |
 | [Add to Playlist](modules/picker.md) | Own picker replacing stock |

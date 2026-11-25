@@ -129,8 +129,8 @@ album is gone, nothing happens and there is no toast.
 
 Stock's `list_view` layouter stacks visible children in child order and sums their heights into
 `virtual_h`. The scroll view's children are: the shown rows (menu items, Extras, Settings), the
-Daily Mix section `pod_daily` ([dailymix.md](dailymix.md)), the shelf, the hidden rows, the
-spacer `pod_pad`. `mn_arrange` restacks them with `widget_restack`.
+Daily Mix section `pod_daily` ([dailymix.md](dailymix.md)), the shelf, the Favorite Albums shelf
+`pod_favshelf` ([favalbums](favalbums.md#home-shelf)), the hidden rows, the spacer `pod_pad`. `mn_arrange` restacks them with `widget_restack`.
 
 `menu_shelf(win, on)` shows, hides or re-arranges the shelf and keeps `yoffset` (clamped), so a
 list at the top does not jump. A hidden shelf (no album, switch off) is skipped by layout and hit
