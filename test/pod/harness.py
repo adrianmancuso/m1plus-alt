@@ -643,6 +643,10 @@ class Machine:
             self.calls.append(('window_close', a0))
         elif name == 'window_manager_switch_to':   # stock's restack (wm, the window left, the target, close): recorded (test/pod/playmore.py and pdtiles.py model the stack)
             self.calls.append(('window_manager_switch_to', a1, a2, a3))
+            fg = self.bound.get((a2, O['EVT_WINDOW_TO_FG'])) if self.__dict__.get('switch_fg') else None
+            if fg:   # switch_fg: stock's EVT_WINDOW_TO_FG to the target inside the call (pinned at 0x6789e8): the handler runs as a tail call, its RET_OK the restack's
+                u.reg_write(UC_MIPS_REG_A0, fg[1]); u.reg_write(UC_MIPS_REG_A1, 0); u.reg_write(UC_MIPS_REG_PC, fg[0])
+                return
         elif name == 'widget_move':
             self.props[(a0, 'x')], self.props[(a0, 'y')] = a1, a2
             if self.mem_geometry: self.setword(a0, a1); self.setword(a0 + 4, a2)   # widget_t x, y @0, 4

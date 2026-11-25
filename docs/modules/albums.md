@@ -94,7 +94,9 @@ the view shown is pushed, the label's albums are shown as `albums_open_label` sh
 Search row, Cover Flow hidden and insensitive, the list mode), the window is restacked over the
 album page (`window_manager_switch_to`) and the album page closes. Back returns to the pushed view
 where it was scrolled. The same label (ASCII case aside) pushes nothing; only the album page
-closes. The restack's own foreground does not read the list again (`al.fresh`). With no page open
+closes. The restack's own foreground, delivered inside `window_manager_switch_to`, does not read
+the list again (`al.fresh`, cleared after the call: a restack without one leaves the next
+foreground to read). With no page open
 it is `albums_open_label`. A source's page cannot share its window with the label page: it lets
 its state go and closes, then `albums_open_label` opens over the album page (the closed window's
 destroy, bound with that window, leaves the new page alone). `al_show` sets everything that differs by view:

@@ -3356,7 +3356,7 @@ def label_hop_tests(ctx):
 
     for view in (b'1\n', b'0\n'):
         # all albums, scrolled: the label's albums in place, the album page closed over it; Back: all albums where they were
-        m = all_open(view)
+        m = all_open(view); m.switch_fg = True   # (stock's restack delivers the target's foreground inside the call)
         over = m.alloc(0x80)
         scroll_to(m, 10 ** 6); scroll_to(m, scroll_of(m) // 2); off = scroll_of(m)
         r, calls = show(m, 'Kye Records', over)
@@ -3365,11 +3365,14 @@ def label_hop_tests(ctx):
         expect(title(m) == ['Kye Records'], f'{view!r}: the label is the title ({title(m)})')
         label_view(m, 'Kye Records', KYE, f'{view!r}: from all albums')
         expect(vis(m, 'btn_play') == (1, 1) and vis(m, 'btn_shuffle') == (1, 1) and page_mode(m) == 1, f'{view!r}: the label\'s page: a list with its pills')
-        reads = lambda m: [c for c in m.calls if c == ('loadLocalClassList', O['CLASS_ALBUMS'])]
+        reads = lambda calls: [c for c in calls if c == ('loadLocalClassList', O['CLASS_ALBUMS'])]
+        expect(len(reads(calls)) == 1, f'{view!r}: the swap reads the list once; the restack\'s own foreground reads nothing again ({len(reads(calls))})')
         m.calls = []; fired(m, 'al_on_fg', count=400000000)
-        expect(not reads(m), f'{view!r}: the swap\'s own foreground reads nothing again')
-        m.calls = []; fired(m, 'al_on_fg', count=400000000)
-        expect(len(reads(m)) == 1 and sorted(tiles(m)) == KYE, f'{view!r}: a later foreground reads the label\'s albums again, as on its own page ({len(reads(m))})')
+        expect(len(reads(m.calls)) == 1 and sorted(tiles(m)) == KYE, f'{view!r}: a later foreground reads the label\'s albums again, as on its own page ({len(reads(m.calls))})')
+        # a restack that delivers no foreground of its own: the next one still reads
+        m2 = all_open(view); show(m2, 'Kye Records', m2.alloc(0x80))
+        m2.calls = []; fired(m2, 'al_on_fg', count=400000000)
+        expect(len(reads(m2.calls)) == 1, f'{view!r}: no foreground came with the restack: the next foreground reads the list ({len(reads(m2.calls))})')
         calls = sect_tap(m, 'Solo B')
         expect(sect_opens(calls, lib_row(m, 'Solo B')), f'{view!r}: an album of the label opens its library row')
         expect(back(m) == 'Albums' and scroll_of(m) == off and off > 0, f'{view!r}: Back: all albums where they were scrolled ({scroll_of(m)}, {off})')

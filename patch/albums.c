@@ -197,7 +197,7 @@ static struct {
     al_back_t back[AL_BACK];
     int nback;
     int bound; /* the pills' clicks are bound (once: m1_bind adds a handler each call) */
-    int fresh; /* a label hop read the list: the restack's own foreground does not read it again */
+    int fresh; /* a label hop read the list: the restack's own foreground (inside window_manager_switch_to) does not read it again; 0 again after the call */
     int moved; /* (al_scoped_reload for al_reload_with) the sections or the library rows changed: the tiles are made again */
     unsigned stamp
         [AS_STAMP]; /* what the sections shown were made from (as_sect_stamp; stamped 0: none): a foreground with the same inputs keeps them */
@@ -846,7 +846,7 @@ static int al_on_fg(void *ctx, void *e) {
     al.fg = 1;
     /* The local library's list is read once at open: songs deleted on an album page above leave the removed album in the grid, and its tile then opens
      * whatever the stock query makes of the stale row. The unscoped list is read again (same list: the records swap, nothing redraws). A label hop's
-     * restack (albums_show_label) has just read it: that foreground reads nothing. */
+     * restack (albums_show_label) has just read it: that foreground, inside the restack call, reads nothing. */
     if (al.fresh)
         al.fresh = 0;
     else if (al.started && !al.src) {
@@ -1970,8 +1970,9 @@ int albums_show_label(const char *name, void *over) {
     }
     if (over && over != al.win) {
         void *wm = window_manager();
-        al.fresh = hop; /* (the restack's foreground: the list was just read) */
-        if (!wm || window_manager_switch_to(wm, over, al.win, 0) != RET_OK) al.fresh = 0;
+        al.fresh = hop; /* (the restack's foreground, delivered inside the call: the list was just read) */
+        if (wm) window_manager_switch_to(wm, over, al.win, 0);
+        al.fresh = 0; /* (a restack that brought no foreground leaves the next one to read) */
         window_close(over);
     }
     return 0;
