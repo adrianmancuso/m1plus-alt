@@ -1452,11 +1452,12 @@ LGONPU = '/mnt/mmc/.m1plus/listens-onpu'
 NOV12, NOV12_25, DEC3 = 1794484800, 1762948800, 1796299200   # 2026-11-12, 2025-11-12 12:00 UTC; the clock: 2026-12-03 12:00 UTC
 
 
-def heard_machine(times=(), label=None, kill=False, card=True, onpu=None):
+def heard_machine(times=(), label=None, kill=False, card=True, onpu=None, album=ALBUM, logged=None):
     """An album with the listening log's H lines at `times` (seconds) for it, the clock on 2026-12-03; Onpu's snapshot rows when onpu; a labels table when label; the kill
-    switch; the card. Opened."""
-    m = album_machine()
-    data = ('#M1PLUS-LISTENS/1\n#SINCE\t1780000000\n' + ''.join(f'{t}\tH\tMusic/x\t{ALBUM.upper() if i % 2 else ALBUM}\t{ARTIST}\n' for i, t in enumerate(times))).encode()
+    switch; the card; the album's library title, and its title in the H lines when that differs (the log's form). Opened."""
+    m = album_machine(album=album)
+    logged = album if logged is None else logged
+    data = ('#M1PLUS-LISTENS/1\n#SINCE\t1780000000\n' + ''.join(f'{t}\tH\tMusic/x\t{logged.upper() if i % 2 else logged}\t{ARTIST}\n' for i, t in enumerate(times))).encode()
     m.fs[LGLOG] = data; m.db = {LGLOG: [DEC3 - 60, 0, len(data)]}
     if onpu is not None:
         snap = ('#ONPU-LISTENS/1\n' + onpu).encode()
@@ -1496,6 +1497,9 @@ def heard_tests(ctx):
     m.call(PSYMS['ab_on_destroy'], count=4000000)
     m = heard_machine()
     expect(t(m, 'ab_heard') == 'Not heard yet' and vis(m, 'ab_heard') == (1, 0), f'never heard ({t(m, "ab_heard")!r}, {vis(m, "ab_heard")})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = heard_machine((NOV12,), album='Kind\tof\nBlue', logged='Kind of Blue')
+    expect(t(m, 'ab_heard') == 'Heard once · last Nov 12', f'a title with a tab and a newline matches its H line (spaces there) ({t(m, "ab_heard")!r})')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
     # Onpu's marks with no count: marked heard is not "Not heard yet" (no line: there is no count or date to show); marked unheard is
     m = heard_machine(onpu=f'Music/x\t{ALBUM}\t{ARTIST}\t\t\t0\tH\n')

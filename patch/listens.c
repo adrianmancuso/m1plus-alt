@@ -96,13 +96,25 @@ void lg_heard(unsigned s) {
     lg.play_heard += add, lg.pend += add;
 }
 
-/* A field of at most LG_FIELD - 1 bytes, cut at a whole UTF-8 character. */
-static void lg_copy(char *d, const char *s) {
+/* The bytes of s a field keeps: at most LG_FIELD - 1, cut at a whole UTF-8 character. */
+static unsigned lg_cut(const char *s) {
     unsigned n = 0;
     while (s[n] && n < LG_FIELD - 1) ++n;
     if (s[n])
         while (n && ((unsigned char)s[n] & 0xc0) == 0x80) --n; /* (not inside a character) */
+    return n;
+}
+
+/* A field of at most LG_FIELD - 1 bytes, cut at a whole UTF-8 character. */
+static void lg_copy(char *d, const char *s) {
+    unsigned n = lg_cut(s);
     memcpy(d, s, n);
+    d[n] = 0;
+}
+
+void lg_norm(char *d, const char *s) {
+    unsigned n = lg_cut(s), i;
+    for (i = 0; i < n; ++i) d[i] = s[i] == '\t' || s[i] == '\r' || s[i] == '\n' ? ' ' : s[i];
     d[n] = 0;
 }
 
@@ -127,23 +139,21 @@ static int lg_applies(void *t) {
     return t && *(volatile int *)DMR_SERVERFLAG != 1 && *cc_str(t, REC_ALBUM) && nc_applies(t);
 }
 
-/* A field into the line at d, a tab, CR or LF a space; the end of d. */
+/* A field into the line at d in the log's form (lg_norm); the end of d. */
 static char *lg_put(char *d, const char *s) {
-    for (; *s; ++s) *d++ = *s == '\t' || *s == '\r' || *s == '\n' ? ' ' : *s;
-    return d;
+    lg_norm(d, s);
+    return d + strlen(d);
 }
 
 /* Love's test, once per sitting at its start: the album is unheard (uh_is: seen after #SINCE, not heard) and has no heard record at all (one marked unheard after it
  * was heard is not new). The view held once around both (uh_is's own hold nests and reads nothing again). */
 static int lg_fresh(const char *album) {
-    char t[LG_FIELD];
     const lg_rec_t *r;
     int fresh;
-    *lg_put(t, album) = 0; /* (the log's form of the title: the view's key) */
     lg_acquire();
     lg_view();
-    r = lg_find(t);
-    fresh = !(r && (r->times || r->mark == 'H')) && uh_is(t);
+    r = lg_find(album);
+    fresh = !(r && (r->times || r->mark == 'H')) && uh_is(album);
     lg_release();
     return fresh;
 }
@@ -593,8 +603,10 @@ int lg_view(void) {
 
 const lg_rec_t *lg_find(const char *title) {
     unsigned key, lo = 0, hi = lv.n;
+    char norm[LG_FIELD];
     if (!title || !lv.n) return (const lg_rec_t *)0;
-    key = lg_key(title);
+    lg_norm(norm, title); /* (the log's form: the view's key) */
+    key = lg_key(norm);
     while (lo < hi) {
         unsigned mid = (lo + hi) / 2;
         if (lv.t[mid].key < key)

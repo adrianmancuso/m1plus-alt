@@ -5,7 +5,7 @@
  * seen is "<unix time>\t<title>\n" per album, appended: when the album was first seen. An album is unheard when it was first seen after the listening log began
  * (the time is past #SINCE) and has not been heard since: no heard record, or none heard and not marked heard, or marked unheard after the last time heard. The first
  * update on a card (seen holds nothing), and any within UH_GRACE_S after #SINCE, stamps albums with #SINCE, so the existing library is never unheard. A title is the log's: tabs, CR and LF become
- * spaces and it is cut at LG_FIELD - 1 bytes on a character boundary, so the keys (lg_key) match the log's.
+ * spaces and it is cut at LG_FIELD - 1 bytes on a character boundary (lg_norm), so the keys (lg_key) match the log's.
  *
  * uh_update costs one album-list query (the one na_end makes) and one append, none when nothing is new. The other entries read seen again and keep nothing but the
  * titles uh_list returned. All of them hold the listening view only while they run. The kill switch, no card: nothing is read, written or kept.
@@ -38,16 +38,6 @@ static struct {
     char *pool; /* the titles the last uh_list returned */
     const uh_ent *sorting; /* the entries the sort compares */
 } uh __attribute__((section(".scratch")));
-
-/* A title as the log keeps it: the album text with tabs, CR and LF as spaces, cut whole at LG_FIELD - 1 bytes. */
-static void uh_norm(char *d, const char *s) {
-    unsigned n = 0;
-    while (s[n] && n < LG_FIELD - 1) ++n;
-    if (s[n])
-        while (n && ((unsigned char)s[n] & 0xc0) == 0x80) --n;
-    for (unsigned i = 0; i < n; ++i) d[i] = s[i] == '\t' || s[i] == '\r' || s[i] == '\n' ? ' ' : s[i];
-    d[n] = 0;
-}
 
 static int uh_cmp_key(unsigned a, unsigned b) {
     if (uh.sorting[a].key != uh.sorting[b].key) return uh.sorting[a].key < uh.sorting[b].key ? -1 : 1;
@@ -166,7 +156,7 @@ int uh_update(void) {
         for (i = 0; i < deque_size(list) && count < room; ++i) {
             void *row = deque_at(list, i);
             if (I(row, REC_ID) == ID_ALL_SONGS || I(row, REC_ID) == -1 || !*cc_str(row, REC_ALBUM)) continue;
-            uh_norm(title, cc_str(row, REC_ALBUM));
+            lg_norm(title, cc_str(row, REC_ALBUM));
             if (!*title || uh_find(&s, lg_key(title))) continue;
             if (pass == 0)
                 bytes += 12 + (unsigned)strlen(title);
@@ -259,7 +249,7 @@ done:
 unsigned uh_key(const char *title) {
     char norm[LG_FIELD];
     if (!title) return 0;
-    uh_norm(norm, title);
+    lg_norm(norm, title);
     return *norm ? lg_key(norm) : 0;
 }
 
@@ -271,7 +261,7 @@ int uh_is(const char *title) {
     char norm[LG_FIELD];
     int r = 0;
     if (!title || !uh_hold(&since)) return 0;
-    uh_norm(norm, title);
+    lg_norm(norm, title);
     if (since && uh_load(&s)) {
         e = *norm ? uh_find(&s, lg_key(norm)) : (const uh_ent *)0;
         r = e && uh_rule(e, since);

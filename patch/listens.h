@@ -16,6 +16,9 @@
 #define LG_PENDING 4 /* H lines waiting for a set clock */
 
 unsigned lg_key(const char *title); /* FNV-1a of the ASCII-lowercased title, never 0 */
+/* s in the log's form into d (LG_FIELD bytes): a tab, CR or LF a space, cut at LG_FIELD - 1 bytes on a UTF-8 character boundary. The H lines, seen, the snapshot and
+ * lg_find all key this form. */
+void lg_norm(char *d, const char *s);
 
 /* a new play of track t began (sc_begin with len 0, and a restart under SC_SLACK_S with the player's length); RAM only, no call */
 void lg_track(void *t, unsigned len);
@@ -43,7 +46,7 @@ typedef struct {
 void lg_acquire(void); /* a page holds the view (refcount) */
 void lg_release(void); /* the last release frees it */
 int lg_view(void); /* re-read when either file's size or mtime moved; the entry count (0 when off / none) */
-const lg_rec_t *lg_find(const char *title); /* NULL: never heard nor marked */
+const lg_rec_t *lg_find(const char *title); /* the library's title (lg_norm here); NULL: never heard or marked */
 unsigned lg_since(void); /* #SINCE, 0 when no log */
 
 /* ---- Love: the offer to make an album a favourite after its first full listen (patch/listens.c, docs/modules/listens.md). Made at the heard event of a sitting whose

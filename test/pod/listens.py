@@ -538,6 +538,15 @@ def view_tests(ctx):
     expect(view(m) == 1, 'the card back: read again')
     m.call(PSYMS['lg_release'])
     expect(found(m, 'Kind of Blue') is None, 'the last release frees the view')
+    # lg_find keys the title as the log writes it: a tab, CR or LF a space; cut at LG_FIELD - 1 bytes on a character boundary
+    m = machine(); m.call(PSYMS['lg_acquire'])
+    long = 'x' + 'あ' * 100   # 301 bytes: the log keeps 'x' and 84 characters (253 bytes)
+    files(m, mlog(f'{T}\tH\tMusic/x\tA B C D\tA\n', f'{T}\tH\tMusic/y\tx{"あ" * 84}\tA\n'))
+    view(m)
+    r, s = found(m, 'A\tB\rC\nD'), found(m, long)
+    expect(r is not None and r['times'] == 1, f'a title with a tab, CR and LF finds its H line ({r})')
+    expect(s is not None and s['times'] == 1, f'a 301-byte CJK title finds its H line, cut whole at 253 bytes ({s})')
+    m.call(PSYMS['lg_release'])
     # a 2 MiB log: its newest 1 MiB
     m = machine(); m.call(PSYMS['lg_acquire'])
     head = mlog().encode()
