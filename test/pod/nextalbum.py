@@ -772,17 +772,17 @@ class CardStat(dict):
     def __getitem__(self, p): return dict.__getitem__(self, p) if dict.__contains__(self, p) else [self.m.wall, 0, len(self.m.fs[p])]
 
 
-def uh_world(start='Alpha', ghosts=(), mode=0, setting=b'3\n', card=True):
+def uh_world(start='Alpha', ghosts=(), mode=0, setting=b'3\n', card=True, extra=()):
     """Continue Playing: Unheard. The library is SPEC (seen when the log began) and the three unheard albums; ghosts are seen titles (older than Aster) with no library album.
-    The queue is start's three tracks, the last playing, loaded by an album page's Play that had no note (na_arm with no order). card False: no seen record and no log."""
+    The queue is start's three tracks, the last playing, loaded by an album page's Play that had no note (na_arm with no order). card False: no seen record and no log. extra: more unheard albums (title, time), seen with the log's normalising (a tab as a space)."""
     m = EM()
     m.fs[FILE] = setting
-    lib = SPEC + [(a, 'Artist') for a, _ in UNHEARD]
+    lib = SPEC + [(a, 'Artist') for a, _ in UNHEARD + list(extra)]
     m.class_lists[O['CLASS_ALBUMS']] = [m.record(album=a, artist=r, path=f'/mnt/mmc/m/{i}.flac', rid=i + 1) for i, (a, r) in enumerate(lib)]
     for a, _ in lib:
         m.tracks[('getMusicByAlbum', a, None)] = tracks_of(m, a)
         m.present.update(m.read_cstr(m.word(r + O['REC_PATH'])) for r in m.tracks[('getMusicByAlbum', a, None)])
-    seen = ''.join(f'{UH_SINCE}\t{a}\n' for a, _ in SPEC) + ''.join(f'{UH_SINCE + 10 + k}\t{g}\n' for k, g in enumerate(ghosts)) + ''.join(f'{UH_SINCE + t}\t{a}\n' for a, t in UNHEARD)
+    seen = ''.join(f'{UH_SINCE}\t{a}\n' for a, _ in SPEC) + ''.join(f'{UH_SINCE + 10 + k}\t{g}\n' for k, g in enumerate(ghosts)) + ''.join(f'{UH_SINCE + t}\t{a}\n' for a, t in UNHEARD) + ''.join(f'{UH_SINCE + t}\t{a.replace(chr(9), " ")}\n' for a, t in extra)
     log = f'#M1PLUS-LISTENS/1\n#SINCE\t{UH_SINCE}\n'.encode()
     m.db = CardStat(m, m.db); m.dirs = set(m.dirs) | {'/mnt/mmc/.m1plus'}
     if card:
@@ -791,6 +791,12 @@ def uh_world(start='Alpha', ghosts=(), mode=0, setting=b'3\n', card=True):
     c(m, 'na_page_open', a0=album_key('Artist', start)); c(m, 'na_arm'); c(m, 'na_on_load')
     play(m, start, 3, mode)
     return m
+
+
+def nskip(m):
+    """The keys in the Unheard chain (na.nskip: after the flags, the four slots and the chain byte)."""
+    b = PSYMS['na.0'] if 'na.0' in PSYMS else PSYMS['na']
+    return u32(m, b + 24)
 
 
 def at_last(m):
@@ -845,7 +851,7 @@ def unheard_chain_tests(ctx):
     got = advance(m)
     expect(got == [('mclStartPlayer', 3, A)] and queue(m)[3:] == [f'/mnt/mmc/Aster/{k}.flac' for k in (1, 2, 3)], f'Alpha (no note) ends: Aster, the longest waiting, follows ({got})')
     expect(untouched(m) == before and not m.deques.get(m.word(pod.DATA['PDEQ_TOOLS_TMP'][0])), 'the show list and browsing record untouched, the scratch deque cleared')
-    expect(m.getcalls == [('getMusicByAlbum', 'Aster', None, 0)] and len([x for x in m.calls if x[0] == 'toolsQueryDbTable']) == 1, f'one album-list query (seen brought up to date), one track getter ({m.getcalls})')
+    expect(m.getcalls == [('getMusicByAlbum', 'Aster', None, 0)] and len([x for x in m.calls if x[0] == 'toolsQueryDbTable']) == 2, f'two album-list queries (seen brought up to date; the unheard titles matched to library rows), one track getter ({m.getcalls})')
     expect(len([x for x in m.calls if x[0] == 'open' and x[1] == UH_LOG and not x[2]]) == 1, f'the listening log read once for the update and the list ({[x for x in m.calls if x[0] == "open"]})')
     at_last(m)
     got = advance(m)
@@ -870,17 +876,28 @@ def unheard_chain_tests(ctx):
     # a card with no log and no seen record: the first update makes both and stamps the library with #SINCE, so nothing is unheard
     m = uh_world(card=False)
     expect(c(m, 'na_end') == 0 and UH_LOG in m.fs and UH_SEEN in m.fs, 'no log, no seen: both made (Ruling 8), nothing unheard, stock\'s end')
-    # titles that are no longer in the library are passed over
+    # titles that are no longer in the library (retagged, deleted) are passed over as the Unheard page does: matched against the album list, never queried, never in the chain
     m = uh_world('Alpha', ghosts=['Gone', 'Renamed'])
     got = advance(m)
-    expect(got == [('mclStartPlayer', 3, A)] and [g[1] for g in m.getcalls] == ['Gone', 'Renamed', 'Aster'], f'two seen titles with no album: tried, passed over, Aster follows ({m.getcalls})')
+    expect(got == [('mclStartPlayer', 3, A)] and [g[1] for g in m.getcalls] == ['Aster'], f'two seen titles with no album: no track query, Aster follows ({m.getcalls})')
+    expect(nskip(m) == 2, f'the chain holds Alpha and Aster only ({nskip(m)})')
     at_last(m)
     got = advance(m)
-    expect(got == [('mclStartPlayer', 6, B)] and [g[1] for g in m.getcalls] == ['Birch'], f'and not tried again in this chain ({m.getcalls})')
+    expect(got == [('mclStartPlayer', 6, B)] and [g[1] for g in m.getcalls] == ['Birch'], f'then Birch, again with no ghost queried ({m.getcalls})')
     m = uh_world('Alpha', ghosts=[f'Gone {k}' for k in range(40)])
+    for k, (want, title) in enumerate(((A, 'Aster'), (B, 'Birch'), (C, 'Cedar'))):
+        got = advance(m)
+        expect(got == [('mclStartPlayer', 3 * (k + 1), want)] and [g[1] for g in m.getcalls] == [title] and nskip(m) == k + 2,
+               f'40 ghosts ahead: {title} follows, one track query, no chain slot spent ({got}, {m.getcalls}, {nskip(m)})')
+        at_last(m)
+    expect(advance(m) == [('mclStop',), ('send', ORDERSTOP)], '40 ghosts ahead: every real unheard album played, then stock\'s end')
+    # a title seen stored normalised (a tab in the tag): matched by its key, queried with the library's own title
+    m = uh_world('Alpha', extra=[('Tab\tTitle', 4000)])
     got = advance(m)
-    expect(got == [('mclStop',), ('send', ORDERSTOP)] and len(m.getcalls) == DEFS['NA_CHAIN'] - 1 and len(queue(m)) == 3,
-           f'40 such titles ahead: at most NA_CHAIN keys in the chain (Alpha and 31 tries), then stock\'s end ({len(m.getcalls)} tries)')
+    expect(got == [('mclStartPlayer', 3, A)], f'Aster first ({got})')
+    at_last(m)
+    got = advance(m)
+    expect(got == [('mclStartPlayer', 6, '/mnt/mmc/Tab\tTitle/1.flac')] and [g[1] for g in m.getcalls] == ['Tab\tTitle'], f'then the tabbed title, by its library name ({got}, {m.getcalls})')
     # the album fails to append (a track file missing): stock's end, the album not marked as passed
     m = uh_world('Alpha'); m.present.discard('/mnt/mmc/Aster/2.flac')
     expect(advance(m) == [('mclStop',), ('send', ORDERSTOP)] and len(queue(m)) == 3, 'Aster cannot be appended: stock\'s end, the queue as it was')

@@ -259,32 +259,76 @@ static void na_skip(unsigned key) {
     if (key && !na_skipped(key) && na.nskip < NA_CHAIN) na.skip[na.nskip++] = key;
 }
 
-/* Unheard: the album that has waited longest and is not in the chain yet, appended. The album playing joins the chain first (an album page's Play of an unheard
- * album is not played again); a title with no tracks (gone from the library, or a name seen normalised) is passed over, which bounds the tries by NA_CHAIN. */
+static const unsigned *na_uh_keys __attribute__((section(".scratch"))); /* na_uh_cmp's keys while the sort runs */
+
+static int na_uh_cmp(unsigned a, unsigned b) {
+    if (na_uh_keys[a] != na_uh_keys[b]) return na_uh_keys[a] < na_uh_keys[b] ? -1 : 1;
+    return a < b ? -1 : a > b;
+}
+
+/* The place in the unheard list (waiting longest first) of key k: a binary search of ord (the places by key), or n. */
+static unsigned na_uh_place(const unsigned *keys, const unsigned *ord, unsigned n, unsigned k) {
+    unsigned lo = 0, hi = n;
+    while (k && lo < hi) {
+        unsigned mid = lo + (hi - lo) / 2, m = keys[ord[mid]];
+        if (m == k) return ord[mid];
+        if (m < k)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return n;
+}
+
+/* Unheard: the album that has waited longest, has a library row and is not in the chain yet, appended. Matched as the Unheard page matches (patch/albums.c
+ * al_unheard_list): the unheard keys (uh_list, at most UH_MAX) against the album list's titles (uh_key), so a seen title with no library album (retagged or deleted)
+ * costs no query and no chain slot, and the tracks are asked by the library's own title. The album playing joins the chain first (an album page's Play of an unheard
+ * album is not played again). */
 static int na_unheard(void *q, unsigned last) {
-    unsigned keys[NA_CHAIN + 1], n, i;
-    const char *titles[NA_CHAIN + 1];
-    void *row = deque_at(q, last), *rows;
+    char alb[NA_NAME];
+    unsigned *keys, *ord = (unsigned *)0, n = 0, i, best, p;
+    const char **titles;
+    void *row = deque_at(q, last), *list, *rows;
     int added = 0;
     if (row) na_skip(uh_key(cc_str(row, REC_ALBUM)));
     if (na.nskip >= NA_CHAIN) return 0;
     lg_acquire(); /* (uh_list reads the view: held once for the update and the list) */
-    n = uh_update() ? uh_list(keys, titles, NA_CHAIN + 1) : 0;
-    for (i = 0; i < n && na.nskip < NA_CHAIN; i++) {
-        if (na_skipped(keys[i])) continue;
-        rows = getMusicByAlbum(titles[i]) >= 0 ? *(void **)PDEQ_TOOLS_TMP : (void *)0;
-        if (!rows || !deque_size(rows)) {
-            na_tmp_clear();
-            na_skip(keys[i]);
-            continue;
-        }
-        added = upnext_add(rows, 1) == UPNEXT_ADDED;
-        na_tmp_clear();
-        if (added) na_skip(keys[i]);
-        break; /* (a refused append is not passed over: the next end tries it again) */
-    }
-    uh_free();
+    keys = calloc(UH_MAX, sizeof *keys);
+    titles = calloc(UH_MAX, sizeof *titles);
+    if (keys && titles && uh_update()) n = uh_list(keys, titles, UH_MAX);
+    uh_free(); /* (the keys are all that is kept) */
+    free(titles);
     lg_release();
+    ord = n ? calloc(n, sizeof *ord) : (unsigned *)0;
+    if (!ord) goto out;
+    for (i = 0; i < n; i++) ord[i] = i;
+    na_uh_keys = keys;
+    cc_heapsort(ord, n, na_uh_cmp);
+    na_uh_keys = (const unsigned *)0;
+    if (toolsQueryDbTable(STOCK_DB_PATH, STOCK_ALBUM_SQL, STOCK_ALBUM_ROW, 0) < 0) goto out;
+    list = *(void **)PDEQ_TOOLS_TMP;
+    best = n;
+    alb[0] = 0;
+    for (i = 0; list && i < deque_size(list); i++) {
+        void *r = deque_at(list, i);
+        unsigned k;
+        if (I(r, REC_ID) == ID_ALL_SONGS || I(r, REC_ID) == -1) continue;
+        k = uh_key(cc_str(r, REC_ALBUM));
+        p = na_uh_place(keys, ord, n, k);
+        if (p >= best || na_skipped(k)) continue;
+        best = p;
+        na_copy(alb, cc_str(r, REC_ALBUM)); /* (copied: the track query replaces the list) */
+    }
+    na_tmp_clear();
+    if (best == n || !alb[0]) goto out;
+    rows = getMusicByAlbum(alb) >= 0 ? *(void **)PDEQ_TOOLS_TMP : (void *)0;
+    if (rows && deque_size(rows))
+        added = upnext_add(rows, 1) == UPNEXT_ADDED; /* (refused: not in the chain, the next end tries it again) */
+    na_tmp_clear();
+    if (added) na_skip(keys[best]);
+out:
+    free(ord);
+    free(keys);
     return added;
 }
 

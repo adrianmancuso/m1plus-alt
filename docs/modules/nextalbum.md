@@ -115,16 +115,18 @@ track row, whatever opened the album, so it does not use the page's note: the ar
 drop it. A Play that loads nothing leaves the chain as it was.
 
 `na_end` in Unheard mode takes the same gate with the chain in place of a source (steps 1, 3, 4, 5
-above). Then, holding the listening view once (`lg_acquire`):
+above). Then, matching as the Unheard page does ([albums](albums.md)):
 
 1. The playing album (the queue's last row's `REC_ALBUM`) joins the chain, so an album played from
    its own page is not appended again.
-2. `uh_update()`, then `uh_list` for up to `NA_CHAIN + 1` albums, waiting longest first.
-3. The first one not in the chain: its tracks by `getMusicByAlbum(title)` (the library album page's
-   getter), then `upnext_add(rows, 1)`. On `UPNEXT_ADDED` its key joins the chain and `na_end`
-   answers 1. Any other answer is stock's end and the album is tried again at the next end.
-4. A title with no tracks (gone from the library, or a title `seen` stored normalised) joins the
-   chain and the next is tried, so the tries are bounded by `NA_CHAIN`.
+2. `uh_update()` and `uh_list` (at most `UH_MAX` keys, waiting longest first), holding the
+   listening view once (`lg_acquire`); only the keys are kept (heap, freed on every path).
+3. The library's album list (one query, the Albums list's statement): the row whose `uh_key` is
+   the earliest unheard key not in the chain. A title in `seen` with no library row (retagged or
+   deleted) costs no query and no chain slot.
+4. Its tracks by `getMusicByAlbum` with the row's own title, then `upnext_add(rows, 1)`. On
+   `UPNEXT_ADDED` its key joins the chain and `na_end` answers 1. Any other answer is stock's end
+   and the album is tried again at the next end.
 
 Every unheard album appended, or a full chain: stock's end; nothing loops back. The chain does not
 use `na_set_cur` (the source's keys are `cc_album_key`, the chain's `lg_key`).
