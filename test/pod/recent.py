@@ -41,7 +41,7 @@ ROW_H, MB_PAD = 52, O['MB_PAD']
 SCROBBLE_SET = '/mnt/data/m1plus/scrobbling'   # patch/home.h SCROBBLE_FILE
 
 
-def quiet(m): return [c for c in m.calls if c[0] != 'get_playtimeandlength'] == []   # no call but the scrobble poll asking the player (patch/scrobble.c, through recent_note)
+def quiet(m): return [c for c in m.calls if c[0] != 'get_playtimeandlength' and not (c[0] == 'access' and c[1].endswith('/m1plus-off'))] == []   # no call but the scrobble poll's: the kill switch and the player's position (patch/scrobble.c, through recent_note)
 
 
 def tile_x(i): return GRID_MARGIN + i % GRID_COLS * (GRID_COVER + GRID_GAP)       # cell i's x

@@ -29,7 +29,8 @@ tick (hook 8, `bp_capacity`). Nothing runs in the main loop.
 
 Both switch files are read once and kept in RAM. Turning logging on starts from the next look at
 the playing track; turning it off forgets the current one. The tag-reader hook never reads the
-file (it runs at boot) and does nothing until a poll has read it on. The Scrobbling switch gates only the logging:
+file (it runs at boot) and does nothing until a poll has passed the kill-switch gate or the
+setting is known on. The Scrobbling switch gates only the logging:
 nothing on the page is dimmed while it is off, and an existing log still uploads.
 
 ## The log
@@ -68,8 +69,10 @@ Entry points:
 
 - **`scrobble_note(track)`** — the poll, called by the Now Playing, mini bar, Podcasts and iPod
   timers (lit and dark). Asks the player at most every `SC_POLL_MS` (500 ms).
-  While Scrobbling is off it returns before asking anything. It is also one of the automatic
-  upload's two clocks.
+  With the kill switch on it returns before asking anything. The heard seconds are counted
+  whatever the Scrobbling switch says (`sc_add`, also reported to `lg_heard`, `patch/listens.c`);
+  the switch gates only the judging and the log line. It is also one of the automatic upload's
+  two clocks.
 - **`scrobble_started(info, path)`** — called from `pc_id3_path` on every fresh tag parse (including
   Memory Playback at boot). Copies the tags and starts the new play; it only reads `time_now_ms`,
   so the boot path never asks the player. The replaced track gets the time since its last look

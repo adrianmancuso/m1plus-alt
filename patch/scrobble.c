@@ -19,8 +19,9 @@
  * A play starts again when the position falls back under SC_SLACK_S from SC_SLACK_S or more (repeat one, the start again); its start time is its
  * second 0, pinned to the wall clock at the first look with a set clock (a pause does not move it). Not logged: podcasts, a track without an artist (or "Unknown"), a length the player never gave (a track no timer saw), a clock
  * before SC_CLOCK_MIN (until it is set).
- * The setting (Settings > Library > Scrobbling, SCROBBLE_FILE: "1" on, anything else or no file OFF, the default) is read once, by the first poll, and kept in RAM; while it
- * is off the poll returns before it asks the player, and the hook (which never reads a file) does nothing until a poll has read it on.
+ * The setting (Settings > Library > Scrobbling, SCROBBLE_FILE: "1" on, anything else or no file OFF, the default) is read once, by the first poll, and kept in RAM; it gates only
+ * the judging and the log line: the heard seconds are counted (sc_add, and told to the listening log, patch/listens.c) either way. The kill switch stops the poll before it asks the player,
+ * and the hook (which never reads a file) does nothing until a poll has passed that gate (or the setting is known on).
  *
  * The automatic upload (sa_*, docs/modules/scrobble.md "Automatic upload") has two clocks, the poll and the status bar's tick (scrobble_auto_tick, from bp_capacity): sc_line
  * counts the listens it writes, and while any are counted (or the log of earlier boots has not been looked at) a look every SA_EVAL at most starts an upload
@@ -33,6 +34,7 @@
 #include "common.h"
 #include "podcasts.h"
 #include "scrobble.h"
+#include "listens.h"
 #include "scrobup.h"
 
 /* The log's lock (scrobble.h): a zeroed pthread mutex (24 bytes on MIPS glibc), as the cover worker's. */
@@ -54,6 +56,7 @@ static struct {
     int run; /* the last look saw the player playing this track (mclGetPlayStatus); 0 paused, stopped, or a look that found no track or no position */
     int track; /* the record's track number, 0 none, -1 not looked at yet (the first timer look reads it: the tag reader's hook asks stock nothing) */
     int set; /* the setting: 0 not read yet, 1 off, 2 on */
+    int polled; /* a poll has passed the kill-switch gate (and read the setting): the tag reader's hook does nothing before */
     char artist[SC_STR], album[SC_STR], title[SC_TITLE];
 } sc __attribute__((section(".scratch")));
 
@@ -244,18 +247,24 @@ static int sc_line(unsigned now_ms) {
 
 /* Heard enough: logged once per play; a line not written is tried again at the next look. */
 static void sc_judge(unsigned now) {
-    if (sc.done || !sc.key || sc.len <= SC_MIN_S) return;
+    if (!sc_on() || sc.done || !sc.key || sc.len <= SC_MIN_S) return;
     if (sc.heard < SC_MAX_S && sc.heard * 2 < (unsigned)sc.len) return;
     if (sc.artist[0] && !sc_eq(sc.artist, "Unknown") && sc_line(now) != 0) return;
     sc.done = 1;
 }
 
+/* The only place the heard seconds grow (the poll's step, the gap of sc_leave): the listening log hears the same seconds, whatever the Scrobbling switch says. */
+static void sc_add(unsigned s) {
+    sc.heard += s;
+    lg_heard(s);
+}
+
 /* The track is over: the time since its last look, as far as its end, when that look saw it playing (a track paused or stopped then was not heard since, however long
  * ago that was), then judged. */
 static void sc_leave(unsigned now) {
-    if (sc.key && !sc.done && sc.run && sc.len > 0 && sc.pos >= 0) {
+    if (sc.key && sc.run && sc.len > 0 && sc.pos >= 0) {
         unsigned gap = (now - sc.seen_ms) / 1000, left = sc.pos < sc.len ? (unsigned)(sc.len - sc.pos) : 0;
-        sc.heard += gap < left ? gap : left;
+        sc_add(gap < left ? gap : left);
         sc_judge(now);
     }
     sc.key = 0;
@@ -266,9 +275,10 @@ static void sc_play(int pos, unsigned now) {
     sc.heard = 0, sc.done = 0, sc.start = 0, sc.start_ms = now - (unsigned)(pos > 0 ? pos : 0) * 1000u;
 }
 
-static void sc_begin(unsigned key, int pos, unsigned now) {
+static void sc_begin(unsigned key, int pos, unsigned now, void *t) {
     sc.key = key, sc.len = 0, sc.pos = pos, sc.seen_ms = now, sc.track = -1, sc.run = 0;
     sc_play(pos, now);
+    lg_track(t, 0);
 }
 
 /* The tags: stock's parsed struct (the file's tags, or the record's for a CUE track) when it is this track's, else the record's (rec). */
@@ -284,13 +294,14 @@ static void sc_tags(const char *info, void *rec, const char *path) {
 
 void scrobble_started(const char *info, const char *path) {
     unsigned key, now;
-    if (sc.set != 2) return; /* off, or not read yet (no file is read here: this runs at boot) */
+    if (!sc.polled && sc.set != 2)
+        return; /* no poll has run and the setting is not known on (no file is read here: this runs at boot) */
     key = sc_key(path, I(info, 0x400));
     if (key == sc.key) return;
     now = time_now_ms();
     sc_leave(now);
-    sc_begin(key, 0, now);
-    sc_tags(info, (void *)0, path);
+    sc_begin(key, 0, now, (void *)0);
+    if (sc_on()) sc_tags(info, (void *)0, path);
 }
 
 void scrobble_note(void *t) {
@@ -299,10 +310,11 @@ void scrobble_note(void *t) {
     int pos = 0, len = 0, cue;
     if (sau.job || sau.pending)
         sa_tick(); /* the automatic upload: nothing but these two compares while no listen waits (the log of earlier boots is the status bar tick's to look at) */
-    if (!t || !sc_on()) { /* (for a moment between two tracks the player has none) */
+    if (!t || home_off()) { /* (for a moment between two tracks the player has none) */
         sc.run = 0; /* nothing is playing as far as this look can tell */
         return;
     }
+    if (!sc.polled) sc.polled = 1, sc_on(); /* the setting is read once, here, never at boot */
     path = cc_str(t, REC_PATH);
     now = time_now_ms();
     if (!*path || pc_is_path(path)) { /* a podcast (or a stream): not scrobbled, and the track before it is over */
@@ -314,13 +326,14 @@ void scrobble_note(void *t) {
     if (key !=
         sc.key) { /* a start the tag reader did not report (its cache, or a start before the payload looked): from the first look on */
         sc_leave(now);
-        sc_begin(key, -1, now);
-        sc_tags(sc_eq(info, path) && I(info, 0x400) == cue ? info : (const char *)0, t, path);
+        sc_begin(key, -1, now, t);
+        if (sc_on()) sc_tags(sc_eq(info, path) && I(info, 0x400) == cue ? info : (const char *)0, t, path);
     } else if (sc.pos >= 0 && now - sc.seen_ms < SC_POLL_MS)
         return; /* looked a moment ago */
     if (sc.track < 0) sc.track = I(t, REC_TRACK);
     if (get_playtimeandlength(&pos, &len) != 1 || len <= 0 || pos < 0) {
         sc.run = 0; /* the player has no time (stopped) */
+        lg_poll(t);
         return;
     }
     sc.len = len;
@@ -329,9 +342,11 @@ void scrobble_note(void *t) {
     else {
         int step = pos - sc.pos;
         if (step > 0 && (unsigned)step <= (now - sc.seen_ms) / 1000 + SC_SLACK_S)
-            sc.heard += (unsigned)step;
-        else if (pos < SC_SLACK_S && sc.pos >= SC_SLACK_S)
+            sc_add((unsigned)step);
+        else if (pos < SC_SLACK_S && sc.pos >= SC_SLACK_S) {
             sc_play(pos, now); /* back to the start: repeat one, or the start again; a new play */
+            lg_track(t, (unsigned)len);
+        }
     }
     if (!sc.start) { /* the wall clock of second 0, once the clock is set: a pause after it does not move it */
         unsigned wall = (unsigned)time((long *)0);
@@ -339,4 +354,5 @@ void scrobble_note(void *t) {
     }
     sc.pos = pos, sc.seen_ms = now, sc.run = mclGetPlayStatus() == MB_PLAYING;
     sc_judge(now);
+    lg_poll(t);
 }
