@@ -33,6 +33,16 @@ playlists in the saved order; no list-plus button, "..." or Now Playing; a tap a
 The view is saved in `/mnt/data/m1plus/playlists-view` (`1` grid, `0` list, else the grid), apart
 from Albums' file. A switch is in place (`pl_set_mode`: tiles remade, first playlist kept).
 
+### Shelves mode
+
+`playlists_open_shelves` (`ACT_PLAYLISTS` with `PL_SHELVES`) runs this page with `pl.shelves` set:
+the rows are Onpu's shelves ([shelves](shelves.md)), read only. Title "Shelves"; each row is the
+shelf's name, "N albums" and a mosaic of its first albums' covers; a tap opens the shelf page. The
+Grid/List view is the one saved in `playlists-view`, shared with the Playlists page. The "..." card
+offers the views only (shelves stay in name order). No list-plus button, select mode or picker use.
+The shelves are re-read on every return to the front; empty shows "No shelves. Send a shelf from
+Onpu to this card."
+
 ### The two cards
 
 Both are the shared view-sort card on one `vs_card` ([albums](albums.md) "View sort card"),
