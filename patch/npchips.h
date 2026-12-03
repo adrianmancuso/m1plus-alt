@@ -13,3 +13,8 @@ int nc_applies(void *rec);
 void np_art_small(int on);
 void np_fit(void *w, const char *v, int room);
 int np_text_w(void *w, const char *s);
+
+/* The Love pill (docs/modules/love.md), shared with the mini bar (patch/minibar.c): its look (pill colours and heart; done: filled, the on colours) and the state to show
+ * for the track with key key (love_state, LOVE_NONE under the kill switch). */
+void love_look(void *pill, void *heart, int done);
+int love_shown(unsigned key);

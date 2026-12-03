@@ -1878,6 +1878,7 @@ TEXT.update([
 ])
 # The album page's heard line (patch/albumpage.c ab_heard_line, docs/modules/listens.md): English in every language (the listening features' copy); %s is the date above.
 TEXT.update((k, {loc: k for loc in LOCALES}) for k in ('Not heard yet', 'Heard once · last %s', 'Heard %d times · last %s'))
+TEXT['Love'] = {loc: 'Love' for loc in LOCALES}   # the Love pill (docs/modules/love.md): English on every locale
 DATE_KEYS = _MONTH_KEYS + ('Heard %d times · last %s', ', %d', '%dm ago', '%dh ago', '%dd ago', 'Refreshing %d/%d…', 'Part %d of %d', 'Exported %d show', 'Exported %d shows', 'Band %d', 'Updating library… %d/%d', 'Loading covers… %d/%d', 'Loading artist images… %d/%d', 'Scrobbles sent: %d', 'Card error, %d sent', 'Upload failed, %d sent')   # keys with a %d that do not start with it (the tables test, test/pod/i18n.py)
 # The Navidrome Server page (patch/ndserver.c, tools/pod_ndserver.py): the row labels (the keyboard's titles and placeholders too), the two confirmations and the toasts. "Navidrome" stays as it is.
 TEXT.update([

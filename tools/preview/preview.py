@@ -184,7 +184,7 @@ def shelf_image(s, albums, head='Recently Played'):
 SHELF_ALBUMS = [('Kind of Blue', 'Miles Davis', (70, 110, 190)), ('Music Has the Right to Children', 'Boards of Canada', None), ('Homogenic', 'Björk', (190, 90, 120)),
                 ('Dummy', 'Portishead', (150, 120, 70)), ('Kid A', 'Radiohead', (60, 140, 150)), ('Mezzanine', 'Massive Attack', (110, 90, 130))]
 
-def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf=None, daily=None):
+def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf=None, daily=None, love=None):
     """The menu as the Home instance with the mini player bar (patch/minibar.c) for a playing track: the list runs to the window bottom,
     scrolled by `scroll` px (the default menu is 6 rows and MB_PAD of padding: shorter than the 430 px, nothing to scroll), under the translucent glass pill
     (the tree's own mb_glass.png composited as the device blends it), the cover (rgb: its colour, None: the placeholder disc) with rounded
@@ -207,7 +207,7 @@ def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf
         im.paste(content.crop((0, scroll, 320, scroll + 430)), (0, 10))
     import preview_minibar
     art = PI.sample_cover(rgb, U.MB_ART)
-    preview_minibar.draw(im, U.MB_X, U.MB_Y, s.img, lambda im_, x, cy, t, px, col=None: s.text(im_, x, cy, t, px, col) if col else s.text(im_, x, cy, t, px), s.clip, title, artist, art, playing, blur)   # shared with the lock screen's mini layout
+    preview_minibar.draw(im, U.MB_X, U.MB_Y, s.img, lambda im_, x, cy, t, px, col=None: s.text(im_, x, cy, t, px, col) if col else s.text(im_, x, cy, t, px), s.clip, title, artist, art, playing, blur, love)   # shared with the lock screen's mini layout
     return im.convert('RGB')
 
 def extras_page(s, data):
@@ -306,6 +306,9 @@ def main():
     bar3 = minibar_page(s, 'Blue in Green (Remastered, Mono Version)', 'Miles Davis', (70, 110, 190), scroll=0, blur=False)
     bar2 = minibar_page(s, 'Gloomy Sunday', 'Billie Holiday', None, playing=False, scroll=0)
     bar_args = ('Blue in Green (Remastered, Mono Version)', 'Miles Davis', (70, 110, 190))
+    love_offer, love_done = minibar_page(s, *bar_args, love='offer'), minibar_page(s, *bar_args, love='done')   # the Love pill (docs/modules/love.md)
+    for name, panel_im in (('minibar-love-offer', love_offer), ('minibar-love-done', love_done)):
+        panel_im.save(os.path.join(os.path.dirname(os.path.abspath(out)), name + '.png'))
     sh6top = minibar_page(s, *bar_args, shelf=(SHELF_ALBUMS,), scroll=0)
     sh6 = minibar_page(s, *bar_args, shelf=(SHELF_ALBUMS,), scroll=None)
     sh5 = minibar_page(s, *bar_args, shelf=(SHELF_ALBUMS[:5],), scroll=None)
@@ -350,6 +353,7 @@ def main():
     pad, lab = 12, 20
     cols = [('Home page 1', home), ('Home page 3: the M1+ Music icon', home3), ('M1+ Music menu as Home (no top bar)', menu),
             ('Mini player bar: playing, long title', bar1), ('Mini player bar: paused, no cover', bar2), ('Mini player bar: backdrop blur off', bar3),
+            ('Mini player bar: the Love pill offered', love_offer), ('Mini player bar: Love done', love_done),
             ('Home menu with the Recently Played shelf below the rows (list at the top)', sh6top), ('Scrolled to the end: the shelf above the bar, 6 albums (one with no cache file)', sh6), ('Scrolled to the end: 5 albums', sh5), ('Scrolled to the end: 3 albums', sh3),
             ('Scrolled to the end: 1 album', sh1),
             ('Settings page', sett), ('Settings > Library', cfset), ('Settings > Home Screen', homeset),('Shuffle page', shuf),

@@ -24,12 +24,42 @@ LISTS = [(1, 'Road Trip'), (2, 'Late Night'), (3, 'Focus'), (4, 'Sunday Morning 
 SONG = dict(title='Song', artist='A', album='B', path="/mnt/mmc/a/it's.flac", name="it's.flac", rid=7)
 
 
-def machine(NP, lists=LISTS, recent=None, song=SONG, chips=True):
-    m = NP.NowMachine(); m.page(); m.src(0)
+LOVE = ('np_love', 'np_love_t', 'np_love_i')
+KILL = '/mnt/mmc/m1plus-off'
+NONE, OFFER, DONE = 0, 1, 2   # patch/listens.h LOVE_*
+
+
+def love_class(base):
+    """base with patch/listens.c's love_state and love_tap answered by the test: love_state gives `love` for any track key (and notes the keys), love_tap
+    counts the taps and, on an offer, turns it into the filled heart (1)."""
+    class Love(base):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, **kw)
+            self.love, self.love_keys, self.taps = NONE, [], 0
+            for n in ('love_state', 'love_tap'): self.handlers[PSYMS[n]] = n
+
+        def _hook(self, u, address, size, _):
+            name = self.handlers.get(address, '')
+            if name not in ('love_state', 'love_tap'): return super()._hook(u, address, size, _)
+            if name == 'love_state':
+                self.love_keys.append(u.reg_read(UC_MIPS_REG_A0)); ret = self.love
+            else:
+                self.taps += 1; ret = int(self.love == OFFER)
+                if ret: self.love = DONE
+            self._icount += 1
+            u.reg_write(UC_MIPS_REG_V0, ret); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+    return Love
+
+
+def machine(NP, lists=LISTS, recent=None, song=SONG, chips=True, love=True, cls=None):
+    m = (cls or NP.NowMachine)(); m.page(); m.src(0)
     m.widget('img_np_shadow')
     if chips:
         m.widget('np_chips')
         for n in CHIPS: m.widget(n); m.px[m.widget(n + '_t')] = mn.CHIP_PX
+        if love:
+            for n in LOVE: m.widget(n)
+            m.px[m.widgets['np_love_t']] = mn.CHIP_PX
     m.playlists = []
     for pid, name in lists:
         r = m.record(album='', artist='', title=name, rid=pid); m.setword(r + O['REC_DISC'], pid); m.playlists.append(r)
@@ -160,3 +190,80 @@ def run(ctx):
     art = m.widgets['img_playcover']
     expect(hidden(m) and (m.props.get((art, 'x')), m.props.get((art, 'w'))) == (mn.ART_X, mn.ART) and ('image_base_set_image', m.widgets['img_np_shadow'], 'np_shadow') in m.calls,
            'the row hides and the cover and shadow are as stock when the track stops applying')
+    love_tests(ctx, NP, measure)
+
+
+def love_tests(ctx, NP, measure):
+    """The Love pill (docs/modules/love.md): while love_state offers the playing track's album the pill leads the row (shown even with no playlists, the cover small),
+    the chips follow it; done: the filled heart in the on colours; otherwise hidden and insensitive. The kill switch hides it whatever love_state says."""
+    expect = ctx.expect
+    Love = love_class(NP.NowMachine)
+    L = lambda m: m.widgets['np_love']
+    up = lambda m: m.props.get((L(m), 'visible')) == 1 and m.props.get((L(m), 'sensitive')) == 1
+    down = lambda m: m.props.get((L(m), 'visible'), 0) == 0 and m.props.get((L(m), 'sensitive'), 0) == 0
+    small = lambda m: m.props.get((m.widgets['img_playcover'], 'w')) == mn.CHIP_ART
+    style = lambda m, n, k: [c[3] for c in m.calls if c[0] == 'widget_set_style' and c[1] == m.widgets[n] and c[2] == k][-1:]
+    img = lambda m: [c[2] for c in m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets['np_love_i']][-1:]
+    expect(mn.CHIP_LOVE_W == O['NC_LOVE_W'] == 96, 'the pill\'s width is the payload\'s')
+    expect(mn.LOVE_TEXT_W == measure('Love'), f'LOVE_TEXT_W is "Love"\'s width at CHIP_PX in the built font ({measure("Love")})')
+
+    # an offer and no playlists: the row shows for the pill alone, the cover small
+    m = machine(NP, lists=[], cls=Love); m.love = OFFER; m.init()
+    expect(shown(m) and up(m) and small(m) and m.props.get((L(m), 'x'), mn.CHIP_X0) == mn.CHIP_X0, 'an offer with no playlists: the row and the pill at the start, the cover small')
+    expect(all(m.props.get((m.widgets[n], 'visible'), 0) == 0 and m.props.get((m.widgets[n], 'sensitive'), 0) == 0 for n in CHIPS),
+           'no playlists: no chip and no +, hidden and insensitive')
+    expect(style(m, 'np_love_t', 'normal:bg_color') == [O['NC_OFF_BG']] and style(m, 'np_love_t', 'normal:text_color') == [O['NC_INK']] and img(m) == ['np_heart'],
+           'the offer: the outline heart on the off colours')
+    expect(m.love_keys and len(set(m.love_keys)) == 1 and m.love_keys[0] != 0, 'love_state is asked about the playing track\'s key')
+    # done: the filled heart; then none: the stock layout back
+    m.love = DONE; m.calls = []; m.tick()
+    expect(up(m) and style(m, 'np_love_t', 'normal:bg_color') == [O['NC_ON_BG']] and style(m, 'np_love_t', 'normal:text_color') == [O['NC_ON_INK']] and img(m) == ['np_heart_on'],
+           'done: the filled heart on the on colours')
+    m.love = NONE; m.calls = []; m.tick()
+    art = m.widgets['img_playcover']
+    expect(down(m) and hidden(m) and (m.props.get((art, 'x')), m.props.get((art, 'w'))) == (mn.ART_X, mn.ART), 'none: the pill and the row go, the cover as stock')
+
+    # an offer with playlists: the chips follow the pill
+    m = machine(NP, recent=b'3\n1\n', cls=Love); m.love = OFFER; m.init()
+    names, plus = mn.chip_layout(['Focus', 'Road Trip', 'Late Night'], measure, lead=mn.CHIP_LOVE_W + mn.CHIP_GAP)
+    got = [(m.props.get((m.widgets[CHIPS[i]], 'x')), m.props.get((m.widgets[CHIPS[i]], 'w')), m.label(CHIPS[i] + '_t')) for i in range(len(names))]
+    expect(up(m) and shown(m) and names and got == names and m.props.get((m.widgets['np_chip_add'], 'x')) == plus and plus + mn.CHIP_ADD_W <= mn.CHIP_X1,
+           f'the chips are laid out after the pill, the + by the row\'s end ({got} vs {names}, + {plus})')
+    for i in range(len(names), mn.CHIP_N):
+        expect(m.props.get((m.widgets[CHIPS[i]], 'visible')) == 0 and m.props.get((m.widgets[CHIPS[i]], 'sensitive')) == 0, f'chip {i}: no room after the pill')
+    m.love = NONE; m.calls = []; m.tick()
+    names, plus = mn.chip_layout(['Focus', 'Road Trip', 'Late Night'], measure)
+    got = [(m.props.get((m.widgets[CHIPS[i]], 'x')), m.props.get((m.widgets[CHIPS[i]], 'w')), m.label(CHIPS[i] + '_t')) for i in range(len(names))]
+    expect(down(m) and shown(m) and got == names and m.props.get((m.widgets['np_chip_add'], 'x')) == plus, f'the offer gone: the chips back at the start ({got})')
+
+    # a tap: love_tap once, the heart fills; a second tap does nothing
+    m = machine(NP, lists=[], cls=Love); m.love = OFFER; m.init(); m.calls = []
+    m.click('np_love')
+    expect(m.taps == 1 and up(m) and img(m) == ['np_heart_on'] and style(m, 'np_love_t', 'normal:bg_color') == [O['NC_ON_BG']], f'a tap calls love_tap once and the heart fills ({m.taps})')
+    m.click('np_love')
+    expect(m.taps == 1, 'a tap on the filled heart does nothing')
+    m.love = NONE; m.tick()
+    expect(down(m) and hidden(m), 'and the pill goes when love_state says so')
+    m = machine(NP, lists=[], cls=Love); m.init()
+    m.click('np_love')
+    expect(m.taps == 0, 'a tap on a hidden pill does nothing')
+
+    # the kill switch: the pill hides even while love_state still offers
+    m = machine(NP, recent=b'1\n', cls=Love); m.love = OFFER; m.init()
+    expect(up(m), 'the offer is shown')
+    m.present.add(KILL); m.calls = []; m.tick()
+    expect(down(m) and m.props.get((m.widgets['np_chip0'], 'x')) == mn.CHIP_X0, 'the kill switch: the pill hidden and insensitive, the chips back at the start')
+    m.click('np_love')
+    expect(m.taps == 0, 'and a tap does nothing')
+    m = machine(NP, lists=[], cls=Love); m.love = OFFER; m.present.add(KILL); m.init()
+    expect(down(m) and hidden(m), 'the kill switch from the start: no pill, no row')
+
+    # a podcast episode: no pill whatever love_state says
+    m = machine(NP, song=dict(SONG, path='/mnt/mmc/Podcasts/Show/1.mp3'), cls=Love); m.love = OFFER; m.init()
+    expect(down(m) and hidden(m), 'a podcast episode: no pill')
+
+    # an old page without the pill: nothing shown for it, the chips as before, no crash
+    m = machine(NP, lists=[], love=False, cls=Love); m.love = OFFER; m.init(); m.tick()
+    expect(hidden(m) and not any(c[0] == 'widget_resize' and c[1] == m.widgets['img_playcover'] for c in m.calls), 'a page without np_love: no row, the cover as stock')
+    m = machine(NP, recent=b'1\n', love=False, cls=Love); m.love = OFFER; m.init(); m.tick()
+    expect(shown(m) and m.props.get((m.widgets['np_chip0'], 'x')) == mn.CHIP_X0, 'a page without np_love: the chips as before')

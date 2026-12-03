@@ -43,6 +43,11 @@ The window is 450 px tall. Geometry is card-local unless noted.
 - **Title weight:** Apple's title is bold, but a second Latin-only font would draw blanks for CJK,
   kana, Hangul and Thai titles ([fonts](fonts.md): no per-glyph fallback). Title and artist differ by
   colour and size instead.
+- **Love.** While `love_state` offers the playing album ([love](love.md)), `pod_mb_love` (80 x 27 at
+  (60, 29), a 20 px pill and a 16 px heart, hidden and insensitive in the asset) takes the artist
+  line's place and the artist label is hidden. `mb_work` asks on each tick and applies only a
+  change. Its tap calls `love_tap`, never Now Playing. A station never shows it, nor does the kill
+  switch.
 - Hit testing (demo's own `widget_find_target`): each control is reached at its centre and 14 px
   from its top and bottom; title, cover and corners fall to the card; the pause button takes play's
   place only while playing; a hidden bar takes none.

@@ -217,9 +217,9 @@ def run(ctx):
     bar = ui.find('pod_minibar')
     expect((bar.x, bar.y, bar.w, bar.h) == (O['MB_X'], O['MB_Y'], O['MB_W'], O['MB_H']) and bar.get('visible') == 'false' and bar.get('sensitive') == 'false',
            'pod_minibar is the card rectangle, hidden and insensitive in the asset')
-    expect([c.name for c in bar.children] == ['pod_mb_card', 'pod_mb_title', 'pod_mb_artist', 'pod_mb_play', 'pod_mb_pause', 'pod_mb_next'],
-           'card first (below), then the labels and the buttons')
-    card, title, artist, play, pause, nxt = (ui.find(n) for n in pod_ui.MB_NAMES[1:])
+    expect([c.name for c in bar.children] == ['pod_mb_card', 'pod_mb_title', 'pod_mb_artist', 'pod_mb_love', 'pod_mb_play', 'pod_mb_pause', 'pod_mb_next'],
+           'card first (below), then the labels, the Love pill and the buttons')
+    card, title, artist, play, pause, nxt = (ui.find(n) for n in pod_ui.MB_NAMES[1:7])
     states = ('normal', 'pressed', 'over', 'focused', 'disable', 'selected')
     expect(card.type == 'button' and (card.x, card.y, card.w, card.h) == (0, 0, O['MB_W'], O['MB_H']) and card.get('visible') is None and card.get('sensitive') is None
            and all(card.get(f'style:{st}:bg_image') == ('mb_glass_down' if st == 'pressed' else 'mb_glass') and card.get(f'style:{st}:bg_color') == '#00000000'
@@ -289,15 +289,15 @@ def run(ctx):
     # ------------------------------------------------------------------ start: nothing runs in the menu's first paint
     m = BM(); calls = m.start()
     wl = [c[1] for c in calls if c[0] == 'widget_lookup']
-    expect(sorted(wl) == sorted(list(pod_ui.MB_NAMES) + ['img_nb_fade', 'pod_scrollview', 'pod_pad']), f'start looks up the fade under the (hidden) bar, the seven bar widgets, the list\'s scroll view and its spacer row ({wl})')
+    expect(sorted(wl) == sorted(list(pod_ui.MB_NAMES) + ['img_nb_fade', 'pod_scrollview', 'pod_pad']), f'start looks up the fade under the (hidden) bar, the ten bar widgets, the list\'s scroll view and its spacer row ({wl})')
     expect(set(c[0] for c in calls) <= {'access', 'widget_lookup', 'widget_on', 'timer_add', 'calloc'}, f'start only looks up, registers and arms ({sorted(set(c[0] for c in calls))})')
     ons = [(c[1], c[2], c[3]) for c in calls if c[0] == 'widget_on']
     want = [(WIN, EVT_DESTROY, PSYMS['mb_on_destroy']), (WIN, EVT_BG, PSYMS['mb_on_background']), (WIN, EVT_FG, PSYMS['mb_on_foreground']),
             (m.widgets['pod_mb_card'], EVT_AFTER_PAINT, PSYMS['mb_on_paint']), (m.widgets['pod_mb_card'], EVT_CLICK, PSYMS['mb_on_card']),
             (m.widgets['pod_mb_play'], EVT_CLICK, PSYMS['mb_on_play']), (m.widgets['pod_mb_pause'], EVT_CLICK, PSYMS['mb_on_play']),
-            (m.widgets['pod_mb_next'], EVT_CLICK, PSYMS['mb_on_next'])]
-    blur_ons = [(m.widgets['pod_mb_card'], O['EVT_BEFORE_PAINT'], PSYMS['mb_on_before_paint']), (m.widgets['pod_scrollview'], O['EVT_SCROLL'], PSYMS['mb_on_scroll'])] + [(m.widgets[n], O[e], PSYMS['mb_on_touch']) for n in ('pod_mb_play', 'pod_mb_pause', 'pod_mb_next', 'pod_scrollview') for e in ('EVT_POINTER_DOWN', 'EVT_POINTER_UP', 'EVT_POINTER_ABORT')]
-    expect(ons == want + blur_ons, f'window destroy, to-background, to-foreground, the card paint, the four clicks, then the blur: before-paint on the card, press, release and abort on the buttons ({len(ons)})')
+            (m.widgets['pod_mb_next'], EVT_CLICK, PSYMS['mb_on_next']), (m.widgets['pod_mb_love'], EVT_CLICK, PSYMS['mb_on_love'])]
+    blur_ons = [(m.widgets['pod_mb_card'], O['EVT_BEFORE_PAINT'], PSYMS['mb_on_before_paint']), (m.widgets['pod_scrollview'], O['EVT_SCROLL'], PSYMS['mb_on_scroll'])] + [(m.widgets[n], O[e], PSYMS['mb_on_touch']) for n in ('pod_mb_play', 'pod_mb_pause', 'pod_mb_next', 'pod_mb_love', 'pod_scrollview') for e in ('EVT_POINTER_DOWN', 'EVT_POINTER_UP', 'EVT_POINTER_ABORT')]
+    expect(ons == want + blur_ons, f'window destroy, to-background, to-foreground, the card paint, the five clicks, then the blur: before-paint on the card, press, release and abort on the buttons ({len(ons)})')
     expect(m.timers == [(PSYMS['mb_first'], O['MB_FIRST_MS'])] and 0 < O['MB_FIRST_MS'] <= 250, f'one short one-shot, nothing else is armed at start ({m.timers})')
     expect(not [c for c in calls if c[0] in ('widget_set_visible', 'widget_set_sensitive', 'widget_resize', 'widget_move', 'widget_set_style', 'bitmap_create_ex', 'mclGetPlayPos')],
            'start shows, moves, decodes and reads the player nothing')
@@ -937,3 +937,84 @@ def run(ctx):
         m = BM(); m.placeholder(); m.status = 2; m.track(); m.cover(); m.on_fail = {O[ev]}; m.start(); m.first()
         e, fb, raw = blur_world(m); paint_before(m, e)
         expect(readfb(m, fb, len(raw)) == raw and m.shown('pod_minibar'), f'{ev} refused: the bar works, the pixels are untouched')
+    love_tests(expect, menu_asset, radio, world, ST_)
+
+
+NONE, OFFER, DONE = 0, 1, 2   # patch/listens.h LOVE_*
+
+
+class LoveBM(BM):
+    """BM with patch/listens.c's love_state and love_tap answered by the test: love_state gives `love` for any key (and notes the keys); love_tap counts the taps
+    and turns an offer into the filled heart (1)."""
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.love, self.love_keys, self.taps = NONE, [], 0
+        for n in ('love_state', 'love_tap'): self.handlers[PSYMS[n]] = n
+
+    def _hook(self, u, address, size, _):
+        name = self.handlers.get(address, '')
+        if name not in ('love_state', 'love_tap'): return super()._hook(u, address, size, _)
+        if name == 'love_state':
+            self.love_keys.append(u.reg_read(UC_MIPS_REG_A0)); ret = self.love
+        else:
+            self.taps += 1; ret = int(self.love == OFFER)
+            if ret: self.love = DONE
+        self._icount += 1
+        u.reg_write(UC_MIPS_REG_V0, ret); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+
+
+def love_tests(expect, menu_asset, radio, world, ST_):
+    """The Love pill on the bar (docs/modules/love.md): while love_state offers the playing track's album it takes the artist line's place (the artist hidden and
+    insensitive); done: the filled heart; otherwise hidden and insensitive. Never for a station, never under the kill switch; a tap never opens Now Playing."""
+    expect(pod_ui.MB_LOVE_W == O['MB_LOVE_W'] == 80 and O['MB_TEXT_X'] + O['MB_LOVE_W'] < O['MB_PLAY_X'], 'the pill\'s width is the payload\'s and it ends before play')
+    import mod_nowplaying as mn
+    expect(pod_ui.MB_LOVE_PX == mn.CHIP_PX and pod_ui.MB_LOVE_TEXT_W == mn.LOVE_TEXT_W, 'the bar\'s pill measures "Love" as Now Playing\'s does (test/pod/npchips.py measures it)')
+    ui = awtk_ui.parse(open(menu_asset, 'rb').read())
+    lv, lt, li = (ui.find(n) for n in ('pod_mb_love', 'pod_mb_love_t', 'pod_mb_love_i'))
+    expect(lv.type == 'button' and (lv.x, lv.y, lv.w, lv.h) == (O['MB_TEXT_X'], O['MB_ARTIST_Y'], O['MB_LOVE_W'], O['MB_H'] - O['MB_ARTIST_Y'])
+           and lv.get('visible') == 'false' and lv.get('sensitive') == 'false' and [c.name for c in lv.children] == ['pod_mb_love_t', 'pod_mb_love_i'],
+           'pod_mb_love: a button over the artist line, hidden and insensitive, holding the pill and the heart')
+    expect(lt.type == 'label' and (lt.x, lt.y, lt.w, lt.h) == (0, 0, O['MB_LOVE_W'], 20) and lt.get('sensitive') == 'false' and lt.get('tr_text') == 'Love'
+           and li.type == 'image' and li.get('image') == 'np_heart' and li.get('sensitive') == 'false', 'a 20 px "Love" pill and the outline heart, both insensitive')
+    key = lambda m: m.call(PSYMS['mb_track_key'], a0=m.t)
+    img = lambda m: [c[2] for c in m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets['pod_mb_love_i']][-1:]
+    bg = lambda m: [v for w, k, v in m.styles if w == m.widgets['pod_mb_love_t'] and k == 'normal:bg_color'][-1:]
+    off = lambda m, n: not m.visible(n) and not m.sensitive(n)
+
+    def bar(love=OFFER):
+        m = LoveBM(); m.placeholder(); m.status = 2; m.hs = 1; m.t = m.track(); m.cover(); m.love = love; m.start(); m.first(); return m
+    # an offer: the pill instead of the artist
+    m = bar(); look = (img(m), bg(m))   # (before key(m): a call starts a new log)
+    expect(m.shown('pod_minibar') and m.shown('pod_mb_love') and off(m, 'pod_mb_artist') and m.love_keys and set(m.love_keys) == {key(m)},
+           f'an offer: the pill shows, the artist hidden and insensitive; love_state is asked about the track\'s key ({m.love_keys[-1:]})')
+    expect(look == (['np_heart'], [O['NC_OFF_BG']]), f'the outline heart on the off colours ({look})')
+    m.love = DONE; m.calls = []; m.tick()
+    expect(m.shown('pod_mb_love') and img(m) == ['np_heart_on'] and bg(m) == [O['NC_ON_BG']], 'done: the filled heart on the on colours')
+    m.love = NONE; m.calls = []; m.tick()
+    expect(off(m, 'pod_mb_love') and m.visible('pod_mb_artist') and not m.sensitive('pod_mb_artist'), 'none: the pill goes, the artist back (still insensitive)')
+    m = bar(NONE)
+    expect(off(m, 'pod_mb_love') and m.visible('pod_mb_artist') in (None, 1), 'no offer: no pill, the artist as before')
+    # the tap: love_tap once, never Now Playing
+    m = bar(); m.calls = []; m.click('pod_mb_love')
+    expect(m.taps == 1 and 'on_backtoplayer_onclick' not in m.names() and not [c for c in m.calls if c[0] == 'window_open'] and img(m) == ['np_heart_on'],
+           f'a tap calls love_tap once, the heart fills, Now Playing does not open ({m.taps})')
+    m.click('pod_mb_love')
+    expect(m.taps == 1, 'a second tap does nothing')
+    m = bar(NONE); m.click('pod_mb_love')
+    expect(m.taps == 0, 'a tap with no offer does nothing')
+    # the hit test: the pill takes the artist line's taps, the card keeps the rest
+    m = bar(); bx, by = O['MB_X'], O['MB_Y']
+    p = stock_target(m, world(m), bx + O['MB_TEXT_X'] + 40, by + O['MB_ARTIST_Y'] + 10)
+    expect(p[-1] == 'pod_mb_love', f'the pill is the target on the artist line ({p})')
+    p = stock_target(m, world(m), bx + 100, by + 14)
+    expect(p[-1] == 'pod_mb_card', f'the title still opens Now Playing ({p})')
+    # the kill switch: hidden even while love_state still offers
+    m = bar(); m.present.add('/mnt/mmc/m1plus-off'); m.calls = []; m.tick()
+    expect(off(m, 'pod_mb_love') and m.visible('pod_mb_artist'), 'the kill switch: the pill hidden and insensitive, the artist back')
+    m.click('pod_mb_love')
+    expect(m.taps == 0, 'and a tap does nothing')
+    # a station: never
+    m = bar(); radio(m, ST_['PLAYING']); m.calls = []; m.tick()
+    expect(off(m, 'pod_mb_love') and m.visible('pod_mb_artist'), 'a station owns the bar: no pill, the station\'s line shows')
+    m.click('pod_mb_love')
+    expect(m.taps == 0, 'and a tap does nothing')

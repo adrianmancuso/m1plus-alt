@@ -71,6 +71,12 @@ high). The page's tick, start, return to the front and end drive it; there is no
   cover are painted at that size. The star keeps its bookmark and server-favourite roles.
 - A page without the whole row (`np_chips`, the four chips and their `_t` pills) is left as it is.
 
+While `love_state` offers the playing album ([love](love.md)), the ♥ Love pill `np_love` (96 px) leads
+the row at x 28 and the chips flow after it. With no playlists the row shows for the pill alone,
+without "+", and the cover is small as with chips. The pill's state is read on the same tick, and a
+change of it lays the row out again. A page without `np_love`, `np_love_t` and `np_love_i` has the
+chips alone.
+
 ## Cover tone and corners
 
 Stock's `parseplaycover_thd` writes `/tmp/coverpic.jpg` or `/tmp/externpic.jpg`. A playing

@@ -43,6 +43,14 @@ def run(ctx):
     heard = awtk_ui.parse(open(os.path.join(ui_dir, 'm1plus_album.bin'), 'rb').read()).find('ab_heard')
     expect(heard is not None and heard.get('visible') == 'false' and heard.get('sensitive') == 'false', 'm1plus_album.bin has ab_heard, hidden and insensitive')
 
+    # 25d. The Love pill (patch/npchips.c, patch/minibar.c, docs/modules/love.md): six widgets, the two buttons hidden and insensitive at rest, their pill and heart insensitive.
+    for page, (btn, *kids) in (('playing_page.bin', ('np_love', 'np_love_t', 'np_love_i')), ('m1plus_menu.bin', ('pod_mb_love', 'pod_mb_love_t', 'pod_mb_love_i'))):
+        tree = awtk_ui.parse(open(os.path.join(ui_dir, page), 'rb').read())
+        b = tree.find(btn)
+        expect(b is not None and b.get('visible') == 'false' and b.get('sensitive') == 'false' and [c.name for c in b.children] == kids
+               and all(c.get('sensitive') == 'false' for c in b.children) and sum(w.name in (btn, *kids) for w in tree.walk()) == 3,
+               f'{page} has {btn} once, hidden and insensitive, holding {kids} (insensitive)')
+
     # 39. The default lock screen wallpaper: screensaver_default.png (the resource name demo keeps as
     #     SCREENSAVERPATH when no custom picture is set) is the drawn bokeh field, a 320x480 PNG
     #     under 16 KB; the other files are left alone and no theme shadows it.

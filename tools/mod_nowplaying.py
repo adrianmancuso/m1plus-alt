@@ -203,7 +203,12 @@ CHIP_Y, CHIP_H, CHIP_PILL_H, CHIP_R, CHIP_PX, CHIP_PLUS_PX = 248, 44, 30, 15, 14
 CHIP_N, CHIP_X0, CHIP_X1, CHIP_PAD, CHIP_GAP, CHIP_MIN, CHIP_MAX, CHIP_ADD_W = 3, M, W - M, 12, 8, 60, 140, 44
 CHIP_FILL, CHIP_INK = '#FFFFFF2E', '#FFFFFF'      # off: a light glass pill, white text; on (the song is in it): CHIP_ON_FILL, CHIP_ON_INK (the payload's NC_ON_BG / NC_ON_INK)
 CHIP_ON_FILL, CHIP_ON_INK = '#FFFFFF', '#111111'
-CHIP_NAMES = {'np_chips'} | {n + t for n in [f'np_chip{i}' for i in range(CHIP_N)] + ['np_chip_add'] for t in ('', '_t')}
+# The Love pill (patch/npchips.c, docs/modules/love.md): np_love, a CHIP_LOVE_W x CHIP_H button at CHIP_X0 in the row, hidden and insensitive until love_state offers the
+# album; its pill np_love_t ("Love", CHIP_PX, the chip colours) and the LOVE_HEART px heart np_love_i (np_heart, filled np_heart_on) centred together, LOVE_HEART_GAP apart.
+# LOVE_TEXT_W: "Love"'s width at CHIP_PX in the built font (test/pod/npchips.py measures it).
+CHIP_LOVE_W, LOVE_HEART, LOVE_HEART_GAP, LOVE_TEXT_W = 96, 16, 4, 28
+LOVE_NAMES = ('np_love', 'np_love_t', 'np_love_i')
+CHIP_NAMES = {'np_chips'} | {n + t for n in [f'np_chip{i}' for i in range(CHIP_N)] + ['np_chip_add'] for t in ('', '_t')} | set(LOVE_NAMES)
 SHADOW_S_SIZE = CHIP_ART + 2 * SHADOW_PAD
 SLIDE_H = 352                    # slide pages 0..352 hold art, dots, title and artist; the info lines end at 288
 DOTS = (145, 296, 30, 4)         # 3 dots of size 4, 10 apart, centred in the window
@@ -286,9 +291,10 @@ def scrim_image():
     for y in range(SCRIM[3]): im.paste((0, 0, 0, scrim_alpha(y)), (0, y, SCRIM[2], y + 1))
     return im
 
-def chip_layout(names, measure):
-    """npchips.c nc_layout: [(x, w, text)] of the name chips that fit (text cut with end_fit), and the + chip's x. measure: a text's width at CHIP_PX, whole px."""
-    out, x, end = [], CHIP_X0, CHIP_X1 - CHIP_ADD_W - CHIP_GAP
+def chip_layout(names, measure, lead=0):
+    """npchips.c nc_layout: [(x, w, text)] of the name chips that fit (text cut with end_fit), and the + chip's x. measure: a text's width at CHIP_PX, whole px.
+    lead: the room the Love pill takes first (CHIP_LOVE_W + CHIP_GAP while it shows)."""
+    out, x, end = [], CHIP_X0 + lead, CHIP_X1 - CHIP_ADD_W - CHIP_GAP
     for s in names[:CHIP_N]:
         room = end - x
         if room < CHIP_MIN: break
@@ -403,6 +409,23 @@ def parent_of(root, child):
     for w in root.walk():
         if child in w.children: return w
 
+def love_pill(name, w, h, pill_h, px, r, y=None):
+    """The Love pill (Now Playing's np_love, the mini bar's pod_mb_love): a w x h button, hidden and insensitive, holding the pill label <name>_t ("Love", px, the chip
+    colours, pill_h high at y, default centred) and the heart <name>_i (np_heart), the heart and the text centred together; both insensitive."""
+    import pod_i18n
+    y = (h - pill_h) // 2 if y is None else y
+    b = awtk_ui.Widget('button', 0, 0, w, h, [('name', name), ('text', ''), ('visible', 'false'), ('sensitive', 'false')])
+    each(b, BTN_STATES, 'bg_color', '#00000000'); each(b, BTN_STATES, 'border_width', '0'); each(b, BTN_STATES, 'border_color', '#00000000')
+    lead = LOVE_HEART + LOVE_HEART_GAP
+    t = awtk_ui.Widget('label', 0, y, w, pill_h, [('name', name + '_t'), pod_i18n.text_prop('Love'), ('sensitive', 'false')])
+    text_style(t, px, CHIP_INK, 'center')
+    each(t, STATES, 'bg_color', CHIP_FILL); each(t, STATES, 'round_radius', str(r)); each(t, STATES, 'border_width', '0')
+    each(t, STATES, 'margin_left', str(lead)); each(t, STATES, 'margin_right', '0')
+    i = awtk_ui.Widget('image', (w - lead - LOVE_TEXT_W) // 2, y + (pill_h - LOVE_HEART) // 2, LOVE_HEART, LOVE_HEART,
+                       [('name', name + '_i'), ('image', 'np_heart'), ('draw_type', 'icon'), ('clickable', 'false'), ('sensitive', 'false')])
+    b.children += [t, i]
+    return b
+
 def chip_row():
     """np_chips: hidden and insensitive (the payload shows it, patch/npchips.c); the buttons np_chip0..2 and np_chip_add, each holding its pill label (insensitive), laid out here as three
     short chips (the payload lays them out for their names)."""
@@ -416,6 +439,8 @@ def chip_row():
         text_style(t, CHIP_PLUS_PX if text else CHIP_PX, CHIP_INK, 'center')
         each(t, STATES, 'bg_color', CHIP_FILL); each(t, STATES, 'round_radius', str(CHIP_R)); each(t, STATES, 'border_width', '0')
         b.children.append(t); row.children.append(b); x += w + CHIP_GAP
+    love = love_pill('np_love', CHIP_LOVE_W, CHIP_H, CHIP_PILL_H, CHIP_PX, CHIP_R); love.x = CHIP_X0
+    row.children.append(love)   # (shown, the chips are laid out after it: they never overlap)
     return row
 
 def apply_ui(root):
@@ -605,16 +630,22 @@ def check_touch(root):
     row = find(root, 'np_chips')
     assert row.get('visible') == 'false' and row.get('sensitive') == 'false', 'np_chips is hidden and insensitive until the payload shows it'
     assert sorted(w.name for w in row.walk() if w.name) == sorted(CHIP_NAMES), 'np_chips holds the chips and their pills'
+    love = find(root, 'np_love')
+    assert love.get('visible') == 'false' and love.get('sensitive') == 'false' and parent_of(root, love) is row, 'np_love is in the row, hidden and insensitive until the payload shows it'
     row.set('sensitive', 'true')
     try:
         for b in row.children:
+            if b is love: continue
             x, y, w, h = rects[b.name]; t = hit(root, (0, 0, W, H), x + w // 2, y + h // 2)
             assert t is b and w >= 44 and h >= 44, f'touch at the centre of {b.name} lands on {t.name or t.type} ({w}x{h})'
-            assert b.children[0].get('sensitive') == 'false', f'{b.children[0].name} must be insensitive'
+            assert all(c.get('sensitive') == 'false' for c in b.children), f'{b.name}\'s pill must be insensitive'
         for x, y in ((W // 2, ART_Y + CHIP_ART // 2), (M + 20, TITLE_Y + TITLE_H // 2)):
             assert inside(hit(root, (0, 0, W, H), x, y), sv), f'touch at ({x},{y}) with the chips shown lands outside the slide_view'
+        love.set('sensitive', 'true')   # shown, the chips follow it: its centre reaches it
+        x, y, w, h = rects['np_love']; t = hit(root, (0, 0, W, H), x + w // 2, y + h // 2)
+        assert t is love and w >= 44 and h >= 44 and all(c.get('sensitive') == 'false' for c in love.children), f'touch at the centre of np_love lands on {t.name or t.type}'
     finally:
-        row.set('sensitive', 'false')
+        row.set('sensitive', 'false'); love.set('sensitive', 'false')
     # the decoration never takes a touch
     for n in ('img_np_tint', 'img_np_scrim_info', 'img_np_shadow', 'np_remaining', 'np_elapsed', 'label_info', 'label_playtime', 'label_playlen', 'img_repeata', 'img_repeatb', 'image_wait'):
         assert find(root, n).get('sensitive') == 'false', f'{n} must be insensitive'

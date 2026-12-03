@@ -82,6 +82,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Scrobbling](modules/scrobble.md) | Card log, ListenBrainz and Last.fm upload |
 | [Listening](modules/listens.md) | Albums heard: card log, Onpu's snapshot, the album page's heard line |
 | [Unheard](modules/unheard.md) | Albums not heard since they came: seen record, page, Continue Playing |
+| [Love](modules/love.md) | The offer to favourite a first-heard album: Now Playing and mini player pills |
 | [Virtual iPod](modules/ipod.md) | Touch wheel, navigation, playback |
 | [iPod Cover Flow](modules/ipod-coverflow.md) | Embedded carousel |
 

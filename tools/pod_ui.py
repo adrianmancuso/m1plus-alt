@@ -2357,7 +2357,31 @@ MB_PLAY_X, MB_NEXT_X, MB_BTN_W = 194, 245, 48
 MB_GLASS, MB_GLASS_DOWN = 'mb_glass', 'mb_glass_down'   # the pill's images (tools/mod_icons.py glass_image, MB_W x MB_H, alpha): normal and pressed (brighter)
 MB_PAD = 64                                  # the list's bottom padding while the bar shows: the window's 440 less (MB_Y - MB_GAP), so the last row scrolls clear above the pill
 MB_TITLE_RGB, MB_ARTIST_RGB = INK_RGB, '#D0D0D0'
-MB_NAMES = ('pod_minibar', 'pod_mb_card', 'pod_mb_title', 'pod_mb_artist', 'pod_mb_play', 'pod_mb_pause', 'pod_mb_next')
+# The Love pill (patch/minibar.c, docs/modules/love.md): pod_mb_love, a hidden and insensitive button over the artist line (MB_LOVE_W x the rest of the pill), holding a
+# MB_LOVE_PILL_H px pill label pod_mb_love_t ("Love", MB_LOVE_PX, Now Playing's chip colours) and the MB_LOVE_HEART px heart pod_mb_love_i (np_heart, filled np_heart_on),
+# centred together MB_LOVE_GAP apart; MB_LOVE_TEXT_W is "Love"'s width at MB_LOVE_PX in the built font (test/pod/minibar.py measures it).
+MB_LOVE_W, MB_LOVE_PILL_H, MB_LOVE_PX, MB_LOVE_HEART, MB_LOVE_GAP, MB_LOVE_TEXT_W = 80, 20, 14, 16, 4, 28
+MB_LOVE_FILL, MB_LOVE_INK = '#FFFFFF2E', '#FFFFFF'   # tools/mod_nowplaying.py CHIP_FILL, CHIP_INK (the payload's NC_OFF_BG, NC_INK)
+MB_NAMES = ('pod_minibar', 'pod_mb_card', 'pod_mb_title', 'pod_mb_artist', 'pod_mb_play', 'pod_mb_pause', 'pod_mb_next', 'pod_mb_love', 'pod_mb_love_t', 'pod_mb_love_i')
+
+
+def mb_love():
+    """pod_mb_love: hidden and insensitive; its pill and heart insensitive (the payload shows it in the artist line's place while love_state offers the album)."""
+    b = hidden(Widget('button', MB_TEXT_X, MB_ARTIST_Y, MB_LOVE_W, MB_H - MB_ARTIST_Y, [('name', 'pod_mb_love'), ('text', '')]))
+    for st in ('normal', 'pressed', 'over', 'focused', 'disable', 'selected'):
+        styled(b, (st,), 'bg_color', '#00000000'); styled(b, (st,), 'border_width', '0'); styled(b, (st,), 'border_color', '#00000000')
+        styled(b, (st,), 'text_color', INK_RGB)   # (no text; every inline-styled button is dark with light text, test/pod/assets.py)
+    lead = MB_LOVE_HEART + MB_LOVE_GAP
+    t = Widget('label', 0, 0, MB_LOVE_W, MB_LOVE_PILL_H, [('name', 'pod_mb_love_t'), pod_i18n.text_prop('Love'), ('sensitive', 'false')])
+    for st in ('normal', 'disable', 'focused'):
+        styled(t, (st,), 'font_size', str(MB_LOVE_PX)); styled(t, (st,), 'text_color', MB_LOVE_INK)
+        styled(t, (st,), 'text_align_h', 'center'); styled(t, (st,), 'text_align_v', 'middle')
+        styled(t, (st,), 'bg_color', MB_LOVE_FILL); styled(t, (st,), 'round_radius', str(MB_LOVE_PILL_H // 2)); styled(t, (st,), 'border_width', '0')
+        styled(t, (st,), 'margin_left', str(lead)); styled(t, (st,), 'margin_right', '0')
+    i = Widget('image', (MB_LOVE_W - lead - MB_LOVE_TEXT_W) // 2, (MB_LOVE_PILL_H - MB_LOVE_HEART) // 2, MB_LOVE_HEART, MB_LOVE_HEART,
+               [('name', 'pod_mb_love_i'), ('image', 'np_heart'), ('draw_type', 'icon'), ('clickable', 'false'), ('sensitive', 'false')])
+    b.children += [t, i]
+    return b
 
 
 def minibar():
@@ -2380,6 +2404,7 @@ def minibar():
             styled(lab, (st,), 'text_align_h', 'left')
             styled(lab, (st,), 'text_align_v', 'middle')
         bar.children.append(lab)
+    bar.children.append(mb_love())   # over the artist line, under the buttons
     for name, x, icon, off in (('pod_mb_play', MB_PLAY_X, 'mb_play', False), ('pod_mb_pause', MB_PLAY_X, 'mb_pause', True),
                                ('pod_mb_next', MB_NEXT_X, 'mb_next', False)):
         btn = Widget('button', x, 0, MB_BTN_W, MB_H, [

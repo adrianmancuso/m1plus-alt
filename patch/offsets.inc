@@ -572,6 +572,9 @@
 #define NC_OFF_BG 0x2effffffu
 #define NC_INK 0xffffffffu
 #define NC_NAME 64
+/* The Love pill (patch/npchips.c, docs/modules/love.md): while love_state offers the playing track's album it leads the row at NC_X0, NC_LOVE_W px wide, and the chips
+ * follow it NC_GAP on; a 16 px heart then "Love" centred in the pill, NC_OFF_BG with NC_INK (done: NC_ON_BG, NC_ON_INK and the filled heart). */
+#define NC_LOVE_W 96
 /* The status bar follows the page (EXPERIMENTAL, np_bar_*): the window events of the page (widget_on on the window:
  * window_manager_default_open_window dispatches 0x12c to the window a new non-keyboard, non-overlay window covers and 0x12d
  * to the one it uncovers, @0x69182c / @0x691b3c), the stock black, and the largest weighted square sum (2126 r^2 + 7152 g^2
@@ -624,6 +627,7 @@
 #define MB_PLAY_X 194
 #define MB_NEXT_X 245
 #define MB_BTN_W 48
+#define MB_LOVE_W 80 /* the Love pill (docs/modules/love.md): pod_mb_love at (MB_TEXT_X, MB_ARTIST_Y), MB_LOVE_W x (MB_H - MB_ARTIST_Y), in the artist line's place */
 /* The lock screen's mini player layout (patch/lockscreen.c, tools/mod_lockscreen.py MINI, docs/modules/lockscreen.md): the stock card re-laid as the Home bar's numbers
  * above (MB_W x MB_H card with the mb_glass image, the MB_ART cover at MB_ART_X / MB_ART_Y, title and artist at MB_TEXT_X, play and next at MB_PLAY_X / MB_NEXT_X), at
  * LK_MINI_X / LK_MINI_Y in the 320 x 480 window (10 px over the swipe hint); title and artist LK_TITLE_PX / LK_ARTIST_PX px, the artist colour LK_ARTIST_RGB. */

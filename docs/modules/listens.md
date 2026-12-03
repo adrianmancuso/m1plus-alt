@@ -97,38 +97,7 @@ the album has no label line. It ends at y 160, above the pills at 164.
 
 ## Love
 
-When an album is heard for the first time, the M1 offers to make it a favourite. The pill on Now
-Playing and the mini player draws from `love_state` and taps `love_tap`.
-
-- **Fresh:** worked out once, when the sitting starts (where that start's I/O already is). The
-  album is fresh when `uh_is` says it is unheard and the view has no heard record for it
-  (`times > 0` or mark `H`). An album marked unheard after it was heard is not fresh. One view
-  hold covers both; the heard event itself does no extra I/O for it.
-- **Offer:** made at the heard event when the sitting was fresh and `favalbums_has` says the album
-  is not already a favourite. It keeps the sitting's album title and album artist (the first library
-  row's `REC_ARTIST`). There is one offer at a time, and every heard event replaces it.
-- **Lifetime:** advanced by `lg_poll` at each play it binds, with the screen lit or dark. `k0` is
-  the play whose seconds made the album heard (`mb_track_key`). Its last seconds are counted at the
-  poll that finds the next play, and that poll judges them before it binds the new play. The next
-  play of another track becomes `k1`, whether or not it is an album's. A third track ends the offer
-  for good. The same track played again changes nothing. Podcasts do not bind, so they do not count.
-- **State:** `love_state(mb_track_key)` only reads. It returns `LOVE_OFFER` for `k0` or `k1` and
-  `LOVE_NONE` for any other key or 0, and it expires `LOVE_DONE`.
-- **Tap:** `love_tap` calls `favalbums_toggle(album, artist)` once and returns 1. The state is then
-  `LOVE_DONE` for `LOVE_DONE_MS` (1500 ms, the monotonic ms clock), then `LOVE_NONE`. A tap with no
-  live offer does nothing. A tap on an album that became a favourite meanwhile, or with the kill
-  switch on, ends the offer without a toggle. When the write fails, the offer stays.
-
-| State | Value | Pill |
-|---|---|---|
-| `LOVE_NONE` | 0 | hidden |
-| `LOVE_OFFER` | 1 | ♥ Love |
-| `LOVE_DONE` | 2 | the filled heart |
-
-`love_state` runs from the page timers. It is RAM only, makes no call while offering and reads no
-file, so it does not check the kill switch. No offer is made under the kill switch, because
-`lg_poll` does not run. An offer made before the switch went on still reads `LOVE_OFFER`, so the
-pill's page timer must hide the pill. Its tap toggles nothing (`love_tap` checks `home_off()`).
+The offer to make a first-heard album a favourite, and its pills: [love](love.md).
 
 ## Unheard
 
