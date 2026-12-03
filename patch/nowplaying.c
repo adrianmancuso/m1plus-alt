@@ -496,7 +496,7 @@ static void np_time(void) {
  * source and stay (hidden and insensitive once ours show); the page itself is ours (docs/modules/nowplaying.md "Information page"):
  *   - the header (np_header): cover, title, artist, album of the playing record;
  *   - eight rows (np_quality for the first four, np_row for the others; np_set_row, np_flow): Format, Sample Rate, Bit Depth, Bitrate (label_info's fields), Genre, Year, File Size, Location; a label and a right aligned
- *     value, the HI-RES / DSD badge (tape_badge, the cassette theme's rule) left of the Format value; the Location's path is under its label in up to two lines (np_loc_fit). A row stock has no value for is left out
+ *     value, the HI-RES / DSD badge (np_badge) left of the Format value; the Location's path is under its label in up to two lines (np_loc_fit). A row stock has no value for is left out
  *     and the ones below move up;
  *   - all of it is a child of the scroll_view np_i_scroll, placed by np_cy (page y, minus the scroll_view's top, minus np.ioff): np_info_scroll moves the whole content.
  * A label of ours is placed with widget_move / widget_resize from the measured text, never painted. The Genre, Year, File Size and
@@ -651,14 +651,57 @@ static void np_head_place(void) {
 
 static void np_title_fit(const char *v);
 
-/* The header: the playing record's title, artist and album, its cover; the badge of a Hi-Res or DSD track (the cassette theme's rule: tape_badge) is np_flow's, on the Format row.
+/* The file's extension, upper case, at most 4 characters; a stream's address (Subsonic's stream.view) has none. */
+static void np_ext(char *out, const char *path) {
+    unsigned n = 0, dot = 0, i, k = 0;
+    out[0] = 0;
+    if (path[0] == 'h' && path[1] == 't' && path[2] == 't' && path[3] == 'p') return;
+    while (path[n]) {
+        if (path[n] == '.') dot = n + 1;
+        if (path[n] == '/') dot = 0;
+        ++n;
+    }
+    for (i = dot; dot && path[i] && k < 4; ++i)
+        out[k++] = path[i] >= 'a' && path[i] <= 'z' ? (char)(path[i] - 32) : path[i];
+    out[k] = 0;
+}
+
+static int np_lossless(const char *s) {
+    static const char names[] = "FLAC\0ALAC\0WAV\0APE\0AIFF\0AIF\0DSD\0DSF\0DFF\0ISO\0WV\0";
+    const char *n = names;
+    while (*n) {
+        if (!strcmp(n, s)) return 1;
+        while (*n++) {
+        }
+    }
+    return 0;
+}
+
+/* The playing record's badge: 0 none, 1 HI-RES, 2 DSD. The player's information (mclGetInfo: a mutex and a copy) when it has a stream
+ * (a rate and a codec name), else the extension. Lossless by the codec's name as stock's get_hrflag spells it, or by the extension;
+ * hi-res is get_hrflag's rule (over 48 kHz, or 24 bit from 44.1 kHz); DSD is 1 bit. */
+static int np_badge(void *t) {
+    int in[PLAYINFO_SIZE / 4], rate, bits, ok, dsd, lossless;
+    char ext[8], *codec = (char *)in + PLAYINFO_FMT;
+    memset(in, 0, sizeof in);
+    mclGetInfo(in);
+    codec[PLAYINFO_BITS - PLAYINFO_FMT - 1] = 0;
+    rate = in[PLAYINFO_RATE / 4], bits = in[PLAYINFO_BITS / 4];
+    ok = rate > 0 && codec[0];
+    np_ext(ext, cc_str(t, REC_PATH));
+    dsd = ok ? bits == 1 : !strcmp(ext, "DSF") || !strcmp(ext, "DFF");
+    lossless = dsd || np_lossless(ext) || (ok && np_lossless(codec));
+    return dsd ? 2 : ok && lossless && (rate > 48000 || (bits >= 24 && rate >= 44100));
+}
+
+/* The header: the playing record's title, artist and album, its cover; the badge of a Hi-Res or DSD track (np_badge) is np_flow's, on the Format row.
  * New text and cover only when the track changed (mb_track_key) or the layout is redone. */
 static unsigned np_header(int force) {
     void *t = cc_playing();
     const char *title;
     char b[200];
     unsigned key = t ? mb_track_key(t) : 0;
-    int badge = t ? tape_badge(t) : 0;
+    int badge = t ? np_badge(t) : 0;
     if (!np.ihead) return key;
     if (key == np.ikey && badge == np.ibadge && !force) {
         if (t && np.ia.settle > 0 && mb_art_settle(&np.ia, np.win, t))

@@ -200,19 +200,11 @@ TEXT = dict([
        'Una mezcla nueva al abrir Inicio', 'Un nuovo mix alla prossima apertura', 'มิกซ์ใหม่เมื่อเปิดหน้าหลักครั้งถัดไป', 'Nowy miks przy następnym otwarciu', 'Новый микс при следующем открытии', 'Новий мікс при наступному відкритті'),
     _t('New mix when Home opens', '主屏幕打开时生成新精选', '主畫面開啟時產生新精選', 'ホームを開くと新しいミックス', '홈을 열면 새 믹스', "Nouveau mix à l'ouverture", 'Neuer Mix beim Öffnen',
        'Nueva mezcla al abrir Inicio', "Nuovo mix all'apertura", 'มิกซ์ใหม่เมื่อเปิดหน้าหลัก', 'Nowy miks po otwarciu', 'Новый микс при открытии', 'Новий мікс при відкритті'),
-    _t('Applies the next time Cassette Mode opens.', '下次打开磁带模式时生效。', '下次開啟錄音帶模式時生效。', '次回カセットモード起動時に反映', '다음에 카세트 모드를 열 때 적용됩니다.', "S'applique à la prochaine ouverture.", 'Gilt beim nächsten Öffnen.',
-       'Se aplica la próxima vez que se abre.', 'Si applica alla prossima apertura.', 'มีผลเมื่อเปิดครั้งถัดไป', 'Zastosowane przy następnym otwarciu.', 'Применится при следующем открытии.', 'Застосується при наступному відкритті.'),
     # Settings > Now Playing > Idle Display (patch/bigcover.c, docs/modules/bigcover.md "Idle view")
     _t('Idle Display', '空闲显示', '閒置顯示', '待機表示', '대기 화면', 'Affichage veille', 'Ruheanzeige',
        'Vista reposo', 'Vista inattiva', 'แสดงขณะว่าง', 'Ekran czuwania', 'Экран простоя', 'Заставка'),
     _t('Album Cover', '专辑封面', '專輯封面', 'アルバムカバー', '앨범 커버', 'Pochette', 'Albumcover',
        'Portada', 'Copertina', 'ปกอัลบั้ม', 'Okładka', 'Обложка', 'Обкладинка'),
-    _t('Cassette', '磁带', '錄音帶', 'カセット', '카세트', 'Cassette', 'Kassette',
-       'Casete', 'Cassetta', 'เทป', 'Kaseta', 'Кассета', 'Касета'),
-    _t('VU Meter', 'VU 表', 'VU 錶', 'VUメーター', 'VU 미터', 'Vumètre', 'VU-Meter',
-       'Vúmetro', 'VU meter', 'มาตรวัด VU', 'VU-metr', 'VU-метр', 'VU-метр'),
-    _t('Vinyl', '黑胶', '黑膠', 'レコード', '바이닐', 'Vinyle', 'Vinyl',
-       'Vinilo', 'Vinile', 'แผ่นเสียง', 'Winyl', 'Винил', 'Вініл'),
     _t('Shown after 10 seconds on Now Playing.', '在正在播放界面停留10秒后显示。', '在正在播放畫面停留10秒後顯示。', '再生画面で10秒後に表示されます。', '지금 재생 화면에서 10초 후 표시됩니다.', "Affichée après 10 s sur Lecture en cours.", 'Nach 10 Sekunden auf „Jetzt läuft“.',
        'Se muestra tras 10 s en Reproduciendo.', 'Mostrata dopo 10 secondi in Riproduzione.', 'แสดงหลัง 10 วินาทีในหน้ากำลังเล่น', 'Pokazywane po 10 s na ekranie odtwarzania.', 'Через 10 с на экране «Сейчас играет».', 'Через 10 секунд на екрані «Зараз грає».'),
     # Settings > Now Playing > Lyrics Text Size (patch/lyrics.c, docs/modules/lyrics.md "Text size"); machine translations, unreviewed
@@ -1287,21 +1279,9 @@ TEXT = dict([
        'Más', 'Altro', 'เพิ่มเติม', 'Więcej', 'Ещё', 'Ще'),
     _t('Speed', '倍速', '倍速', '再生速度', '재생 속도', 'Vitesse', 'Tempo',
        'Velocidad', 'Velocità', 'ความเร็ว', 'Prędkość', 'Скорость', 'Швидкість'),
-    # Now Playing's More sheet: the row that opens the landscape cassette page (patch/tape.c, docs/modules/tape.md); the page's own name is the same text
-    _t('Cassette Mode', '磁带模式', '錄音帶模式', 'カセットモード', '카세트 모드', 'Mode cassette', 'Kassettenmodus',
-       'Modo casete', 'Modalità cassetta', 'โหมดเทป', 'Tryb kasety', 'Режим кассеты', 'Режим касети'),
-    # Now Playing's More sheet: the row that opens the turntable page (patch/vinyl.c, docs/modules/vinyl.md); the page's own name is the same text
-    _t('Vinyl Mode', '黑胶模式', '黑膠模式', 'レコードモード', '바이닐 모드', 'Mode vinyle', 'Vinylmodus',
-       'Modo vinilo', 'Modalità vinile', 'โหมดแผ่นเสียง', 'Tryb winylu', 'Режим винила', 'Режим вінілу'),
-    # Now Playing's More sheet: the row that opens the Display Mode page (Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode) and that page's back header
-    _t('Display Mode', '显示模式', '顯示模式', '表示モード', '디스플레이 모드', "Mode d'affichage", 'Anzeigemodus',
-       'Modo de pantalla', 'Modalità schermo', 'โหมดแสดงผล', 'Tryb wyświetlania', 'Режим экрана', 'Режим екрана'),
-    # the Display Mode page's row that opens the full-screen lyrics page (patch/idlelyrics.c, docs/modules/idlelyrics.md)
+    # Now Playing's More sheet: the row that opens the full-screen lyrics page (patch/idlelyrics.c, docs/modules/idlelyrics.md)
     _t('Lyrics Mode', '歌词模式', '歌詞模式', '歌詞モード', '가사 모드', 'Mode paroles', 'Songtextmodus',
        'Modo letra', 'Modalità testo', 'โหมดเนื้อเพลง', 'Tryb tekstu', 'Режим текста', 'Режим тексту'),
-    # the VU Meter page's name (patch/vupage.c, docs/modules/vu.md); also the Display Mode page's row
-    _t('VU Meter Mode', 'VU 表模式', 'VU 錶模式', 'VUメーターモード', 'VU 미터 모드', 'Mode vumètre', 'VU-Meter-Modus',
-       'Modo vúmetro', 'Modalità VU meter', 'โหมดมาตรวัด VU', 'Tryb VU-metra', 'Режим VU-метра', 'Режим VU-метра'),
     # Now Playing's More sheet while an episode plays: the row that opens the Podcasts page (patch/podcasts.c podcasts_go)
     _t('Go to Podcasts', '前往播客', '前往 Podcast', 'ポッドキャストへ移動', '팟캐스트로 이동', 'Aller aux podcasts', 'Zu Podcasts',
        'Ir a pódcasts', 'Vai ai podcast', 'ไปที่พอดแคสต์', 'Przejdź do podcastów', 'К подкастам', 'До подкастів'),
@@ -1448,31 +1428,12 @@ TEXT = dict([
        'Сохранить текст', 'Зберегти текст'),
     _t('Replace Lyrics', '替换歌词', '取代歌詞', '歌詞を置き換え', '가사 바꾸기', 'Remplacer les paroles', 'Songtext ersetzen', 'Reemplazar letra', 'Sostituisci testo', 'แทนที่เนื้อเพลง', 'Zastąp tekst',
        'Заменить текст', 'Замінити текст'),
-    # Settings > Now Playing > Theme: the picker's title and its three values
-    _t('Cassette Theme', '磁带主题', '錄音帶主題', 'カセットテーマ', '카세트 테마', 'Thème cassette', 'Kassettendesign',
-       'Tema del casete', 'Tema cassetta', 'ธีมเทป', 'Motyw kasety', 'Тема кассеты', 'Тема касети'),
-    _t('Normal', '标准', '標準', '標準', '기본', 'Normal', 'Normal',
-       'Normal', 'Normale', 'ปกติ', 'Normalny', 'Обычная', 'Звичайна'),
-    _t('Chrome', '铬色', '鉻色', 'クローム', '크롬', 'Chrome', 'Chrom',
-       'Cromo', 'Cromo', 'โครเมียม', 'Chrom', 'Хром', 'Хром'),
+    # a 10-Band EQ curve name (TENCURVE_NAMES) and the Background picker's Black value
     _t('Metal', '金属', '金屬', 'メタル', '메탈', 'Métal', 'Metall',
        'Metal', 'Metallo', 'โลหะ', 'Metal', 'Металл', 'Метал'),
-    # Settings > Now Playing > Record: Vinyl Mode's record colour, the picker's title and its values
-    _t('Record', '唱片', '唱片', 'レコード', '레코드', 'Disque', 'Schallplatte',
-       'Disco', 'Disco', 'แผ่นเสียง', 'Płyta', 'Пластинка', 'Платівка'),
     _t('Black', '黑色', '黑色', 'ブラック', '블랙', 'Noir', 'Schwarz',
        'Negro', 'Nero', 'ดำ', 'Czarny', 'Чёрный', 'Чорний'),
-    _t('Cover', '封面', '封面', 'ジャケット', '커버', 'Pochette', 'Cover',
-       'Portada', 'Copertina', 'ปก', 'Okładka', 'Обложка', 'Обкладинка'),
-    _t('Base', '底座', '底座', 'ベース', '베이스', 'Socle', 'Sockel',
-       'Soporte', 'Supporto', 'ฐาน', 'Podstawa', 'Основание', 'Основа'),
-    _t('Graphite', '石墨', '石墨', 'グラファイト', '그래파이트', 'Graphite', 'Graphit',
-       'Grafito', 'Grafite', 'กราไฟต์', 'Grafit', 'Графит', 'Графіт'),
-    _t('Snow', '雪白', '雪白', 'スノー', '스노우', 'Neige', 'Schnee',
-       'Nieve', 'Neve', 'หิมะ', 'Śnieg', 'Снег', 'Сніг'),
-    _t('Applies the next time Vinyl Mode opens.', '下次打开黑胶模式时生效。', '下次開啟黑膠模式時生效。', '次回レコードモード起動時に反映', '다음에 바이닐 모드를 열 때 적용됩니다.', "S'applique à la prochaine ouverture.", 'Gilt beim nächsten Öffnen.',
-       'Se aplica la próxima vez que se abre.', 'Si applica alla prossima apertura.', 'มีผลเมื่อเปิดครั้งถัดไป', 'Zastosowane przy następnym otwarciu.', 'Применится при следующем открытии.', 'Застосується при наступному відкритті.'),
-    # Settings > Appearance > Background (patch/palette.c, docs/modules/accent.md): the row and its picker's title, and the Tinted value (Black is the key above)
+    # Settings > Appearance > Background (patch/palette.c, docs/modules/accent.md): the row and its picker's title, and the Tinted value (Black is just above)
     _t('Background', '背景', '背景', '背景', '배경', 'Arrière-plan', 'Hintergrund',
        'Fondo', 'Sfondo', 'พื้นหลัง', 'Tło', 'Фон', 'Тло'),
     _t('Tinted', '着色', '著色', 'ティント', '색조', 'Teinté', 'Getönt',
@@ -1736,7 +1697,7 @@ TEXT = dict([
     _t('Edit 10-Band EQ', '编辑 10 段均衡器', '編輯 10 段等化器', '10バンドEQ編集', '10밴드 EQ 편집', 'Éditer 10 bandes', 'EQ bearbeiten',
        'Editar 10 bandas', 'Modifica EQ 10b.', 'แก้อีคิว 10 แบนด์', 'Edytuj 10 pasm.', 'Правка 10 полос', 'Змінити 10 смуг'),
     # The 10-Band EQ (docs/modules/peq.md "10-Band EQ"): the curve names (the Equalizer page's grey value, the Curve page, the Settings EQ value; the stock genre names are
-    # poor in several languages, so these are our own; Metal is the Cassette theme's existing key), Curve, Custom, the preamp's value form (the payload puts a U+2212 minus before a cut) and the Reset confirm. Reset is the stock key eq_reset.
+    # poor in several languages, so these are our own; Metal is also our key), Curve, Custom, the preamp's value form (the payload puts a U+2212 minus before a cut) and the Reset confirm. Reset is the stock key eq_reset.
     # A native-speaker pass is wanted.
     _t('Curve', '曲线', '曲線', 'カーブ', '곡선', 'Courbe', 'Kurve',
        'Curva', 'Curva', 'เส้นโค้ง', 'Krzywa', 'Кривая', 'Крива'),

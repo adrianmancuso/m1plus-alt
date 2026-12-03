@@ -968,7 +968,7 @@ def queue_star(ctx):
 
 def trackcover(ctx):
     """A server track shows its ALBUM's cover file (the one the Background fill fetched), docs/modules/subsonic.md "Cache and requests": Navidrome gives a song with embedded art its own coverArt id ("mf-..."),
-    which must not cost one more file per song. Song rows (cover), the play queue (sba_rec_cover: Now Playing, Queue, mini bar, vinyl, bigcover), Get Info and a playlist's mosaic."""
+    which must not cost one more file per song. Song rows (cover), the play queue (sba_rec_cover: Now Playing, Queue, mini bar, bigcover), Get Info and a playlist's mosaic."""
     expect = ctx.expect
     site = quiet_site(getCoverArt={'body': SA.JPEG})
     m = machine(site=site)
@@ -995,7 +995,7 @@ def trackcover(ctx):
     n0 = len(site.urls)
     got = [(cover(x), m.read_cstr(buf)) for x in (r[0], r[1], r[2])]
     expect(got == [(1, file('al-al1_5f'))] * 3 and len(site.urls) == n0, f'songs 1..3 (own covers {mf(1)}..{mf(3)}) all answer the album\'s file and nothing is requested ({got})')
-    # the play queue: Now Playing, the Queue page, the mini bar, vinyl and the big cover page all read sba_rec_cover on the queue record
+    # the play queue: Now Playing, the Queue page, the mini bar and the big cover page all read sba_rec_cover on the queue record
     q = playit(m, h, 0)[1]
     recs = m.played[0]
     got = [(rec_cover(x), m.read_cstr(buf)) for x in recs[:3]]

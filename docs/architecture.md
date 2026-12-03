@@ -70,15 +70,13 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Timed cover page](modules/bigcover.md) | Enlarged cover with own 320 px art, Idle Display |
 | [Lyrics page](modules/lyrics.md) | Own lyrics lines, text sizes |
 | [Idle lyrics](modules/idlelyrics.md) | Lyrics idle display page |
-| [More sheet](modules/playmore.md) | Playback options, Display Mode, Find entries |
+| [More sheet](modules/playmore.md) | Playback options, Lyrics Mode, Find entries |
 | [Find Cover & Lyrics](modules/onlineart.md) | Online covers and lyrics lookup |
 | [Queue page](modules/queue.md) | Playing track, Up Next, edit |
 | [Shuffle](modules/shuffle.md) | Song, album and folder queues |
 | [Continue Playing](modules/nextalbum.md) | Next Albums after the queue ends |
 | [Mini player](modules/minibar.md) | Home overlay, controls, blur |
 | [Lock screen](modules/lockscreen.md) | Own lock page, wallpaper, date |
-| [Cassette Mode](modules/tape.md) | Landscape rendering, themes, timer |
-| [Vinyl Mode](modules/vinyl.md) | Portrait turntable page |
 | [Parametric EQ](modules/peq.md) | Engine, presets, Equalizer page |
 | [Mono and Crossfeed](modules/stereo.md) | Stereo stage and hciplayer flag |
 | [Playback settings](modules/playset.md) | Grouped Playback Settings page |

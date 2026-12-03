@@ -123,8 +123,8 @@ Premultiplied pixels are handled. Images are global, so cover-tinted pages get t
 too; only their background is left alone. `ah_wave` (the album page's marker) is baked when the page
 opens with `pal_fill()` and does not follow a change under an open page.
 
-**Exempt windows:** the lock screen, the full-screen cover, the power-off splash, the Pod and
-Cassette Mode keep their colours under any accent or background. The style hooks pass through while
+**Exempt windows:** the lock screen, the full-screen cover, the power-off splash and the Pod
+keep their colours under any accent or background. The style hooks pass through while
 one is the top main window (`pal_exempt`, cached per top window). Their own pictures are in `KEEP`.
 
 ## Row glyphs

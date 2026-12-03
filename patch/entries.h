@@ -61,33 +61,9 @@ int idlelyrics_up(void); /* 1 while the page is open */
 int queue_open(void); /* our Queue page; 0 once it is open, else the stock drawer should open */
 
 /* patch/bigcover.c */
-int idle_choice(
-    void); /* Idle Display: 0 Off (stock's Cover mode byte off), 1 Album Cover, 2 Cassette, 3 Vinyl, 4 Lyrics, 5 VU Meter; read live */
+int idle_choice(void); /* Idle Display: 0 Off (stock's Cover mode byte off), 1 Album Cover, 2 Lyrics; read live */
 int idle_set(
     int choice); /* choose it, saved (the byte through stock's save, the destination atomically); the choice or -1 */
-
-/* patch/tape.c */
-int tape_open(void);
-int tape_open_idle(
-    void); /* 0 once the page is up (or already open), -1 when it could not open; a tap on a page it opened closes it */
-int tape_theme(void); /* the saved theme, 0 Normal (the default), 1 Chrome, 2 Metal, 3 Auto (by the track's quality) */
-int tape_theme_set(int theme); /* choose it, saved atomically; the theme or -1 */
-int tape_badge(
-    void *
-        rec); /* the sticker the playing record's quality earns (the cassette's rule, one mclGetInfo): 0 none, 1 HI-RES, 2 DSD; Now Playing's info page shows it too */
-
-/* patch/vinyl.c */
-int vinyl_open(void);
-int vinyl_open_idle(void); /* the same for Vinyl Mode (a tap on the record closes) */
-int vinyl_record(void); /* the saved record colour, 0 Black (the default) .. VN_RECS - 1 */
-int vinyl_record_set(int rec); /* choose it, saved atomically; the colour or -1 */
-int vinyl_theme(void); /* the saved plinth theme, 0 Graphite (the default), 1 White */
-int vinyl_theme_set(int theme); /* choose it, saved atomically; the theme or -1 */
-
-/* patch/vupage.c (docs/modules/vu.md) */
-int vupage_open(void); /* the VU Meter page: 0 once it is up (or already open), -1 when it could not open */
-int vupage_open_idle(void); /* the same for Now Playing's idle timer (a tap on the page closes it) */
-void vupage_boot(void); /* demo starts: a level-tap mark left by an earlier run is removed */
 
 /* patch/libload.c (docs/modules/libload.md) */
 int lib_deque_swap(void *a, void *b); /* two deques' contents exchanged in place; 0 when refused (nothing changed) */

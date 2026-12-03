@@ -118,7 +118,7 @@ cover file, else the art cache file when it exists. The [Queue](queue.md) page u
 and header of a part; it never starts the worker. Now Playing and the surfaces sharing its cover use it only
 as a fallback, for a part stock has no picture of ([nowplaying](nowplaying.md)).
 While a part plays, Now Playing hides the play mode button ([nowplaying](nowplaying.md)) and the More sheet's
-first page is Display Mode and More, without the Look up and Add to playlist rows ([playmore](playmore.md)).
+first page is Lyrics Mode and More, without the Look up and Add to playlist rows ([playmore](playmore.md)).
 
 ## LibriVox
 

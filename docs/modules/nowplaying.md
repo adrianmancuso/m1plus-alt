@@ -85,7 +85,7 @@ track path, so one folder read per track change; `np_cover_file` forgets the ans
 is not the one it is for, whatever the stock source, and while stock is busy, so an art cache file built
 meanwhile shows when the part plays again), the
 tone comes from it, and `np_server_art` decodes it into the same bitmap (`sbbook`), drawn over stock's placeholder.
-A part with a picture of its own keeps stock's. The mini player bar, the Pod theme, Vinyl and the
+A part with a picture of its own keeps stock's. The mini player bar, the Pod theme and the
 [big cover page](bigcover.md) read `np_cover_file`, so they show the book cover too (the bar and Pod cover first
 use the album's cache file when one exists). `COVER_SRC` is 1 while busy, 2 for embedded art, 3 for folder art, 5
 for cached art. The payload reads files only in the ready states and never waits on the extraction
@@ -137,7 +137,7 @@ at offset 0.
   title line 2, artist, album or value to its room with `...` after it. Stock's `hscroll_label`
   clips to its resting screen position (`widget_to_screen` in its paint, `0x609e54`), not to the
   canvas offset, so its text was cut off while the `slide_view` dragged the page sideways.
-- **Badge rule** is the cassette theme's `tape_badge` (`patch/tape.c`, one `mclGetInfo`): lossless
+- **Badge rule** is `np_badge` (one `mclGetInfo`): lossless
   and (over 48 kHz, or 24 bit from 44.1 kHz) is HI-RES, 1 bit is DSD, nothing for CD quality or
   lossy. DSD files are also recognised by extension when the player has no stream yet.
 - Format, Sample Rate, Bit Depth and Bitrate are read from stock's quality line (`label_info`).

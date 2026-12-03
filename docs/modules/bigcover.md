@@ -68,17 +68,15 @@ Stock's 264 px picture stays underneath.
 `tools/pod_pages.py` (`IDLE_PAGE`). **Tests:** `test/pod/bigcover.py`.
 
 Settings > Now Playing > **Idle Display** chooses where the timed view goes: **Off**, **Album
-Cover** (stock's page, sharpened above), **Cassette**, **Vinyl**, **Lyrics** or **VU Meter** (pages of
-[tape](tape.md), [vinyl](vinyl.md), [idlelyrics](idlelyrics.md), [vu](vu.md)). A page the timer opened closes on
-a tap: Cassette anywhere, Vinyl on the record (the chevron closes as always), Lyrics and VU Meter anywhere. The
-same pages opened from the More sheet are unchanged (tap pauses).
+Cover** (stock's page, sharpened above) or **Lyrics** ([idlelyrics](idlelyrics.md)), which closes on
+a tap anywhere.
 
 - **Setting.** The last card of Settings > Now Playing is the value row Idle Display (`ACT_IDLE` 82)
   with the note "Shown after 10 seconds on Now Playing." (also on the picker). It opens the picker `m1plus_idleview`
-  (`ACT_IDLESET` 83, arg 0 Off, 1 Album Cover, 2 Cassette, 3 Vinyl, 4 Lyrics, 5 VU Meter). Two stores make the
+  (`ACT_IDLESET` 83, arg 0 Off, 1 Album Cover, 2 Lyrics). Two stores make the
   choice: stock's Cover mode byte `COVER_MODE` (the timed view runs only while it is on) for Off or
-  not, and `/mnt/data/m1plus/nowplaying-idle` (`0\n` Album Cover, `1\n` Cassette, `2\n` Vinyl, `3\n` Lyrics, `4\n`
-  VU Meter; missing or invalid = Album Cover). `idle_choice` reads both live, so stock's Cover mode row
+  not, and `/mnt/data/m1plus/nowplaying-idle` (`3\n` Lyrics; anything
+  else, missing or invalid = Album Cover). `idle_choice` reads both live, so stock's Cover mode row
   and ours stay in step.
 - **Saving.** Stock flips the byte, then saves `COVERMODE` to `config.ini`. `idle_cover_mode` saves
   first and stores the byte only on success. A destination pick writes the file atomically first,
@@ -88,13 +86,11 @@ same pages opened from the More sheet are unchanged (tap pauses).
   `navigator_to("bigcover_page")` call only with the Cover mode byte on, `playing_page` on top and the
   countdown at zero; that call becomes `jal bc_timed_open`. `IDLE_PINS` pins the surrounding words.
 - **Dispatcher** (`bc_timed_open(name)`): the kill switch, another name, a missing or invalid file or
-  Album Cover all go to stock's `navigator_to(name)`. Cassette and Vinyl call `tape_open_idle()` /
-  `vinyl_open_idle()` (the plain open plus an `idle` flag that makes a tap close the page); on -1,
-  stock's call runs exactly once. VU Meter calls `vupage_open_idle()`. Lyrics calls `idlelyrics_open_idle()` only when the track has lyric
+  Album Cover all go to stock's `navigator_to(name)`. Lyrics calls `idlelyrics_open_idle()` only when the track has lyric
   rows now or the page is already up; otherwise Album Cover opens, and the next timed open, ten
   seconds later, looks again. Once the lyrics page is up, a track without lyrics keeps it. The page
   opens over Now Playing, which stays alive under it.
-- **Already open.** The `*_open_idle` calls return 0 when their window exists, open nothing and leave
+- **Already open.** `idlelyrics_open_idle` returns 0 when their window exists, open nothing and leave
   the page's flag alone. Stock's countdown restarts as after any open.
 - **Fallback.** Everything off the happy path ends in stock's call. No state, thread or timer of its
   own.

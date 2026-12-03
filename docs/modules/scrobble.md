@@ -66,8 +66,8 @@ polling rate does not matter. CUE tracks are told apart by `REC_CUE_START`.
 
 Entry points:
 
-- **`scrobble_note(track)`** — the poll, called by the Now Playing, mini bar, Podcasts, iPod,
-  Cassette and Vinyl timers (lit and dark). Asks the player at most every `SC_POLL_MS` (500 ms).
+- **`scrobble_note(track)`** — the poll, called by the Now Playing, mini bar, Podcasts and iPod
+  timers (lit and dark). Asks the player at most every `SC_POLL_MS` (500 ms).
   While Scrobbling is off it returns before asking anything. It is also one of the automatic
   upload's two clocks.
 - **`scrobble_started(info, path)`** — called from `pc_id3_path` on every fresh tag parse (including

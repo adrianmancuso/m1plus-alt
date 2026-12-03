@@ -49,8 +49,8 @@ album's cover. Rows without a cached cover keep their icon.
 
 ### Now Playing
 
-- Tap **…** for playback options, **Look up album**, **Look up artist** and **Display Mode**.
-  For display controls, see [Display modes](features-guide.md#display-modes-and-pod).
+- Tap **…** for playback options, **Look up album**, **Look up artist** and **Lyrics Mode**.
+  For display controls, see [Lyrics Mode](features-guide.md#lyrics-mode-and-pod).
 - Swipe to the third page for track details, including format, quality and file location. Drag to
   scroll; the page returns to the top when reopened.
 - Open **… → More** for **Sleep Timer** and online [cover and lyrics lookup](features-guide.md#cover-and-lyrics-lookup).

@@ -317,7 +317,7 @@ def style_tests(ctx):
         expect(m.color(s) == INK, f'{name!r}: not exempt')
     m.top_main = 0
     expect(m.color(s) == INK, 'no top window: not exempt')
-    m.on_top('m1plus_tape_page')
+    m.on_top('poweroff_page')
     expect(m.color(s) == WHITE, 'a window that was exempt and a new one that is: found again')
     w = m.top_main
     m.setword(w + 0x10, m.cstr('home_page'))
@@ -346,8 +346,8 @@ def image_tests(ctx):
     expect(on.image('np_disc', 16, 16, d) == d, 'a grey disc under a white mark keeps its white mark (a dark plate: more than 1/4 of the area dark and opaque)')
     col = [(255, 80, 40, 255)] * 256
     expect(on.image('np_red', 16, 16, col) == col, 'an image with colour (a pixel more than LIGHT_CHROMA saturated) stays')
-    expect(on.image('tape_shell_normal', 16, 16, g) == g and on.image('ipod_wheel', 16, 16, g) == g and on.image('np_shadow', 16, 16, g) == g and on.image('lk_card', 16, 16, g) == g,
-           'the KEEP names (the cassette, the Pod, the cover shadow, the lock screen card) stay whatever they are')
+    expect(on.image('dm_disc', 16, 16, g) == g and on.image('ipod_wheel', 16, 16, g) == g and on.image('np_shadow', 16, 16, g) == g and on.image('lk_card', 16, 16, g) == g,
+           'the KEEP names (the Daily Mix disc, the Pod, the cover shadow, the lock screen card) stay whatever they are')
     for nm in ('file:///mnt/mmc/.m1plus/covers/a.jpg', 'images/xx/np_play', '/tmp/coverpic.jpg', 'a:b', 'a/b'):
         expect(on.image(nm, 16, 16, g) == g, f'{nm}: a path or URL is a cover, never changed')
     plate = [(0x1c, 0x1c, 0x1c, 255)] * 256
@@ -1085,7 +1085,7 @@ def tinted_tests(ctx):
     # untouched: cover fades, other images, covers, KEEP
     m = LM(b'1\n', acc=b'4\n')
     dark = [(0, 0, 0, 255), (0x1c, 0x1c, 0x1c, 255), (0, 0, 0, 120), (255, 255, 255, 255)] * 4
-    for nm in ('np_tint', 'np_scrim', 'ah_tint', 'np_play', 'ah_nav_back', 'tape_body', 'ipod_wheel', 'lk_card', '/mnt/mmc/pod_cd_x.jpg', 'file:pc_sheet'):
+    for nm in ('np_tint', 'np_scrim', 'ah_tint', 'np_play', 'ah_nav_back', 'dm_disc', 'ipod_wheel', 'lk_card', '/mnt/mmc/pod_cd_x.jpg', 'file:pc_sheet'):
         expect(m.image(nm, 4, 4, dark) == dark, f'{nm}: untouched by the Tinted background')
     got = m.image('pod_cd_mid', 4, 4, dark)
     expect(got[:3] == [tuple(L.wash(p, 'teal')) for p in dark[:3]] and got[3] == (255, 255, 255, 255) and [p[3] for p in got] == [p[3] for p in dark], 'a card piece: dark neutral pixels tinted, white and every alpha as they were')

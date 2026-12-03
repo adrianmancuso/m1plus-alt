@@ -14,7 +14,7 @@ Open **Settings** on the main menu (or **Extras → Settings**), then follow the
 | Pull-down tiles | **Appearance → Control Center** |
 | Library, covers, list navigation or Cover Flow | **Library** |
 | Podcast discovery or scrobbling | **Library → Podcasts** or **Library → Scrobbling** |
-| Cassette, vinyl, lyrics or idle display | **Now Playing** |
+| Lyrics or idle display | **Now Playing** |
 | Equalizer | **Playback → EQ**; see [Equalizer](equalizer-guide.md) |
 | Playback, volume or output | **Playback → Playback Settings** |
 | Brightness, lock screen or LED | **Display** |
@@ -102,10 +102,8 @@ stops the work until the next restart. **Rebuild Covers** asks first and rebuild
 
 | Setting | Choices |
 |---|---|
-| Cassette Theme | Normal, Chrome, Metal or Auto (default). Auto chooses by audio quality; a change applies when Cassette Mode next opens. Hi-res and DSD get a gold sticker in every theme. |
-| Vinyl Record / Base | Choose the record and base colours. |
 | Lyrics Text Size | Small, Medium or Large (default); an open Now Playing updates when you return to it. |
-| Idle Display | Off, Album Cover, Cassette, Vinyl, Lyrics or VU Meter after 10 seconds. Off is the same switch as Playback Settings → Cover mode. |
+| Idle Display | Off, Album Cover or Lyrics after 10 seconds. Off is the same switch as Playback Settings → Cover mode. |
 
 ### Playback
 

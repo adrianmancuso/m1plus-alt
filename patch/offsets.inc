@@ -857,14 +857,13 @@
 /* Now Playing's More dialog (patch/playmore.c, docs/modules/playmore.md): ui/dialog/playmore_dialog.bin is a 320 px wide
  * sheet pinned at y 130 (the stock init, @0x479d10, and its to-background handler @0x4789f0) holding list_view playmore_listview >
  * scroll_view playmore_scrollview (310 px, the scroll bar scroll_bar_m beside it, 10 px) > list_item rows, PM_ROW_H (50, the
- * list_view's item_height) high each; the asset adds the hidden rows pod_more, pod_back, pod_tape, pod_vinyl, pod_goep, pod_art, pod_sleep, pod_mode, pod_lyr and pod_vu. The payload shows PM_PAGE_N rows (page 1),
- * PM_PAGE2_N (page 2) or PM_PAGE_MODE_N (the Display Mode page) at a time and puts the sheet, as high as they are, on the bottom of the 480 px screen (the stock 130 + 350 ends there too). */
+ * list_view's item_height) high each; the asset adds the hidden rows pod_more, pod_back, pod_goep, pod_art, pod_sleep and pod_lyr. The payload shows PM_PAGE_N rows (page 1),
+ * or PM_PAGE2_N (page 2) at a time and puts the sheet, as high as they are, on the bottom of the 480 px screen (the stock 130 + 350 ends there too). */
 #define PM_ROW_H 50
-#define PM_PAGE_N 5               /* page 1's rows (Look up album, Look up artist, Add to playlist, Display Mode, More; the asset's pod_goep, Go to Podcasts, is the episode's first row): the sheet is that high (PM_ROW_H x) */
+#define PM_PAGE_N 5               /* page 1's rows (Look up album, Look up artist, Add to playlist, Lyrics Mode, More; the asset's pod_goep, Go to Podcasts, is the episode's first row): the sheet is that high (PM_ROW_H x) */
 #define PM_PAGE_EP_N 2            /* page 1 of a podcast episode (Go to Podcasts, More) */
-#define PM_PAGE_BOOK_N 2          /* page 1 of an audiobook part (Display Mode, More) */
+#define PM_PAGE_BOOK_N 2          /* page 1 of an audiobook part (Lyrics Mode, More) */
 #define PM_PAGE2_N 6              /* page 2's rows (the back header, Speed, Sleep Timer, A-B repeat, Find Cover & Lyrics, Delete) */
-#define PM_PAGE_MODE_N 5          /* the Display Mode page's rows (the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode) */
 #define PM_PAGE_MAX 6             /* the tallest page's rows */
 #define PM_SCREEN_H 480
 #define PM_DIALOG_W 320
@@ -1495,52 +1494,7 @@
 #define PQ_DIM 0x99000000u
 #define PQ_SUB_MIN 150
 
-/* The Tape page (patch/tape.c, docs/modules/tape.md; tools/tape_art.py draws the images from the same numbers, test/pod/tape.py checks them). The page is LANDSCAPE, 480 x 320: the
- * framebuffer is the portrait 320 x 480 and holds the picture turned 90 degrees clockwise, so landscape (x, y) is the framebuffer's row x, column 319 - y. Everything below is in
- * landscape pixels. Colours are r | g << 8 | b << 16 words (alpha ff added by the code). */
-#define TP_W 480                  /* landscape width = framebuffer rows */
-#define TP_H 320                  /* landscape height = framebuffer columns */
-#define TP_TOP_X 100              /* tape_top's rectangle (landscape): the holes with their rings, the clear window; turned it is 74 columns x 280 rows */
-#define TP_TOP_Y 110
-#define TP_TOP_W 280
-#define TP_TOP_H 74
-#define TP_REEL_X0 132            /* the reels' centres (landscape, on a pixel boundary): supply, take-up, and their y */
-#define TP_REEL_X1 348
-#define TP_REEL_Y 147
-#define TP_HOLE_R 28
-#define TP_HUB_R 14
-#define TP_HUB_PX 30              /* a hub sprite's cell in tape_hubs: 24 stacked, 5 degrees apart (the ring has 6 teeth, the drive 3 spokes: the picture repeats every 120 degrees) */
-#define TP_SPRITES 24
-#define TP_PACK_MIN 16            /* the tape pack's radius on an empty and on a full reel; r_supply^2 + r_takeup^2 is constant (the tape's area) */
-#define TP_PACK_MAX 66
-#define TP_CLEAR_X0 180           /* the clear window (x0, y0 inclusive, x1, y1 exclusive) and its corner radius */
-#define TP_CLEAR_Y0 112
-#define TP_CLEAR_X1 300
-#define TP_CLEAR_Y1 182
-#define TP_CLEAR_R 4
-#define TP_MARK_PX 26             /* a printed mark's cell in tape_marks (play, pause, repeat stacked) and where it is on the band: the cells' top left */
-#define TP_PLAY_X 410
-#define TP_PLAY_Y 115
-#define TP_REPEAT_X 410
-#define TP_REPEAT_Y 153
-#define TP_SPIN 76800             /* the reels' speed: angular speed x pack radius, in 1/16 degree x px a second (300 degrees a second at the empty pack's 16 px) */
-#define TP_PLAY_MS 70             /* the page timer's interval while playing (the reels turn) and paused */
-#define TP_IDLE_MS 500
-#define TP_FIRST_MS 50
-#define TP_TAP_PX 14              /* a touch that travels less than this (landscape pixels) is a tap */
-#define TP_CLOSE_X0 0             /* the close button, the top left screw as the user sees it (landscape): a 50 x 50 touch area around it, x1 / y1 exclusive */
-#define TP_CLOSE_Y0 0
-#define TP_CLOSE_X1 50
-#define TP_CLOSE_Y1 50
-#define TP_SCREW_X 11             /* its pressed sprite tape_screw (MARK_PX square): its top left on the screen */
-#define TP_SCREW_Y 12
-#define TP_LUT_N 18500            /* the distance table: sqrt(d2h) for d2h = (2 dx + 1)^2 + (2 dy + 1)^2 up to this, in 1/16 px */
-#define TP_THEME_AUTO 3           /* the saved theme "by the track's quality": lossy Normal, lossless Chrome, hi-res and DSD Metal (the page's own theme is always 0 .. 2) */
-#define TP_INFO_MS 600            /* the longest the page holds the last track after a change of track, waiting for the player's record to be the new track's (then it is taken as it is) */
-#define TP_BADGE_X 33             /* the sticker tape_badge (TP_BADGE_W x TP_BADGE_H) on the shell, its top left; HI-RES or DSD is written on it */
-#define TP_BADGE_Y 237
-#define TP_BADGE_W 52
-#define TP_BADGE_H 24
+/* The player's information (Now Playing's HI-RES / DSD badge, patch/nowplaying.c np_badge; patch/tracklamp.c). */
 #define PLAYINFO_BITRATE 0        /* mclGetInfo's record (0x34 bytes): bit/s, Hz, the codec's name (0x20 bytes), bits a sample (1: DSD) */
 #define PLAYINFO_RATE 4
 #define PLAYINFO_POS 8            /* the position and the length: mclSyncPlayerStatus (0x5d144c) rewrites the whole record from the player's reply every 200 ms in one lock section; mclStartPlayer, */
@@ -1572,91 +1526,6 @@
 #define EVT_LOCALE_CHANGED 0x122  /* locale_info_change dispatches it when the language changes (@0x658a7c) */
 #define EVT_THEME_CHANGED 0x14a   /* widget_set_theme dispatches it on the window manager after the font reload (@0x66d4bc) */
 
-/* The Vinyl page (patch/vinyl.c, docs/modules/vinyl.md; tools/vinyl_art.py draws the pictures from the same numbers, test/pod/vinyl.py checks them). PORTRAIT, fullscreen 320 x 480:
- * frame (x, y) is the screen's. Angles are in 1/16 degree, positive clockwise on the screen; sines and cosines are 1/16384. */
-#define VN_W 320
-#define VN_H 480
-#define VN_REC_X 96               /* the record's centre (a pixel corner) and radius */
-#define VN_REC_Y 196
-#define VN_REC_R 162
-#define VN_LAB_R 76               /* the label (the cover, VN_LAB_PX square, its centre VN_LAB_R, VN_LAB_R) and the radius it is drawn in (the white rim covers its edge) */
-#define VN_LAB_PX 152
-#define VN_LAB_IN 77
-#define VN_PIV_X 276              /* the tonearm's pivot (a pixel corner) */
-#define VN_PIV_Y 70
-#define VN_ARM_W 353              /* vinyl_arm and vinyl_armsh: the arm pointing +x, the pivot at (VN_ARM_PX, VN_ARM_PY) of the picture (a pixel corner) */
-#define VN_ARM_H 59
-#define VN_ARM_PX 73
-#define VN_ARM_PY 22
-#define VN_SH_DX 5                /* the arm's shadow lies this far right and down */
-#define VN_SH_DY 7
-#define VN_PARK 1391              /* the arm's turn parked straight down beside the record (paused, stopped); on the record it is vn_groove (VN_GROOVE_N + 1 points) */
-#define VN_GROOVE_N 32
-#define VN_LID_X 16               /* vinyl_lid (VN_LID_PX square): the step, gloss, white rim and spindle over the turning label */
-#define VN_LID_Y 116
-#define VN_LID_PX 160
-#define VN_RB_X0 0                /* vinyl_rec (RGB the bare plinth, A the record map) at (X0, Y0), W x H: the record's box */
-#define VN_RB_Y0 34
-#define VN_RB_W 258
-#define VN_RB_H 324
-#define VN_RECS 2                 /* the record colours: Black, Cover (tinted from the playing track's cover) */
-#define VN_REC_COVER 1
-#define VN_THEMES 2               /* the plinth themes: Graphite, Snow (tools/vinyl_art.py THEME_NAMES) */
-#define VN_REC_K 15               /* the black record's grey at its rim (tools/vinyl_art.py REC_EDGE_K) */
-#define VN_GRAIN 6                /* Graphite's film grain amplitude (tools/vinyl_art.py GRAIN; Snow has none), added to the base where vinyl_grain says */
-#define VN_CAP_X 262              /* vinyl_cap (VN_CAP_PX square): the gimbal cap over the pivot */
-#define VN_CAP_Y 56
-#define VN_CAP_PX 32
-#define VN_BAND_Y0 420            /* the key band (rows y0 .. y1 exclusive) and each key's columns: previous, play / pause, next; the band below VN_BAND_Y0 is never composed */
-#define VN_BAND_Y1 478
-#define VN_PREV_X0 170
-#define VN_PLAY_X0 223
-#define VN_NEXT_X0 269
-#define VN_NEXT_X1 318
-#define VN_KEYS_W 286             /* vinyl_keys: the play key's four looks at x 0, 46, 92, 138 (play, pause, + pressed), previous pressed at VN_CELL_PREV, next pressed at VN_CELL_NEXT */
-#define VN_CELL_PREV 184
-#define VN_CELL_NEXT 237
-#define VN_CLOSE_X1 52            /* the close chevron's touch area (0, 0) .. (x1, y1) exclusive */
-#define VN_CLOSE_Y1 44
-#define VN_TAP_PX 14              /* a touch that travels less than this is a tap (the record) */
-#define VN_SPEED 3200             /* 33 1/3 rpm: 200 degrees a second */
-#define VN_SPINUP_MS 700          /* the label reaches its speed in this, and stops in VN_SPINDOWN_MS */
-#define VN_SPINDOWN_MS 2000
-#define VN_DT_MAX 100             /* a late tick moves things as this would: stock's pause blocks the loop 150 ms (play_pause_music usleep 0x4e4460), so motion resumes, not leaps */
-#define VN_ARM_STEP 4             /* the arm is redrawn when its turn changes by this (1/4 degree); a change over VN_ARM_SNAP swings there, eased over VN_SWING_MS + 1 ms a 1/16 degree */
-#define VN_ARM_SNAP 16
-#define VN_SWING_MS 300
-#define VN_PLAY_MS 50             /* the page timer while the label turns or the arm swings, and at rest */
-#define VN_IDLE_MS 500
-#define VN_FIRST_MS 50
-#define VN_COVER_MS 500           /* after a track change the /tmp cover is looked at again every VN_COVER_MS, VN_SETTLE times */
-#define VN_SETTLE 8
-/* The VU Meter page (patch/vupage.c, docs/modules/vu.md; tools/vu_art.py draws the pictures from the same numbers, test/consts.py and test/pod/vu.py check them). PORTRAIT, fullscreen 320 x 480, the same
- * key band, close chevron, tap distance, timer intervals and VN_DT_MAX as the Vinyl page (VN_*). Meter 0 (LEFT) first; meter 1 lies VU_METER_DY lower. */
-#define VU_WIN_X0 17              /* a dial's window (VU_WIN_X1 - VU_WIN_X0 wide, VU_WIN_H high): what a needle is clipped to */
-#define VU_WIN_X1 303
-#define VU_WIN_Y0 31
-#define VU_WIN_H 144
-#define VU_METER_DY 162
-#define VU_PIV_X 160              /* the needle's pivot (a pixel corner), below the window: the hood hides the root */
-#define VU_PIV_Y 211
-#define VU_R0 20                  /* the radius range the needle is drawn over */
-#define VU_R1 151
-#define VU_RECT_PAD 6             /* what the shadow's blur and the edge's antialiasing reach beyond the needle's corners */
-#define VU_SH_DX 4                /* the needle's shadow lies this far right and down */
-#define VU_SH_DY 5
-#define VU_HOOD_X 118             /* vu_hood (VU_HOOD_W x VU_HOOD_H) on meter 0 */
-#define VU_HOOD_Y 157
-#define VU_HOOD_W 84
-#define VU_HOOD_H 18
-#define VU_LAMP_X 270             /* vu_lamp (VU_LAMP_W x VU_LAMP_H), the lit PEAK lamp, on meter 0 */
-#define VU_LAMP_Y 144
-#define VU_LAMP_W 33
-#define VU_LAMP_H 31
-#define VU_HOLD_MS 400           /* a PEAK lamp stays lit this long after the last peak */
-#define VU_GLOW_MS 180            /* a PEAK lamp fades out over this long after its hold */
-#define VU_TICK_MS 33             /* the page timer while a needle or a lamp moves (30 fps; at rest it is VN_IDLE_MS) */
-#define VU_STALL_MS 500           /* a record that has not been written for this long (no new block) is no signal */
 /* ---------------------------------------------------------------------------
  * Light Mode (patch/palette.c, docs/modules/accent.md; the numbers are q2-pod's, tools/palette.py reads them from here). A neutral colour (its channels within LIGHT_SPREAD of each other)
  * flips per channel, black to LIGHT_PAPER and white to LIGHT_INK, alpha kept; any other hue stays. A theme image with no pixel more than LIGHT_CHROMA saturated flips too when it is

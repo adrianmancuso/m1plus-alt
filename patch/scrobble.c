@@ -6,7 +6,7 @@
  *
  * No hook of its own. Two entry points:
  *   scrobble_note     the poll: the page timers that already look at the playing track call it, lit and dark (Now Playing and the mini bar
- *                     through recent_note; the Podcasts, iPod, Cassette and Vinyl pages). It asks the player at most every SC_POLL_MS and reads the player's position and counts a step forward as heard when the step is no longer than the
+ *                     through recent_note; the Podcasts and iPod pages). It asks the player at most every SC_POLL_MS and reads the player's position and counts a step forward as heard when the step is no longer than the
  *                     wall time since the last look plus SC_SLACK_S: a seek or a resume jump adds nothing, a pause adds nothing, and the period
  *                     does not matter (500 ms, 1 s dark, a page left for minutes and come back to on the same track). A main-loop poll would
  *                     call the same function.

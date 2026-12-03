@@ -127,7 +127,7 @@ def asset_tests(ctx):
         expect([ic.get('image') for ic in icons] == ['rm_ic_next', 'rm_ic_after', 'rm_ic_add', 'rm_ic_fav', 'rm_ic_info'] == [n for n, _ in mod_icons.RM_MENU_ICONS] and mod_icons.RM_FAV_ON == ('rm_ic_unfav', 'star')
                and [g for _, g in mod_icons.RM_MENU_ICONS] == ['list-start', 'list-end', 'list-plus', 'star', 'info']
                and all((ic.x, ic.y, ic.w, ic.h) == (14, 13, 24, 24) and ic.get('sensitive') == 'false' for ic in icons),
-               f'{name}: Lucide list-start, list-end, list-plus, star and info, 24 px at x 14 (the More sheet\'s own rows, pod_tape_icon)')
+               f'{name}: Lucide list-start, list-end, list-plus, star and info, 24 px at x 14 (the More sheet\'s own rows)')
         expect(all(lb.x == 48 and lb.w == LABEL_W == 250 and lb.get('sensitive') == 'false' and lb.get('style:normal:font_size') == '18' and lb.get('style:normal:text_color') == '#FFFFFF'
                    for lb in labels) and [pod_i18n.shown_english(lb) for lb in labels] == list(EN),
                f'{name}: the labels start at x 48, 18 px white: Play Next, Play After, Add to Playlist')

@@ -41,12 +41,10 @@ enum {
     ACT_LIST = 21,
     ACT_IPOD = 22,
     ACT_PODCASTS = 23,
-    ACT_CTHEME = 24,
     ACT_SEARCH = 35,
     ACT_KB_EN = 27,
     ACT_KB_ZH = 28,
     ACT_STOCK = 29,
-    ACT_THEMESET = 31,
     ACT_INFO = 33,
     ACT_PCSEARCH = 34,
     ACT_PCDIR =
@@ -54,10 +52,6 @@ enum {
     ACT_PCDIRSET = 138, /* the Podcast Directory picker's rows (arg = PCDIR_APPLE or PCDIR_INDEX) */
     ACT_BATTPCT = 36,
     ACT_FOLDERS = 37,
-    ACT_VREC = 38,
-    ACT_RECSET = 39,
-    ACT_VTHEME = 40,
-    ACT_VTHSET = 41,
     ACT_CLEARCACHE = 42,
     ACT_CCLIST = 43,
     ACT_CLEARDUR = 44,
@@ -89,8 +83,8 @@ enum {
     ACT_CHGLIM = 80, /* Settings > Battery: Charge Limit, a value row opening its picker */
     ACT_CHGLIMSET = 81, /* the Charge Limit picker's rows (arg = the limit, 80 .. 100) */
     ACT_IDLE =
-        82, /* Settings > Now Playing > Idle Display: a value row (Off, Album Cover, Cassette, Vinyl, Lyrics, VU Meter) opening its picker */
-    ACT_IDLESET = 83, /* the picker's rows (arg 0 Off, 1 Album Cover, 2 Cassette, 3 Vinyl, 4 Lyrics, 5 VU Meter) */
+        82, /* Settings > Now Playing > Idle Display: a value row (Off, Album Cover, Lyrics) opening its picker */
+    ACT_IDLESET = 83, /* the picker's rows (arg 0 Off, 1 Album Cover, 2 Lyrics) */
     ACT_LOCKWP = 84, /* Settings > Lock Screen > Wallpaper: our picker page (patch/lockscreen.c lkwp_open) */
     ACT_LOCKSTYLE =
         85, /* Settings > Lock Screen > Player Style: a value row (Large Cover / Mini Player) opening its picker */
@@ -227,8 +221,8 @@ enum {
     INFO_CAP,
     INFO_FREE,
     INFO_CC, /* the Cache page's seven Covers values start here: homecover_stat(kind - INFO_CC) */
-    INFO_SF = INFO_CC + 7, /* the Settings Files page's 58 values: setfiles_stat(kind - INFO_SF) */
-    INFO_SFOLD = INFO_SF + 58, /* the Unsupported Files count (setfiles_old_count), above those rows */
+    INFO_SF = INFO_CC + 7, /* the Settings Files page's 55 values: setfiles_stat(kind - INFO_SF) */
+    INFO_SFOLD = INFO_SF + 55, /* the Unsupported Files count (setfiles_old_count), above those rows */
     INFO_DUR = INFO_SFOLD + 1, /* the Cache page's Measured Tracks: dur_stat (patch/durations.c) */
     INFO_APHOTOS = INFO_DUR +
         1, /* the Cache page's Artist Photos card: the photos, and the artists with none (homecover_stat 7, 8) */
@@ -242,9 +236,6 @@ enum {
     VK_WIFI,
     VK_BLUETOOTH,
     VK_EQ,
-    VK_THEME,
-    VK_RECORD,
-    VK_VTHEME,
     VK_BG,
     VK_ACCENT,
     VK_SCHEME,
@@ -504,9 +495,6 @@ static const struct pick_def {
     int (*get)(void);
     int (*set)(int);
 } pick_tab[] = {
-    {ACT_CTHEME, VK_THEME, ACT_THEMESET, tape_theme, tape_theme_set},
-    {ACT_VREC, VK_RECORD, ACT_RECSET, vinyl_record, vinyl_record_set},
-    {ACT_VTHEME, VK_VTHEME, ACT_VTHSET, vinyl_theme, vinyl_theme_set},
     {ACT_BG, VK_BG, ACT_BGSET, pal_bg_mode, pal_bg_set},
     {ACT_ACCENT, VK_ACCENT, ACT_ACCENTSET, pal_accent_saved, pal_accent_set},
     {ACT_SCHEME, VK_SCHEME, ACT_SCHEMESET, pal_scheme, pal_scheme_set},
@@ -825,12 +813,9 @@ static void bind_switch(void *win, unsigned i, const struct pod_row *row) {
 }
 
 /* The values (tr keys of the stock tables where the value is stock's own, so they follow Settings > General > Language): Wi-Fi and Bluetooth On / Off (the flags the status bar reads), the EQ (Off, or the preset's name from stock's own lookup), the album order and the
- * cassette theme (ours). */
-static const char *const idle_key[6] = {"Off", "Album Cover", "Cassette", "Vinyl", "Lyrics", "VU Meter"};
+ * Idle Display (ours). */
+static const char *const idle_key[3] = {"Off", "Album Cover", "Lyrics"};
 static const char *const lyrsize_key[3] = {"Small", "Medium", "Large"};
-static const char *const tape_theme_key[4] = {"Normal", "Chrome", "Metal", "Auto"};
-static const char *const record_key[VN_RECS] = {"Black", "Cover"};
-static const char *const vtheme_key[VN_THEMES] = {"Graphite", "Snow"};
 static const char *const accent_key[PAL_ACCENTS] = {
     "Neutral", "Red", "Orange", "Green", "Teal", "Purple", "Champagne"}; /* tools/pod_pages.py ACCENT_VALUES */
 static const char *const scheme_key[9] = {"Classic",
@@ -854,16 +839,10 @@ static void value_text(void *label, int kind) {
         kind ==
         VK_EQ) /* Off, the APO / AutoEQ preset that plays (a file name: no key, shown as it is), or the 10-Band EQ's curve (Flat, Rock, Custom: keys) */
         key = !*(volatile unsigned char *)EQ_FLAG ? "Off" : peq_playing_name(buf, sizeof buf) ? buf : "Off";
-    else if (kind == VK_THEME)
-        key = tape_theme_key[tape_theme()];
     else if (kind == VK_IDLE)
         key = idle_key[idle_choice()];
     else if (kind == VK_LYRSIZE)
         key = lyrsize_key[ly_size()];
-    else if (kind == VK_RECORD)
-        key = record_key[vinyl_record()];
-    else if (kind == VK_VTHEME)
-        key = vtheme_key[vinyl_theme()];
     else if (kind == VK_BG)
         key = pal_bg_mode() == 1 ? "Tinted" : "Black"; /* (Light, 2 and 3, is not in the picker) */
     else if (kind == VK_ACCENT)
@@ -1181,7 +1160,7 @@ void pod_lb_refresh(void) {
     pod_page_refresh(POD_LF_PAGE);
 }
 
-/* A picker row (Cassette Theme, Record, Background, Accent): choose it (saved first: a failed save leaves the old choice and its check), then the checks follow. */
+/* A picker row (Background, Accent, Idle Display): choose it (saved first: a failed save leaves the old choice and its check), then the checks follow. */
 static void pick_choose(const struct pod_row *row) {
     void *win = (void *)0;
     int i;

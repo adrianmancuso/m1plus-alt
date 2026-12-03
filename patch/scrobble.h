@@ -5,7 +5,7 @@
 #pragma once
 
 /* The poll: the track the player is on (cc_playing(), NULL when none). Called by the page timers that already look at the playing track
- * (recent_note: Now Playing's and the mini bar's; the Podcasts, iPod, Cassette and Vinyl pages'); any period works (the player is asked at most every
+ * (recent_note: Now Playing's and the mini bar's; the Podcasts and iPod pages'); any period works (the player is asked at most every
  * SC_POLL_MS), so a main-loop poll could call it too. */
 void scrobble_note(void *track);
 /* A track starts (the tag reader's hook, pc_id3_path, for a path that is not a podcast): info is stock's freshly parsed id3 struct. */

@@ -127,7 +127,7 @@ flag is on (`MODE_SITES`):
 | DLNA play-mode replies and `notifyPlayMode` | remotes see Shuffle |
 | payload: the Pod's Shuffle / Repeat rows (`pod_play_mode()`) | the same |
 
-The lock screen reads no play mode. The Queue page and the Cassette page read stock's mode (Repeat)
+The lock screen reads no play mode. The Queue page reads stock's mode (Repeat)
 and the flag separately.
 
 ### Shuffle Buttons

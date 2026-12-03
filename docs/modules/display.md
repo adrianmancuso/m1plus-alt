@@ -114,6 +114,6 @@ the highest rates. A theme's clock stands still while paused.
 
 ## Limits
 
-- The landscape Cover Flow and Cassette frames turn inside the page's portrait bitmap and map touch
-  by hand. Nothing there reads the rotation word, so their frame and touch mapping under 180 degrees are
+- The landscape Cover Flow frame turns inside the page's portrait bitmap and map touch
+  by hand. Nothing there reads the rotation word, so its frame and touch mapping under 180 degrees are
   unchecked.

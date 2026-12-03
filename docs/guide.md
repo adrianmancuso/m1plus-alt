@@ -62,7 +62,7 @@ Tap the mini player's cover on Home, or tap the Now Playing button in a page's t
 
 - Use the centre button to pause or resume, and the buttons beside it to skip tracks.
 - Swipe across the cover to see lyrics, then swipe again for song details.
-- Tap **…** for more options, including display modes and the Sleep Timer.
+- Tap **…** for more options, including Lyrics Mode and the Sleep Timer.
 
 ### Choose what plays next
 
@@ -87,7 +87,7 @@ Open **Settings** on the main menu to change the player. A few places to start:
 
 - **Home Screen:** choose which items appear on Home and in Extras.
 - **Playback → EQ:** adjust the sound or choose a preset.
-- **Now Playing:** change the idle display, cassette theme or lyrics size.
+- **Now Playing:** change the idle display or lyrics size.
 - **Appearance:** choose an accent colour and customize Control Center.
 
 To return to Shanling Home, open **Settings → Developer → Startup → Open Shanling Home**. Tap the

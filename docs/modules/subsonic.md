@@ -101,7 +101,7 @@ never shown, hashed, looked up or used as a key.
 
 - **Cover**: `sba_rec_cover` gives 1 with the cached file, 0 asked, -1 none. Now Playing (which
   decodes the cached 168 px file into its own 264 px bitmap, as stock draws only
-  `/tmp/coverpic.jpg`), Queue, mini bar, lock screen, timed cover page, Vinyl and the Pod cover
+  `/tmp/coverpic.jpg`), Queue, mini bar, lock screen, timed cover page and the Pod cover
   use it, never the library's album key (a local album of the same name would show its cover).
   Pages ask again on their own ticks while it is pending. The main menu's cover pane skips a
   server track (the rotation shows) instead of a same-named library album. Now Playing keeps the

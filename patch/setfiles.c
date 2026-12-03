@@ -35,7 +35,7 @@ struct sf_file {
     char kind;
 };
 
-/* The order of the page's rows (INFO_SF + index): 4 guard files, the folder, then the 53 setting files from SF_SETTING on. */
+/* The order of the page's rows (INFO_SF + index): 4 guard files, the folder, then the 50 setting files from SF_SETTING on. */
 static const struct sf_file sf_files[] = {
     {START_FILE, K_CHAR},
     {MARKER, K_PRESENT},
@@ -55,9 +55,6 @@ static const struct sf_file sf_files[] = {
     {RECENTADD_VIEW_FILE, K_CHAR},
     {LANDSCAPE_FILE, K_CHAR},
     {VOLKEYS_FILE, K_CHAR},
-    {TAPETHEME_FILE, K_CHAR},
-    {VINYLREC_FILE, K_CHAR},
-    {VINYLTHEME_FILE, K_CHAR},
     {IDLE_FILE, K_CHAR},
     {LYRSIZE_FILE, K_CHAR},
     {IP_THEME_FILE, K_CHAR},
@@ -166,6 +163,8 @@ static const char *const sf_retired[] = {
     "/mnt/data/m1plus-pcsearch",       "/mnt/data/m1plus-battpct",
     "/mnt/data/m1plus-pod-theme",      "/mnt/data/m1plus-mix",
     "/mnt/data/m1plus-mix.art",        "/mnt/data/m1plus/recently-played",
+    "/mnt/data/m1plus/cassette-theme", "/mnt/data/m1plus/vinyl-record",
+    "/mnt/data/m1plus/vinyl-base",
 };
 #define SF_RETIRED (sizeof sf_retired / sizeof sf_retired[0])
 #define SF_OLD (2 * SF_RETIRED) /* entry k: sf_retired[k / 2], and its .tmp sibling when k is odd */

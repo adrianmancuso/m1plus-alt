@@ -2,7 +2,7 @@
 
 [User guide](guide.md) · [Settings](settings-guide.md) · [Equalizer](equalizer-guide.md)
 
-[Radio](#radio) · [Subsonic](#subsonic) · [Display modes and Pod](#display-modes-and-pod) ·
+[Radio](#radio) · [Subsonic](#subsonic) · [Lyrics Mode and Pod](#lyrics-mode-and-pod) ·
 [Podcasts](#podcasts) · [Audiobooks](#audiobooks) · [Search](#search) ·
 [Scrobbling](#scrobbling) · [Wi-Fi Transfer](#wi-fi-transfer)
 
@@ -83,35 +83,12 @@ with Wi-Fi connected to continue, including partially downloaded files.
 - A play queue holds up to 500 songs in list order; for a longer list it starts at the song you tapped.
 - Playlists and favorites lists hold up to 3,000 songs.
 
-## Display modes and Pod
+## Lyrics Mode and Pod
 
-Open **Now Playing → … → Display Mode** to choose Cassette, Vinyl, VU Meter or Lyrics Mode.
-To open one automatically after 10 idle seconds, choose it under **Settings → Now Playing → Idle
-Display**. Scrolling Now Playing's lyrics counts as activity: the countdown starts when the lyrics
-return to the current line.
-
-### Cassette Mode
-
-Cassette Mode shows a landscape cassette and a status line with the audio format.
-
-- Tap the cassette to pause or resume; tap the top-left screw to close.
-- Choose a theme under **Settings → Now Playing → Cassette Theme**.
-
-### Vinyl Mode
-
-Vinyl Mode shows a turntable with the cover as the spinning record label.
-
-- Tap the record or the large key to pause or resume; use the side keys to skip.
-- Tap the top-left chevron to close.
-
-### VU Meter Mode
-
-VU Meter Mode shows two needle meters that follow the playing audio. The PEAK lamps light briefly
-on peaks, and the reference level adjusts to the music.
-
-- Use the keys to pause, resume or skip. Tap above them to pause or resume, or tap the top-left
-  chevron to close. When Idle Display opened the mode, tapping above the keys closes it instead.
-- The needles rest while paused and do not move for DSD.
+Open **Now Playing → … → Lyrics Mode** to show the lyrics full screen. To open it automatically
+after 10 idle seconds, choose it under **Settings → Now Playing → Idle Display**. Scrolling Now
+Playing's lyrics counts as activity: the countdown starts when the lyrics return to the current
+line.
 
 ### Lyrics Mode
 
@@ -253,7 +230,7 @@ Split such books into parts or chapters first.
   in the part you were listening to; tapping a part plays from it to the end of the book.
 - **… → Playback Speed** cycles through 1x, 1.25x, 1.5x and 2x. The playing part shows a wave icon.
 - While a part plays, Now Playing hides the play mode button; the book plays its parts in order.
-  Its **…** offers Display Mode and More.
+  Its **…** offers Lyrics Mode and More.
 
 ### Find and download LibriVox books
 

@@ -42,7 +42,7 @@ class NowMachine(Machine):
         for n in ('sba_rec_track', 'sba_rec_size', 'sba_url'): self.handlers[PSYMS[n]] = n
         self.sbfav, self.sbgen = {}, 0   # server track REC_ID -> starred (lib_nd.row on a queue record, patch/sbsrc.c, tested in sbsrc.py); sba_gen
         for n in ('nd_row', 'ls_favorite', 'sba_gen'): self.handlers[PSYMS[n]] = n
-        self.info = None          # mclGetInfo's record: dict(rate, bits, fmt) (the info page's badge: patch/tape.c tape_badge); None: the player has no stream
+        self.info = None          # mclGetInfo's record: dict(rate, bits, fmt) (the info page's badge: patch/nowplaying.c np_badge); None: the player has no stream
         self.handlers[pod.FUNCTIONS['mclGetInfo'][2]] = 'mclGetInfo'
         self.px = {}              # label handle -> its font size (widget_measure_text)
 
@@ -631,7 +631,7 @@ def run(ctx):
     expect(T(m, 'np_i_title') == '' and T(m, 'np_i_album') == '', 'no playing record at all: an empty header')
     m = info(stock_en, rec=REC)
     expect(all(shown(m, n) for n in ('np_i_title', 'np_i_artist', 'np_i_album')), 'the header\'s title, artist and album are visible once the page runs')
-    # the badge: the cassette theme's rule (tape_badge): lossless and (over 48 kHz, or 24 bit from 44.1 kHz) is HI-RES, 1 bit is DSD, nothing for CD quality or lossy
+    # the badge: np_badge's rule: lossless and (over 48 kHz, or 24 bit from 44.1 kHz) is HI-RES, 1 bit is DSD, nothing for CD quality or lossy
     def badge(rate, bits, fmt, path, **kw):
         m = info(stock_en, rec=dict(REC, path=path, **kw), info=dict(rate=rate, bits=bits, fmt=fmt))
         return ('HI-RES' if shown(m, 'np_i_badge_hires') else 'DSD' if shown(m, 'np_i_badge_dsd') else ''), m

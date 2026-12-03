@@ -407,7 +407,6 @@ int home_toggle(void) {
 }
 
 void home_boot(void *win) {
-    vupage_boot(); /* a VU Meter mark left by an earlier run (docs/modules/vu.md) */
     if (hs.state == H_NEW) hm_arm();
     if (hm_ready()) {
         hs.home = win;

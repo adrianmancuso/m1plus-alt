@@ -907,7 +907,7 @@ RM_KEYS = ('Play Next', 'Play After', 'Add to Playlist', 'Favorite', 'Get Info')
 RM_QUEUE_KEYS = ('Play Next', 'Play After', 'Remove from Queue')   # the Queue page's sheet: three rows (the same code path, patch/rowmenu.c rowmenu_bind_queue), the glass of three rows
 RM_QUEUE_GLASS = 'pc_sheet3'
 RM_GLASS = 'pc_sheet5'                                       # the sheet's glass: Now Playing's More sheet's pane, five rows high, top corners only (tools/mod_icons.py GLASS_ROWMENU)
-RM_ICON_X, RM_TEXT_X, RM_TEXT_R = 14, 48, 22                  # Now Playing's More sheet's rows (pod_tape: the 24 px glyph at x 14, the label from x 48, ending at 298)
+RM_ICON_X, RM_TEXT_X, RM_TEXT_R = 14, 48, 22                  # Now Playing's More sheet's rows (pod_lyr: the 24 px glyph at x 14, the label from x 48, ending at 298)
 RM_LABEL_PX = 18
 
 
@@ -1595,20 +1595,6 @@ def build_ipod_page(page):
     return root
 
 
-# The Tape page (patch/tape.c, docs/modules/tape.md): a fullscreen window (320 x 480; the picture is landscape, turned into it by the payload) in the surface colour behind the cassette,
-# one view over the whole window (tape_view: the touch target, painted by the payload in its own EVT_AFTER_PAINT) and a hidden, insensitive label that only carries the font.
-# label_title (hidden) is the page's title for the i18n and asset tests.
-def build_tape_page(page):
-    root = Widget('window', 0, 0, 0, 0, [('name', page.name), ('fullscreen', 'true')])
-    styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#111112')
-    view = Widget('view', 0, 0, 320, 480, [('name', 'tape_view')])
-    styled(view, ('normal',), 'bg_color', '#111112')
-    holder = hidden(Widget('view', 0, 0, 10, 10, [('name', 'tp_styles')])); styled(holder, ('normal',), 'bg_color', '#111112')
-    holder.children = [*style_labels((('label_tp_font', 16, INK_RGB),)), hidden(Widget('label', 36, 14, 200, 22, [('name', 'label_title'), ('style', 'navbar_label_white'), pod_i18n.text_prop(page.title)]))]
-    root.children = [view, holder]
-    return root
-
-
 # The idle lyrics page (patch/idlelyrics.c, docs/modules/idlelyrics.md; the numbers are patch/offsets.inc IL_*): a fullscreen window (320 x 480, no status bar) in the Now Playing tone (the payload sets
 # its colour) with the cover tint and the lyrics scrim over it (np_tint_idle, np_scrim_idle: insensitive images), then il_view, the touch target over the whole window (transparent; the payload paints the
 # rounded cover in its own EVT_AFTER_PAINT), the title and the artist (hscroll_labels that end in an ellipsis and never scroll, as the mini bar's), il_lyrics (the engine's box: a scroll_view of the
@@ -1629,63 +1615,6 @@ def build_idlelyrics_page(page):
     hint = hidden(scroll_text('il_hint', o['IL_BOX_X'], o['IL_BOX_Y'], o['LY_W'], o['IL_BOX_H'], o['IL_HINT_PX'], SUB_RGB, 'center', 'No Lyrics Found'))
     root.children = [tint, scrim, view, title, artist, box, hint,
                      hidden(Widget('label', 36, 14, 200, 22, [('name', 'label_title'), ('style', 'navbar_label_white'), pod_i18n.text_prop(page.title)]))]
-    return root
-
-
-# The Vinyl page (patch/vinyl.c, docs/modules/vinyl.md): a fullscreen window (320 x 480, portrait), one view over the whole window (vinyl_view: the touch target, painted by the
-# payload in its own EVT_AFTER_PAINT) and the text over it as insensitive hscroll_labels that never scroll (cut with an ellipsis; tools/vinyl_art.py TEXT): the title (the payload sets its font: the bold face lyrics for a Latin / Greek /
-# Cyrillic title, the default font for any other, patch/lyrics.c ly_title_face), the artist, the times, the status line. label_title (hidden) is the page's name for the i18n and asset tests.
-VN_LABELS = (('vn_title', 'title', 0), ('vn_artist', 'artist', 0), ('vn_times', 'times', 0), ('vn_status', 'status', 0))
-
-
-def build_vinyl_page(page):
-    import vinyl_art
-    th = getattr(page, 'theme', 'graphite'); bg = '#%02X%02X%02X' % tuple(vinyl_art.window_bg(th))
-    root = Widget('window', 0, 0, 0, 0, [('name', page.name), ('fullscreen', 'true')])
-    styled(root, ('normal', 'disable', 'focused'), 'bg_color', bg)
-    view = Widget('view', 0, 0, 320, 480, [('name', 'vinyl_view')])
-    styled(view, ('normal',), 'bg_color', bg)
-    root.children = [view]
-    for name, field, dx in VN_LABELS:
-        t = vinyl_art.TEXT[field]; x, y, w, h = vinyl_art.label_box(field)
-        lab = Widget('hscroll_label', x + dx, y, w, h, [('name', name), ('text', ''), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
-        for st in ('normal', 'disable', 'focused'):
-            styled(lab, (st,), 'font_size', str(t['px']))
-            styled(lab, (st,), 'text_color', '#%02X%02X%02X' % vinyl_art.text_rgb(field, th))
-            styled(lab, (st,), 'text_align_h', 'left')
-            styled(lab, (st,), 'text_align_v', 'middle')
-        root.children.append(lab)
-    title = hidden(Widget('label', 36, 14, 200, 22, [('name', 'label_title'), ('style', 'navbar_label_white'), pod_i18n.text_prop(page.title)]))
-    if th == 'white':   # never seen; the build's contrast scan still reads it against the light plinth
-        for st in ('normal', 'disable', 'focused'): styled(title, (st,), 'text_color', SURFACE_RGB)
-    root.children.append(title)
-    return root
-
-
-# The VU Meter page (patch/vupage.c, docs/modules/vu.md): the Vinyl page's structure, one view (vu_view) painted by the payload and the same four labels (tools/vu_art.py TEXT).
-VU_LABELS = (('vu_title', 'title', 0), ('vu_artist', 'artist', 0), ('vu_times', 'times', 0), ('vu_status', 'status', 0))
-
-
-def build_vu_page(page):
-    import vu_art
-    bg = '#%02X%02X%02X' % tuple(vu_art.WINDOW_BG)
-    root = Widget('window', 0, 0, 0, 0, [('name', page.name), ('fullscreen', 'true')])
-    styled(root, ('normal', 'disable', 'focused'), 'bg_color', bg)
-    view = Widget('view', 0, 0, 320, 480, [('name', 'vu_view')])
-    styled(view, ('normal',), 'bg_color', bg)
-    root.children = [view]
-    for name, field, dx in VU_LABELS:
-        t = vu_art.TEXT[field]; x, y, w, h = vu_art.label_box(field)
-        lab = Widget('hscroll_label', x + dx, y, w, h, [('name', name), ('text', ''), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
-        for st in ('normal', 'disable', 'focused'):
-            styled(lab, (st,), 'font_size', str(t['px']))
-            styled(lab, (st,), 'text_color', '#%02X%02X%02X' % t['rgb'])
-            styled(lab, (st,), 'text_align_h', 'left')
-            styled(lab, (st,), 'text_align_v', 'middle')
-        root.children.append(lab)
-    title = hidden(Widget('label', 36, 14, 200, 22, [('name', 'label_title'), ('style', 'navbar_label_white'), pod_i18n.text_prop(page.title)]))
-    for st in ('normal', 'disable', 'focused'): styled(title, (st,), 'text_color', SURFACE_RGB)   # (never seen; the build's contrast scan reads it against the light faceplate)
-    root.children.append(title)
     return root
 
 
@@ -3369,14 +3298,8 @@ def build_page(page):
         return build_dailymix_page(page)
     if page.kind == 'ipod':
         return build_ipod_page(page)
-    if page.kind == 'tape':
-        return build_tape_page(page)
     if page.kind == 'idlelyrics':
         return build_idlelyrics_page(page)
-    if page.kind == 'vinyl':
-        return build_vinyl_page(page)
-    if page.kind == 'vu':
-        return build_vu_page(page)
     if page.kind == 'onlineart':
         return build_onlineart_page(page)
     if page.kind == 'update':

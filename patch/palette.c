@@ -416,7 +416,7 @@ unsigned pal_tone(unsigned tone) {
 extern unsigned *stock_style_color_trampoline(unsigned *, void *, const char *, unsigned);
 
 /* The immersive pages stay as they are (LIGHT_EXEMPT, tools/palette.py: the lock screen and the full-screen cover, which put text over a photo or a cover, the power-off splash, the
- * Pod and Cassette Mode, which have looks of their own): while one is the window manager's top main window the style hooks pass through. The cover-tinted pages (LIGHT_COVER: Now
+ * Pod, which has a look of its own): while one is the window manager's top main window the style hooks pass through. The cover-tinted pages (LIGHT_COVER: Now
  * Playing, the album page, the Podcasts Show page, the Daily Mix page) keep their background in the Tinted mode (pal_cover_page) and nothing else changes there. Both answers are kept
  * for as long as the top window and its name are the same pointers, so a style call costs a call to the window manager and two compares. */
 enum {

@@ -11,7 +11,7 @@ void ly_start(void *win);
 int ly_latin(const char *s);
 /* Loads the lyrics face if needed and installs the coverage gamma on it (idempotent). */
 void ly_font(void);
-/* A title label of the Vinyl and VU pages: sets its font to the bold face (lyrics) when s is all in it, else the default font, and makes sure the bold face is loaded with the gamma. Call before setting the text. */
+/* A single-line label (the Battery History page's figures): sets its font to the bold face (lyrics) when s is all in it, else the default font, and makes sure the bold face is loaded with the gamma. Call before setting the text. */
 void ly_title_face(void *w, const char *s);
 /* The page's 500 ms tick: new lyrics, the current line, the layout. */
 void ly_tick(void);

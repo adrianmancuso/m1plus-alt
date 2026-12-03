@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/m1plus-music.jpg" alt="M1+ Music on the Shanling M1 Plus, showing iPod mode, Now Playing and Vinyl Mode" width="100%">
+  <img src="docs/m1plus-music.jpg" alt="M1+ Music on the Shanling M1 Plus, showing iPod mode and Now Playing" width="100%">
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 - **Browse:** Cover Flow, album grids and lists, artist photos, A–Z indexes, playlists and folders.
 - **Search:** music and podcasts with an on-screen QWERTY keyboard, also in Tidal.
 - **Home:** Daily Mix, Recently Played and a floating mini player.
-- **Now Playing:** cover-colour backgrounds, rounded artwork, three lyrics sizes, an idle display, Continue Playing into the next album, Cassette, Vinyl and Lyrics Mode.
+- **Now Playing:** cover-colour backgrounds, rounded artwork, three lyrics sizes, an idle display, Continue Playing into the next album and Lyrics Mode.
 - **Extras:** album and folder shuffle, a virtual iPod and online cover and lyrics lookup.
 - **Podcasts:** feeds, directory search, episode downloads, filters and per-show order.
 - **Audiobooks:** books from the card, plus LibriVox search and download.
@@ -45,7 +45,7 @@ Stock settings and Tidal remain accessible. See the [user guide](docs/guide.md) 
 
 ![Now Playing, synced lyrics and an album's track list](docs/screenshots/playback.jpg)
 
-**Extras:** iPod mode, Vinyl Mode and podcasts.
+**Extras:** iPod mode and podcasts.
 
 ![The touch-wheel iPod interface, a cover-tinted record and the podcast library](docs/screenshots/extras.jpg)
 

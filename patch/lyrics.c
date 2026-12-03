@@ -242,7 +242,7 @@ void ly_font(void) {
     if (fm) tg_apply(fm, font_manager_get_font(fm, "lyrics", 0));
 }
 
-/* A single-line title label's font (the Vinyl and VU pages): the bold face when every code point of s is in it, else the default font. The face is the label's own font_name in its three states, set
+/* A single-line label's font (the Battery History page's figures): the bold face when every code point of s is in it, else the default font. The face is the label's own font_name in its three states, set
  * with the text, so it never depends on the lyrics page having run (the lyrics face is loaded and gamma-mapped here). */
 void ly_title_face(void *w, const char *s) {
     static const char *const key[3] = {"style:normal:font_name", "style:disable:font_name", "style:focused:font_name"};

@@ -57,7 +57,7 @@ Other hook sites (call-site words and two-word stubs):
 
 hciplayer (`$gp` `0xb16750`, payload `0xe10000`): equalizer `af_info` `0x893808` (open slot
 `0x89381c`), rate gates `0x42ce34` / `0x42fa78`, `mcl-seteq` flag parse `0x42cd1c`, gains
-`0xb10df4`, `mpctx` `0xaf9e30` (`audio_out` at +8, its `get_delay` at +0x1c: `playing_audio_pts` `0x4300f4`); see `PINS` in `tools/mod_player.py`. On demo's side:
+`0xb10df4`, `mpctx` `0xaf9e30`; see `PINS` in `tools/mod_player.py`. On demo's side:
 `set_equalizer_value` `0x4d851c`, `equalizer_flag` `0xa05ac2`, `equalizer_mode` `0x97cb00`.
 
 ## Stock functions and data the payload calls
@@ -93,7 +93,7 @@ hciplayer (`$gp` `0xb16750`, payload `0xe10000`): equalizer `af_info` `0x893808`
 | More sheet handlers | `0x4795cc` (Look up album), `0x4793ac` (Look up artist) | binder `0x478b44`; `patch/playmore.c` replaces the album one |
 
 Pins by page: `LYRICS_PINS` (`scroll_lrc` `0x751c3c`, `lrc_time` `0x751c80`, the online timer
-`0x537fec` and the lyric deque `*0xa062e8`), `IDLE_PINS`, `TAPE_PINS`, `PLAYLIST_PINS`
+`0x537fec` and the lyric deque `*0xa062e8`), `IDLE_PINS`, `INVALIDATE_PINS`, `PLAYLIST_PINS`
 (`createPlayListItem` `0x4eeca8`, `getPlayListMaxId` `0x4ee184`, `checkPlayListExist` `0x4ee1a8`,
 `addPlayList` `0x4ee1cc`, `nagvation_title` `0xa0533c`, `navigation_status` `0xa05a24`, `*pdeq_playlist`
 `0xa045d0`), `SHUFFLE_PINS`, `NEXTALBUM_PINS`, `TSDOWN_PINS`, `LOCKSCREEN_PINS`, `RADIO_PINS`,
