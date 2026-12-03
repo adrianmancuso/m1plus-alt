@@ -15,3 +15,5 @@ int albums_open_label(
         name); /* a record label's albums (patch/labels.h; the name is copied): 0 once up, -1 when the window will not open */
 /* An album page's label tap (`over` its window): our open page swaps in place onto the label (Back returns) and comes over `over`, which closes; else albums_open_label. 0 once shown, -1 not. */
 int albums_show_label(const char *name, void *over);
+/* A shelf's albums (patch/shelves.h; the Shelves page's tap), by the shelf's name: 0 once up, < 0 if it could not open. */
+int albums_open_shelf(const char *name);

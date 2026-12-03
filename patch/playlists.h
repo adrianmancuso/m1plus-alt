@@ -8,4 +8,10 @@
 int playlists_open_src(const lib_src_t *src);
 
 int playlists_open(void); /* Playlists, a grid of mosaics of each playlist's covers */
+
+#define PL_SHELVES \
+    1 /* ACT_PLAYLISTS's arg for the Shelves page (tools/pod_pages.py PL_SHELVES); 0 is the Playlists page */
+/* The Shelves page: the same grid over Onpu's shelves (patch/shelves.h; a tile per shelf, "N albums", a mosaic of its albums' covers), read-only (no list-plus button, the "..." card has Grid / List),
+ * a tap opens the shelf's Albums page (albums_open_shelf). The shelves are read on open and when the window comes back to the front. 0 once up, < 0 if the window did not open (no stock fallback). */
+int playlists_open_shelves(void);
 int playlists_pick(void); /* the page in pick mode; 0 open, < 0 not */

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Approximate PIL mock-up of the Playlists page (patch/playlists.c, docs/modules/playlists.md): the grid of mosaics and the same page with the
-list-plus button's and the "..." cards open; sample playlists with 4, 2, 3, 1, 0 and 7 albums (the first four are used). Not pixel-exact AWTK.
+list-plus button's and the "..." cards open; sample playlists with 4, 2, 3, 1, 0 and 7 albums (the first four are used); then the Shelves page (playlists_open_shelves: grid, "..." card, list, none). Not pixel-exact AWTK.
 
   preview_playlists.py WORKDIR OUT.png [--lang CODE]
 
@@ -23,7 +23,9 @@ def main():
               ('"..." card open, grid (Name pressed)', PI.playlists_grid(s, menu='more', pressed=2)), ('"..." card open, list mode', PI.playlists_grid(s, menu='more', list_mode=True, pressed=-1)),
               ('List mode, Name Z–A', PI.playlists_grid(s, list_mode=True, row_pressed=-1, order='za')), ('Card with Name Z–A ticked', PI.playlists_grid(s, menu='more', pressed=-1, order='za')),
               ('Delete Playlists: select mode (grid), two marked', PI.playlists_grid(s, select={1, 3})),
-              ('Select mode in list mode (the rows 30 px to the right), one marked', PI.playlists_grid(s, list_mode=True, row_pressed=-1, select={2}))]
+              ('Select mode in list mode (the rows 30 px to the right), one marked', PI.playlists_grid(s, list_mode=True, row_pressed=-1, select={2})),
+              ('Shelves: grid, "..." alone | Now Playing', PI.playlists_grid(s, shelves=True)), ('Shelves: "..." card (Grid, List)', PI.playlists_grid(s, menu='more', pressed=-1, shelves=True)),
+              ('Shelves: list mode', PI.playlists_grid(s, list_mode=True, row_pressed=-1, shelves=True)), ('Shelves: none on the card', PI.playlists_grid(s, shelves='empty'))]
     pad, lab = 12, 20
     sheet = Image.new('RGB', (len(panels) * (320 + pad) + pad, 450 + lab + 2 * pad), (0x2A, 0x2A, 0x2A)); d = ImageDraw.Draw(sheet)
     for i, (title, im) in enumerate(panels):

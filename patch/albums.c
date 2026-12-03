@@ -1998,6 +1998,12 @@ int albums_open_label(const char *name) {
     return al_open(1, (void *)0, 0, (const lib_src_t *)0);
 }
 
+/* A shelf's albums (patch/shelves.h; the Shelves page's tap). Not yet: the page does not open. */
+int albums_open_shelf(const char *name) {
+    (void)name;
+    return -1;
+}
+
 /* An album page's label tap (patch/albumpage.c; `over` its window): with our page open (the library's) the single window swaps in place onto the label's albums, the page it showed kept for Back,
  * and is brought over `over`, which closes (the label's page on top; the same label shown already: only `over` closes). With a source's page open (the library's label page cannot share its
  * window) that page lets its state go and closes, and albums_open_label's new page opens over the album page, as when no page is open. 0 once the label is shown, -1 if it could not be (an empty

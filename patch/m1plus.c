@@ -577,7 +577,8 @@ static int on_row(void *ctx, void *e) {
     else if (row->action == ACT_ALBUMS)
         albums_open();
     else if (row->action == ACT_PLAYLISTS)
-        playlists_open();
+        row->arg == PL_SHELVES ? playlists_open_shelves()
+                               : playlists_open(); /* PL_SHELVES: the Shelves page (patch/shelves.h) */
     else if (row->action == ACT_SONGS)
         songs_open();
     else if (row->action == ACT_FOLDERS)
