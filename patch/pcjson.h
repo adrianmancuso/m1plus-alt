@@ -69,19 +69,6 @@ int pj_deezer_artists(const char *json, unsigned n, pj_result_t *out, int max);
  * (as Deezer's artist), img1v1Url (the square picture) as art, picUrl as art6 and fansSize as id. 0 for a "result" with no "artists" (the answer when nothing is found); -1: no "result" object (an error answer). */
 int pj_netease_artists(const char *json, unsigned n, pj_result_t *out, int max);
 
-typedef struct {
-    char title[PJ_NAME], artist[PJ_AUTHOR], album[PJ_NAME]; /* trackName, artistName, albumName */
-    unsigned secs; /* duration in whole seconds, 0 = none */
-    int synced; /* the text given is syncedLyrics (else plainLyrics) */
-} pj_lrc_t;
-
-/* LRCLIB's answer (https://lrclib.net/api/get: one object; /api/search: an array of them), n bytes at json: every record that has lyrics (synced and non blank, else plain and non blank; a record
- * with neither is skipped), in order, as fn(ctx, record, text) with the text decoded (line feeds stay line feeds, carriage returns are dropped, a text that does not fit cap ends at its last whole
- * line); fn returns 0 to stop. a and b are two scratch buffers of cap + 1 bytes (the decoded texts of the record being read); the text passed is one of them, valid during the call only. Returns the
- * records passed to fn, or -1 when the answer is not an object or an array. An object cut short by the end of the text is not passed. */
-int pj_lrc_each(const char *json, unsigned n, unsigned cap, char *a, char *b,
-                int (*fn)(void *, const pj_lrc_t *, const char *), void *ctx);
-
 #define PJ_M_NONE 0 /* no such member, or the text is not one whole object */
 #define PJ_M_STRING 1 /* a string: decoded into dst */
 #define PJ_M_TRUE 2

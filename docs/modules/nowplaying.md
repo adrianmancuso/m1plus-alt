@@ -5,8 +5,9 @@
 `tools/preview/preview_nowplaying.py`.
 
 The stock `playing_page` gets cover-coloured backgrounds, rounded artwork, elapsed/remaining time
-and reformatted track information. Playback, the slider and stock lyric loading stay stock.
-[Lyrics](lyrics.md), [Queue](queue.md), [More](playmore.md) and [podcasts](podcasts.md) have their
+and reformatted track information. Playback and the slider stay stock. Stock's lyrics page
+leaves the slide view: it stays in the tree, hidden and insensitive, so the pages are art and info.
+[Queue](queue.md), [More](playmore.md) and [podcasts](podcasts.md) have their
 own docs.
 
 ## Hook and lifecycle
@@ -30,7 +31,6 @@ has 12 px corners. Existing widget names are kept.
 
 - Art page: `np_tint.png`, a black gradient with alpha 38..235 over the window tone.
 - Info page: `np_scrim.png`, 320 x 324 at y 8, alpha 128 in the centre, 36-row linear edges.
-- Lyrics page: `np_scrim_lyrics.png`, 320 x 332 at y 0, alpha 68, 44-row smoothstep edges.
 - Decorative images and time labels are insensitive.
 - Mode and queue glyphs are `#C8C8C8` (repeat-off `#6E6E6E`).
 - The stock `slider_play` keeps its 30 px seek target and 6 px track (30% white track,

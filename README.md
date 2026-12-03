@@ -20,8 +20,8 @@
 - **Browse:** Cover Flow, album grids and lists, artist photos, A–Z indexes, playlists and folders.
 - **Search:** music and podcasts with an on-screen QWERTY keyboard, also in Tidal.
 - **Home:** Daily Mix, Recently Played and a floating mini player.
-- **Now Playing:** cover-colour backgrounds, rounded artwork, three lyrics sizes, an idle display, Continue Playing into the next album and Lyrics Mode.
-- **Extras:** album and folder shuffle, a virtual iPod and online cover and lyrics lookup.
+- **Now Playing:** cover-colour backgrounds, rounded artwork, an idle Album Cover display and Continue Playing into the next album.
+- **Extras:** album and folder shuffle, a virtual iPod and online cover lookup.
 - **Podcasts:** feeds, directory search, episode downloads, filters and per-show order.
 - **Audiobooks:** books from the card, plus LibriVox search and download.
 - **Radio:** internet radio with a station browser.
@@ -41,9 +41,9 @@ Stock settings and Tidal remain accessible. See the [user guide](docs/guide.md) 
 
 ![Cover Flow, the album grid and playlist mosaics](docs/screenshots/library.jpg)
 
-**Playback:** Now Playing, synced lyrics and album details.
+**Playback:** Now Playing and album details.
 
-![Now Playing, synced lyrics and an album's track list](docs/screenshots/playback.jpg)
+![Now Playing and an album's track list](docs/screenshots/playback.jpg)
 
 **Extras:** iPod mode and podcasts.
 

@@ -1,8 +1,7 @@
-"""Find Cover & Lyrics, the network side (patch/pcnet.c "Find Cover & Lyrics", patch/pcjson.c pj_deezer / pj_lrc_each, patch/covercache.c's .pick marker; docs/modules/onlineart.md): the three
-services' answers taken apart (fixtures in test/data/onlineart, Python's json module as the oracle), the requests (URL-encoded UTF-8 with spaces, & and CJK; the libcurl options; the user agent
-LRCLIB asks for), the order of the job (iTunes, Deezer, the thumbnails, LRCLIB's get and search), the lyrics candidates (the exact match first, the rest by the closeness of their length, repeats dropped, the cap,
-their files), every failure, Cancel and the single-thread rule, the larger picture fetched for the confirmation and the picked cover (the larger picture's address, the cache files, the .pick marker,
-the folder picture), a lyrics candidate's save, and Rebuild Covers leaving a picked cover alone."""
+"""Find Cover, the network side (patch/pcnet.c "Find Cover", patch/pcjson.c pj_deezer, patch/covercache.c's .pick marker; docs/modules/onlineart.md): the services' answers taken apart
+(fixtures in test/data/onlineart, Python's json module as the oracle), the requests (URL-encoded UTF-8 with spaces, & and CJK; the libcurl options; the user agent), the order of the job (iTunes, Deezer,
+the thumbnails), every failure, Cancel and the single-thread rule, the larger picture fetched for the confirmation and the picked cover (the larger picture's address, the cache files, the .pick marker,
+the folder picture), and Rebuild Covers leaving a picked cover alone."""
 import json, os
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
 
@@ -22,11 +21,10 @@ def machine(*a, **kw):
     m.on_sleep = lambda k, m=m: m.slept.append(1)
     return m
 
-PN = dict(PCN.PN, CANCELLED=12, NOFEED=16, NOLYRICS=17, OVERLOAD=18)
+PN = dict(PCN.PN, CANCELLED=12, NOFEED=16, OVERLOAD=17)
 ART_DIR, COVERS = '/mnt/mmc/.m1plus/art', '/mnt/mmc/.m1plus/covers'
 ITUNES = 'https://itunes.apple.com/search?media=music&entity=album&limit=8&term='
 DEEZER = 'https://api.deezer.com/search/album?limit=8&q='
-LRCLIB = 'https://lrclib.net/api/'
 JPG = open(os.path.join(SEARCH_DATA, 'art100.jpg'), 'rb').read()
 DEFS = {**cdefs.defines(os.path.join(ROOT, 'patch', 'artistphoto.h'), strings=True), **cdefs.defines(os.path.join(ROOT, 'patch', 'pcnet.h'), strings=True)}
 PN_SRC = dict(ITUNES=0, DEEZER=1, NETEASE=2)   # patch/pcnet.h PN_SRC_*
@@ -56,7 +54,7 @@ class Rec:
 
 
 def json_tests(ctx):
-    """pj_results on the store's album answer and pj_deezer against json.loads (pj_lrc_each is tested through the job, lyrics_tests)."""
+    """pj_results on the store's album answer and pj_deezer against json.loads."""
     expect = ctx.expect
     m = Machine()
     for base in (0x30000000, 0x30100000): m.u.mem_map(base, 0x40000)
@@ -87,13 +85,12 @@ def json_tests(ctx):
     expect(n == 1 and got[0][2] == '' and got[0][4] == '', 'an artist that is not an object and a null cover are empty')
 
 def state(m):
-    return dict(state=fn(m, 'pn_art_state'), code=fn(m, 'pn_art_code'), count=fn(m, 'pn_art_count'), gen=fn(m, 'pn_art_gen'), busy=fn(m, 'pn_job_busy'),
-                lstate=fn(m, 'pn_lyr_state'), lcode=fn(m, 'pn_lyr_code'), lcount=fn(m, 'pn_lyr_count'))
+    return dict(state=fn(m, 'pn_art_state'), code=fn(m, 'pn_art_code'), count=fn(m, 'pn_art_count'), gen=fn(m, 'pn_art_gen'), busy=fn(m, 'pn_job_busy'))
 
 
-def start(m, artist='Radiohead', album='OK Computer', title='Karma Police', secs=261):
+def start(m, artist='Radiohead', album='OK Computer', title='Karma Police'):
     m.thread = None
-    r = fn(m, 'pn_art', m.cstr(artist), m.cstr(album), m.cstr(title), secs)
+    r = fn(m, 'pn_art', m.cstr(artist), m.cstr(album), m.cstr(title))
     return r, m.thread
 
 
@@ -103,22 +100,6 @@ def thumb_path(m, i):
 
 
 def cstr(raw): return raw.split(b'\0')[0].decode('utf-8')
-
-
-def cands(m):
-    """The lyrics candidates in display order, as pn_lyr_t lays them out (title 80, artist 56, album 80, secs, synced)."""
-    out = []
-    for i in range(fn(m, 'pn_lyr_count')):
-        raw = bytes(m.u.mem_read(fn(m, 'pn_lyr_get', i), 224))
-        out.append(dict(title=cstr(raw[:80]), artist=cstr(raw[80:136]), album=cstr(raw[136:216]), secs=int.from_bytes(raw[216:220], 'little'), synced=int.from_bytes(raw[220:224], 'little')))
-    return out
-
-
-def ltext(m, i):
-    """Candidate i's text (pn_lyr_text: malloc'd), None when there is none."""
-    nb = m.alloc(8)
-    p = fn(m, 'pn_lyr_text', i, nb)
-    return bytes(m.u.mem_read(p, m.word(nb))).decode('utf-8') if p else None
 
 
 def info(m, i):
@@ -137,8 +118,6 @@ class Site:
             if url.startswith(prefix): return r(url, o) if callable(r) else r
         if url.startswith(ITUNES): return {'body': data('itunes_album.json')}
         if url.startswith(DEEZER): return {'body': data('deezer_album.json')}
-        if url.startswith(LRCLIB + 'get?'): return {'body': data('lrclib_get.json')}
-        if url.startswith(LRCLIB + 'search?'): return {'body': data('lrclib_search.json')}
         if url.startswith(NETEASE_ARTIST): return {'body': NETEASE_NONE}
         if 'mzstatic' in url or 'dzcdn' in url or 'music.126.net' in url: return {'body': JPG, 'chunk': 5500}
         return {'rc': 22, 'code': 404}
@@ -157,12 +136,12 @@ def job_tests(ctx):
     expect = ctx.expect
     site = Site()
     m = machine(site=site)
-    r, th = start(m, 'Radiohead', 'OK Computer & Co', 'Karma Police', 261)
+    r, th = start(m, 'Radiohead', 'OK Computer & Co', 'Karma Police')
     names = [c[0] for c in m.calls]
     expect(r == 0 and th and th[0] == PSYMS['pn_amain'] and names.count('pthread_create') == 1 and names.count('pthread_detach') == 1 and ('curl_global_init', 3) in m.calls,
            'a lookup starts one detached worker, curl initialised on the UI thread first')
     st = state(m)
-    expect(st['state'] == 1 and st['busy'] == 1 and fn(m, 'pn_busy') == 0 and st['lstate'] == 0, f'the cover queries run: state 1, a job is busy, a refresh is not, no lyrics yet ({st})')
+    expect(st['state'] == 1 and st['busy'] == 1 and fn(m, 'pn_busy') == 0, f'the cover queries run: state 1, a job is busy, a refresh is not ({st})')
     expect(start(m)[0] == PN['BUSY'] and fn(m, 'pn_art_pick', 0, 0, 1, 0) == PN['NOFEED'] and fn(m, 'pn_art_fetch', 0) == PN['NOFEED'] and fn(m, 'pn_search', m.cstr('x')) == PN['BUSY'],
            'a second job while one runs: PN_BUSY (a pick or a fetch of a cover that is not there: refused)')
     expect(fn(m, 'pn_dl_start') == 0 and fn(m, 'pn_dl_running') == 0, 'the downloads do not start while the lookup runs')
@@ -172,17 +151,15 @@ def job_tests(ctx):
     want_art, n_it = wanted_art()
     N = len(want_art)
     expect(N == 7 and n_it == 4, f'the fixtures offer four albums of the store and three of Deezer ({n_it}, {N})')
-    expect(st['state'] == 3 and st['code'] == 0 and st['count'] == N and st['busy'] == 0 and st['gen'] > gen0 and st['lstate'] == 1 and st['lcode'] == 0 and st['lcount'] == 3, f'the worker ends: covers done, OK, {N} covers; lyrics answered, three candidates ({st})')
+    expect(st['state'] == 3 and st['code'] == 0 and st['count'] == N and st['busy'] == 0 and st['gen'] > gen0, f'the worker ends: covers done, OK, {N} covers ({st})')
     urls = site.urls()
     expect(urls[0] == ITUNES + 'Radiohead%20OK%20Computer%20%26%20Co', f'the first request is the store\'s with "artist album" URL-encoded (space %20, & %26): {urls[0]}')
     expect(urls[1] == DEEZER + 'Radiohead%20OK%20Computer%20%26%20Co', f'then Deezer\'s with the same term: {urls[1]}')
-    expect(urls[2:2 + N] == want_art, 'the thumbnails are fetched one by one in order: the store\'s albums that have a picture, then Deezer\'s until there are twelve in all')
-    expect(urls[2 + N] == LRCLIB + 'get?track_name=Karma%20Police&artist_name=Radiohead&album_name=OK%20Computer%20%26%20Co&duration=261', f'then LRCLIB\'s get with the track, artist, album and length: {urls[2 + N]}')
-    expect(urls[3 + N] == LRCLIB + 'search?track_name=Karma%20Police&artist_name=Radiohead' and len(urls) == 4 + N, f'and its search for the title and artist, always (the candidates): {len(urls)} requests')
+    expect(urls[2:] == want_art and len(urls) == 2 + N, 'the thumbnails are fetched one by one in order: the store\'s albums that have a picture, then Deezer\'s until there are twelve in all')
     for u, o in site.reqs:
         expect(o[10065] == PCN.CA and o[52] == 1 and o[68] == 16 and o[181] == 3 and o[182] == 3 and o[45] == 1 and o[99] == 1 and o[78] == 20 and 64 not in o and 81 not in o, f'{u[:40]}: the firmware CA bundle, verification never switched off, 16 redirects limited to http(s), fail on HTTP error')
     ua = site.reqs[0][1][10018]
-    expect(ua.startswith('M1PlusMusic/') and 'github.com/imfing/m1plus-mod' in ua, f'a user agent that names the app and its address (LRCLIB asks for it): {ua}')
+    expect(ua.startswith('M1PlusMusic/') and 'github.com/imfing/m1plus-mod' in ua, f'a user agent that names the app and its address : {ua}')
     paths = [thumb_path(m, i) for i in range(N)]
     expect(paths == [f'{ART_DIR}/a{i}.jpg' for i in range(N)] and all(m.fs.get(p) == JPG for p in paths), 'each thumbnail is a<n>.jpg in the art directory, whole')
     expect(thumb_path(m, N) is None and thumb_path(m, -1) is None and fn(m, 'pn_art_thumb_state', 0) == 1 and fn(m, 'pn_art_thumb_state', 12) == 0, 'no thumbnail past the last')
@@ -195,15 +172,6 @@ def job_tests(ctx):
     want_info = [(r['collectionName'], r['artistName'], 0) for r in it_ok] + [(r['title'], r['artist']['name'], 1) for r in dz_ok]
     expect([info(m, i) for i in range(N)] == want_info, f'pn_art_name / artist / source: the album, the artist and where it came from (0 the store, 1 Deezer): {info(m, 0)} ... {info(m, N - 1)}')
     expect(info(m, 2)[:2] == ('葉惠美', '周杰倫') and fn(m, 'pn_art_source', 3) == 0 and fn(m, 'pn_art_source', 4) == 1 and m.read_cstr(fn(m, 'pn_art_name', 99)) == '', 'CJK as it is; the fifth cover is Deezer\'s; out of range: empty')
-    # the candidates: the exact match first, then by closeness of the length to 261 s
-    cs = cands(m)
-    g = json.loads(data('lrclib_get.json'))
-    expect([c['title'] for c in cs] == [g['trackName'], 'Both', 'Plain Only'] and [c['synced'] for c in cs] == [1, 1, 0] and [c['secs'] for c in cs] == [259, 201, 200],
-           f'the exact match (api/get) first, then the search\'s by the closeness of their length to 261 s (the instrumental record has no lyrics and is not one): {[(c["title"], c["secs"]) for c in cs]}')
-    expect(cs[0]['artist'] == 'Queen' and cs[0]['album'] == 'The Works (Remastered 2011)' and cs[1]['album'] == 'Somewhere', 'artist and album come with each')
-    expect(ltext(m, 0) == g['syncedLyrics'].replace('\r', '') and ltext(m, 1) == '[00:01.00] 歌词第一行\n[00:05.50] 第二行\n' and ltext(m, 2) == 'First plain line\nSecond plain line\nThird — plain line' and ltext(m, 3) is None and ltext(m, -1) is None,
-           'each candidate\'s text is its synced lyrics (else plain), carriage returns dropped, held in a file of its own until the page saves one')
-    expect(sorted(p[len(ART_DIR):] for p in m.fs if p.startswith(ART_DIR + '/l')) == ['/l0.txt', '/l1.txt', '/l2.txt'] and fn(m, 'pn_lyr_get', 3) == 0, 'the files are l<slot>.txt in the art directory')
     # the larger picture's address
     buf = m.alloc(300)
     for thumb, big in ((want_art[0], want_art[0].replace('100x100bb', '600x600bb')), (want_art[4], want_art[4].replace('250x250-', '500x500-')), ('https://x.example/p.jpg', 'https://x.example/p.jpg')):
@@ -213,156 +181,26 @@ def job_tests(ctx):
     # a new lookup removes the old files and results at once
     m.calls = []
     r, th = start(m, 'A', 'B', 'C')
-    expect(r == 0 and state(m)['count'] == 0 and state(m)['lstate'] == 0 and state(m)['lcount'] == 0 and thumb_path(m, 0) is None and not [p for p in m.fs if p.startswith(ART_DIR + '/l')] and state(m)['state'] == 1,
-           'a new lookup clears the covers, the lyrics and the files before it starts')
+    expect(r == 0 and state(m)['count'] == 0 and thumb_path(m, 0) is None and not [p for p in m.fs if p.startswith(ART_DIR + '/a')] and state(m)['state'] == 1,
+           'a new lookup clears the covers and the files before it starts')
     PCN.work(m, th)
 
     # CJK, no album, no length
     site = Site()
     m = machine(site=site)
-    r, th = start(m, '周杰倫', '', '晴天', 0); PCN.work(m, th)
+    r, th = start(m, '周杰倫', '', '晴天'); PCN.work(m, th)
     urls = site.urls()
     expect(urls[0] == ITUNES + enc('周杰倫 晴天'), f'with no album tag the title is searched with the artist: {urls[0]}')
-    expect([u for u in urls if u.startswith(LRCLIB)] == [LRCLIB + 'get?track_name=' + enc('晴天') + '&artist_name=' + enc('周杰倫'), LRCLIB + 'search?track_name=' + enc('晴天') + '&artist_name=' + enc('周杰倫')],
-           'no album_name and no duration in LRCLIB\'s get when they are not known')
     site = Site()
     m = machine(site=site)
-    r, th = start(m, '周杰倫', '葉惠美', '晴天', 269); PCN.work(m, th)
+    r, th = start(m, '周杰倫', '葉惠美', '晴天'); PCN.work(m, th)
     expect(site.urls()[0] == ITUNES + enc('周杰倫 葉惠美') and site.urls()[0].count('%') == 3 * 6 + 1, 'CJK terms are URL-encoded UTF-8 (three bytes a character, %XX each, and the space)')
-    expect(any(u == LRCLIB + 'get?track_name=' + enc('晴天') + '&artist_name=' + enc('周杰倫') + '&album_name=' + enc('葉惠美') + '&duration=269' for u in site.urls()), 'and in LRCLIB\'s get too')
     # a query field is cut at 95 bytes on a character boundary
     site = Site()
     m = machine(site=site)
-    r, th = start(m, '中' * 40, 'é' * 60, 'x' * 100, 0); PCN.work(m, th)
+    r, th = start(m, '中' * 40, 'é' * 60, 'x' * 100); PCN.work(m, th)
     expect(site.urls()[0] == ITUNES + enc('中' * 31) + '%20' + enc('é' * 47), f'a field longer than 95 bytes is cut before the character that does not fit: {site.urls()[0][-40:]}')
     expect(state(m)['code'] == 0, 'the long query still goes through (the request buffer holds three encoded fields)')
-
-
-def body(*recs): return json.dumps(list(recs), ensure_ascii=False).encode('utf-8')
-
-
-def rec(title, secs=None, synced=None, plain=None, artist='Queen', album='Greatest'):
-    return dict(trackName=title, artistName=artist, albumName=album, duration=secs, instrumental=False, plainLyrics=plain, syncedLyrics=synced)
-
-
-def lyrics_tests(ctx):
-    expect = ctx.expect
-    NO = {'rc': 22, 'code': 404}
-    # get 404: the search's records are the candidates
-    site = Site(**{LRCLIB + 'get?': NO})
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    ls = [u for u in site.urls() if u.startswith(LRCLIB)]
-    st = state(m)
-    expect(ls == [LRCLIB + 'get?track_name=Karma%20Police&artist_name=Radiohead&album_name=OK%20Computer&duration=261', LRCLIB + 'search?track_name=Karma%20Police&artist_name=Radiohead'], f'get and then search ({ls})')
-    cs = cands(m)
-    expect(st['lcode'] == 0 and [c['title'] for c in cs] == ['Both', 'Plain Only'] and ltext(m, 0) == '[00:01.00] 歌词第一行\n[00:05.50] 第二行\n', 'a 404 from get: the search\'s records with lyrics (the instrumental one has none)')
-    # get with plain only, the search with the same record: one candidate, not two
-    plain_rec = rec('Karma Police', 261, plain='One\nTwo\nThree', artist='Radiohead', album='OK Computer')
-    site = Site(**{LRCLIB + 'get?': {'body': json.dumps(plain_rec).encode()}, LRCLIB + 'search?': {'body': body(plain_rec, rec('Karma Police (Live)', 270, synced='[00:01.00] live\n', artist='Radiohead'))}})
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    cs = cands(m)
-    expect([(c['title'], c['synced']) for c in cs] == [('Karma Police', 0), ('Karma Police (Live)', 1)] and ltext(m, 0) == 'One\nTwo\nThree', 'a record that api/search repeats from api/get is one candidate (the get\'s, first)')
-    # the same record, plain and synced as two records, are two
-    site = Site(**{LRCLIB + 'get?': NO, LRCLIB + 'search?': {'body': body(rec('Same', 261, plain='p'), rec('Same', 261, synced='[00:01.00] s\n'))}})
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    expect([c['synced'] for c in cands(m)] == [1, 0], 'two records alike in every field but the kind are two candidates, the synced one first among equals')
-    # the search failing after a plain get: the get's candidate is still found
-    site = Site(**{LRCLIB + 'get?': {'body': json.dumps(plain_rec).encode()}, LRCLIB + 'search?': {'rc': 6}})
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    st = state(m)
-    expect(st['lcode'] == 0 and st['lcount'] == 1 and ltext(m, 0) == 'One\nTwo\nThree', 'the search failing after a get that found something: that candidate, the lookup is OK')
-    # the order: the closeness of the length (261 s), a synced one before a plain one among equals, a record without a length last
-    recs = [rec('A', 100, plain='a'), rec('B', 259, synced='[00:01.00] b\n'), rec('C', 259, plain='c'), rec('D', 262, synced='[00:01.00] d\n'), rec('E', None, plain='e')]
-    site = Site(**{LRCLIB + 'get?': NO, LRCLIB + 'search?': {'body': body(*recs)}})
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    expect([c['title'] for c in cands(m)] == ['D', 'B', 'C', 'A', 'E'], f'by the length\'s distance to the track\'s: {[c["title"] for c in cands(m)]}')
-    expect([ltext(m, i) for i in range(5)] == ['[00:01.00] d\n', '[00:01.00] b\n', 'c', 'a', 'e'], 'and each keeps its own text (the files are by arrival, the order is a table)')
-    m = machine(site=Site(**{LRCLIB + 'get?': NO, LRCLIB + 'search?': {'body': body(*recs)}}))
-    r, th = start(m, secs=0); PCN.work(m, th)
-    expect([c['title'] for c in cands(m)] == ['B', 'D', 'A', 'C', 'E'], 'with no length for the track: arrival order, synced first')
-    # the exact match stays first whatever its length
-    site = Site(**{LRCLIB + 'get?': {'body': json.dumps(rec('Exact', 30, plain='x')).encode()}, LRCLIB + 'search?': {'body': body(rec('Near', 261, plain='n'))}})
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    expect([c['title'] for c in cands(m)] == ['Exact', 'Near'], 'the exact match (api/get) first even when another length is closer')
-    # at most PN_LYR_MAX (20) candidates
-    site = Site(**{LRCLIB + 'get?': NO, LRCLIB + 'search?': {'body': body(*[rec(f'T{i}', 200 + i, plain=f'p{i}') for i in range(25)])}})
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    expect(len(cands(m)) == 20 and fn(m, 'pn_lyr_get', 20) == 0 and ltext(m, 19) is not None and len([p for p in m.fs if p.startswith(ART_DIR + '/l')]) == 20, 'twenty candidates at most, twenty files')
-    # a text over the cap ends at its last whole line, never in a character
-    lines = ''.join(f'[00:{i % 60:02d}.00] 行{i}\n' for i in range(3000))
-    site = Site(**{LRCLIB + 'get?': {'body': json.dumps(rec('Long', 261, synced=lines), ensure_ascii=False).encode()}, LRCLIB + 'search?': {'body': b'[]'}})
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    t = ltext(m, 0)
-    expect(t is not None and 40000 < len(t.encode()) <= 49152 and t.endswith('\n') and lines.startswith(t), f'a text over 48 KB ends at its last whole line ({len(t.encode())} bytes of {len(lines.encode())})')
-    # an answer cut inside a record: the records before it
-    raw = data('lrclib_search.json')
-    cut = raw[:raw.index(b'"Both"') + 30]
-    site = Site(**{LRCLIB + 'get?': NO, LRCLIB + 'search?': {'body': cut}})
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    expect([c['title'] for c in cands(m)] == ['Plain Only'], 'an answer cut inside the third record: the record before it is a candidate, the cut one is not')
-    site = Site(**{LRCLIB + 'get?': {'body': data('lrclib_get.json')[:200]}, LRCLIB + 'search?': {'body': b'[]'}})
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    expect(state(m)['lcode'] == PN['NOLYRICS'], 'a get answer cut inside its lyrics: none')
-    site = Site(**{LRCLIB + 'get?': {'body': b'{"syncedLyrics":"\\u00zz\\ud83c x\\n","trackName":"T"}'}, LRCLIB + 'search?': {'body': b'[]'}})
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    expect(state(m)['lstate'] == 1, 'bad escapes do not fault')
-    # nothing anywhere: not found
-    for label, getr, searchr in (('both 404', NO, NO), ('get 404, empty search', NO, {'body': b'[]'}),
-                                 ('instrumental', {'body': json.dumps({'instrumental': True, 'plainLyrics': None, 'syncedLyrics': None}).encode()}, {'body': b'[]'}),
-                                 ('not JSON', {'body': b'<html>'}, {'body': b'<html>'})):
-        site = Site(**{LRCLIB + 'get?': getr, LRCLIB + 'search?': searchr})
-        m = machine(site=site)
-        r, th = start(m); PCN.work(m, th)
-        st = state(m)
-        expect(st['lstate'] == 1 and st['lcode'] == PN['NOLYRICS'] and st['lcount'] == 0 and not [p for p in m.fs if p.startswith(ART_DIR + '/l')] and ltext(m, 0) is None and st['code'] == 0 and st['count'] == 7,
-               f'{label}: PN_NOLYRICS, no file, the covers unaffected ({st})')
-    # failures of the lyrics service do not touch the covers, and are told apart
-    for label, getr, code in (('no connection', {'rc': 6}, PN['NET']), ('a certificate error', {'rc': 60}, PN['CERT']), ('HTTP 500', {'rc': 22, 'code': 500}, PN['HTTP'])):
-        site = Site(**{LRCLIB: getr})
-        m = machine(site=site)
-        r, th = start(m); PCN.work(m, th)
-        st = state(m)
-        expect(st['lcode'] == code and st['lstate'] == 1 and st['lcount'] == 0 and st['count'] == 7 and st['code'] == 0 and st['busy'] == 0, f'LRCLIB: {label}: code {code}, covers fine ({st})')
-    m = machine(site=Site(**{LRCLIB + 'get?': {'rc': 6}}))
-    r, th = start(m); PCN.work(m, th)
-    expect(not [u for u in m.curl_site.urls() if u.startswith(LRCLIB + 'search')], 'a network failure of get does not try the search (it would fail the same way)')
-    # texts that cannot be written: not candidates; none written: storage
-    m = machine(site=Site())
-    m.fail = {('write', f'{ART_DIR}/lyrics.tmp')}
-    r, th = start(m); PCN.work(m, th)
-    st = state(m)
-    expect(st['lcode'] == PN['STORAGE'] and st['lcount'] == 0, f'no text could be written: PN_STORAGE ({st})')
-    # Save: atomically, over the lyrics' file
-    site = Site()
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    lrc = '/mnt/mmc/Music/Radiohead/OK Computer/02 Karma Police.lrc'
-    m.dirs.add('/mnt/mmc/Music/Radiohead/OK Computer')
-    m.fs[lrc] = b'old lyrics'
-    expect(m.fs[lrc] == b'old lyrics', 'finding lyrics never touches an .lrc that is there')
-    ok = fn(m, 'pn_lyr_save', 1, m.cstr(lrc))
-    expect(ok == 1 and m.fs[lrc] == '[00:01.00] 歌词第一行\n[00:05.50] 第二行\n'.encode() and lrc + '.tmp' not in m.fs and ('rename', lrc + '.tmp', lrc) in m.calls,
-           'pn_lyr_save of candidate 1 writes a temp file and renames it over the .lrc (the user chose Replace)')
-    m.card_mounted = False
-    expect(fn(m, 'pn_lyr_save', 0, m.cstr(lrc + '2')) == 0 and lrc + '2' not in m.fs, 'no card mounted: nothing written')
-    m.card_mounted = True
-    m.fail = {('write', lrc + '3.tmp')}
-    expect(fn(m, 'pn_lyr_save', 0, m.cstr(lrc + '3')) == 0 and lrc + '3' not in m.fs and lrc + '3.tmp' not in m.fs, 'a write that fails leaves no file and no temp file')
-    m.fail = set()
-    expect(fn(m, 'pn_lyr_save', 7, m.cstr(lrc + '4')) == 0 and fn(m, 'pn_lyr_save', -1, m.cstr(lrc + '5')) == 0, 'a candidate that is not there: nothing to save')
-    del m.fs[f'{ART_DIR}/l2.txt']
-    expect(fn(m, 'pn_lyr_save', 1, m.cstr(lrc + '6')) == 0, 'its file gone: nothing to save')
 
 
 def failure_tests(ctx):
@@ -373,7 +211,7 @@ def failure_tests(ctx):
         m = machine(site=Site(**over))
         r, th = start(m); PCN.work(m, th)
         st = state(m)
-        expect(r == 0 and st['state'] == 3 and st['code'] == code and st['count'] == 0 and st['busy'] == 0 and st['lstate'] == 1, f'{label}: covers done with code {code} and no cover; the lyrics still ran ({st})')
+        expect(r == 0 and st['state'] == 3 and st['code'] == code and st['count'] == 0 and st['busy'] == 0, f'{label}: covers done with code {code} and no cover ({st})')
     # one service down: the other's covers are offered
     m = machine(site=Site(**{ITUNES: {'rc': 22, 'code': 500}}))
     r, th = start(m); PCN.work(m, th)
@@ -387,7 +225,7 @@ def failure_tests(ctx):
     m = machine(site=Site(**{ITUNES: {'body': b'{"resultCount":0,"results":[]}'}, DEEZER: {'body': b'{"data":[],"total":0}'}}))
     r, th = start(m); PCN.work(m, th)
     st = state(m)
-    expect(st['code'] == 0 and st['count'] == 0 and st['state'] == 3 and st['lcount'] == 3, f'no result from either: OK with 0 covers, the lyrics still found ({st})')
+    expect(st['code'] == 0 and st['count'] == 0 and st['state'] == 3, f'no result from either: OK with 0 covers ({st})')
     # results without any picture are not offered
     m = machine(site=Site(**{ITUNES: {'body': b'{"results":[{"collectionName":"A","artistName":"B"}]}'}, DEEZER: {'body': b'{"data":[{"id":1,"title":"A"}]}'}}))
     r, th = start(m); PCN.work(m, th)
@@ -421,7 +259,7 @@ def failure_tests(ctx):
     m = machine(site=Site()); m.calloc_fail = True
     r, th = start(m); PCN.work(m, th)
     st = state(m)
-    expect(st['code'] == PN['MEM'] and st['busy'] == 0 and st['lstate'] == 1 and st['lcode'] == PN['MEM'], f'no memory for the answer buffer: PN_MEM for both parts, the worker ends ({st})')
+    expect(st['code'] == PN['MEM'] and st['busy'] == 0, f'no memory for the answer buffer: PN_MEM, the worker ends ({st})')
 
 
 def cancel_tests(ctx):
@@ -430,7 +268,7 @@ def cancel_tests(ctx):
     m = machine(site=lambda u, o: {'body': data('itunes_album.json'), 'xfer': lambda url, sent, total: cancel(m)})
     r, th = start(m); PCN.work(m, th)
     st = state(m)
-    expect(st['state'] == 3 and st['code'] == PN['CANCELLED'] and st['count'] == 0 and st['busy'] == 0 and st['lstate'] == 1 and st['lcode'] == PN['CANCELLED'], f'cancelled during the first query: done, PN_CANCELLED for both parts ({st})')
+    expect(st['state'] == 3 and st['code'] == PN['CANCELLED'] and st['count'] == 0 and st['busy'] == 0, f'cancelled during the first query: done, PN_CANCELLED ({st})')
     got = []
 
     def site(u, o):
@@ -440,8 +278,8 @@ def cancel_tests(ctx):
     m2 = machine(site=site)
     r, th = start(m2); PCN.work(m2, th)
     st = state(m2)
-    expect(len(got) == 4 and st['count'] == 7 and st['busy'] == 0 and fn(m2, 'pn_art_thumb_state', 0) == 1 and fn(m2, 'pn_art_thumb_state', 1) == 2 and fn(m2, 'pn_art_thumb_state', 2) == 0 and st['lcode'] == PN['CANCELLED'] and st['lcount'] == 0,
-           f'cancelled during the second thumbnail (it is cut off), no more are asked for ({len(got)} requests), the lyrics are not asked for, the worker ended ({st})')
+    expect(len(got) == 4 and st['count'] == 7 and st['busy'] == 0 and fn(m2, 'pn_art_thumb_state', 0) == 1 and fn(m2, 'pn_art_thumb_state', 1) == 2 and fn(m2, 'pn_art_thumb_state', 2) == 0,
+           f'cancelled during the second thumbnail (it is cut off), no more are asked for ({len(got)} requests), the worker ended ({st})')
     expect(fn(m2, 'pn_dl_start') == 0 and fn(m2, 'pn_job_busy') == 0, 'afterwards the downloads may start again')
 
 
@@ -581,35 +419,7 @@ def busy_tests(ctx):
     """No automatic retry: a busy answer (HTTP 503 or 429) is PN_OVERLOAD at once, from one request, with no waiting."""
     expect = ctx.expect
     BUSY = {'rc': 22, 'code': 503}
-    for label, code in (('503', 503), ('429', 429)):
-        site = Site(**{LRCLIB: {'rc': 22, 'code': code}})
-        m = machine(site=site)
-        r, th = start(m); PCN.work(m, th)
-        st = state(m)
-        lr = [u for u in site.urls() if u.startswith(LRCLIB)]
-        expect(st['lcode'] == PN['OVERLOAD'] and st['lstate'] == 1 and st['lcount'] == 0 and len(lr) == 1 and lr[0].startswith(LRCLIB + 'get?') and not sleeps(m) and st['code'] == 0 and st['count'] == 7 and st['busy'] == 0,
-               f'HTTP {label} from get: one request, no search, no waiting, PN_OVERLOAD, the covers unaffected ({len(lr)} requests, {sleeps(m)}, {st})')
-    # a get that fails otherwise does not skip the search
-    for label, res in (('HTTP 500', {'rc': 22, 'code': 500}), ('HTTP 404', {'rc': 22, 'code': 404})):
-        site = Site(**{LRCLIB + 'get?': res, LRCLIB + 'search?': {'body': b'[]'}})
-        m = machine(site=site)
-        r, th = start(m); PCN.work(m, th)
-        lr = [u for u in site.urls() if u.startswith(LRCLIB)]
-        expect(len(lr) == 2 and lr[1].startswith(LRCLIB + 'search?') and not sleeps(m), f'{label} from get: the search still runs, no waiting')
-    # a busy search after an answered get: the get's candidates stay, no error
-    site = Site(**{LRCLIB + 'search?': BUSY})
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    st = state(m)
-    expect(st['lcode'] == 0 and st['lcount'] >= 1 and not sleeps(m), f'a busy search after a good get: the candidates of the get are offered ({st})')
-    # Cancel (Back) while the busy answer is on its way: PN_CANCELLED, no further request, the worker ends
-    site = Site(**{LRCLIB: lambda u, o: (m.nested(PSYMS['pn_cancel'], 3 << 5), BUSY)[1]})
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    st = state(m)
-    lr = [u for u in site.urls() if u.startswith(LRCLIB)]
-    expect(len(lr) == 1 and st['lcode'] == PN['CANCELLED'] and st['busy'] == 0 and st['lstate'] == 1, f'Cancel with a busy get: one request, PN_CANCELLED, the worker ended ({len(lr)} requests, {st})')
-    # covers: a busy store still lets Deezer run; busy is reported only when neither gave an answer
+    # a busy store still lets Deezer run; busy is reported only when neither gave an answer
     site = Site(**{ITUNES: BUSY})
     m = machine(site=site)
     r, th = start(m); PCN.work(m, th)
@@ -621,32 +431,7 @@ def busy_tests(ctx):
         r, th = start(m); PCN.work(m, th)
         st = state(m)
         cv = [u for u in site.urls() if u.startswith(ITUNES) or u.startswith(DEEZER)]
-        expect(st['code'] == PN['OVERLOAD'] and st['count'] == 0 and st['state'] == 3 and st['lcode'] == 0 and len(cv) == 2 and not sleeps(m), f'covers, both {label}: PN_OVERLOAD from one request each, the lyrics ran ({st})')
-    # one part again: pn_art_again looks up only that part, with the query of the last pn_art; the other part's results stay
-    site = Site()
-    m = machine(site=site)
-    r, th = start(m); PCN.work(m, th)
-    n0, files0 = len(site.reqs), sorted(p for p in m.fs if p.startswith(ART_DIR))
-    m.thread = None
-    r = fn(m, 'pn_art_again', 2)
-    expect(r == 0 and m.thread and m.thread[0] == PSYMS['pn_amain'] and state(m)['lstate'] == 0 and state(m)['state'] == 3 and state(m)['count'] == 7 and fn(m, 'pn_art_again', 1) == PN['BUSY'], 'the lyrics again: a worker starts, the lyrics wait to be answered, the covers stay (and a second job is refused)')
-    PCN.work(m, m.thread)
-    urls = [u for u, _ in site.reqs[n0:]]
-    st = state(m)
-    expect(urls == [LRCLIB + 'get?track_name=Karma%20Police&artist_name=Radiohead&album_name=OK%20Computer&duration=261', LRCLIB + 'search?track_name=Karma%20Police&artist_name=Radiohead'] and st['lcode'] == 0 and st['lcount'] == 3 and st['count'] == 7,
-           f'only LRCLIB is asked, with the same query; three candidates again, the seven covers still held ({urls})')
-    expect(sorted(p for p in m.fs if p.startswith(ART_DIR)) == files0, 'the same files: the thumbnails stayed, the texts were written again')
-    n0 = len(site.reqs); m.thread = None
-    r = fn(m, 'pn_art_again', 1)
-    st = state(m)
-    expect(r == 0 and st['state'] == 1 and st['count'] == 0 and st['lstate'] == 1 and st['lcount'] == 3, f'the covers again: they restart, the lyrics stay ({st})')
-    PCN.work(m, m.thread)
-    urls = [u for u, _ in site.reqs[n0:]]
-    st = state(m)
-    expect(urls[0].startswith(ITUNES) and urls[1].startswith(DEEZER) and not [u for u in urls if u.startswith(LRCLIB)] and st['count'] == 7 and st['lcount'] == 3 and ltext(m, 0) is not None, f'only the covers\' services and the thumbnails are asked ({len(urls)} requests); the lyrics are untouched')
-    expect(fn(m, 'pn_art_again', 0) == PN['MEM'] and fn(m, 'pn_art_again', 3) == PN['MEM'], 'not a part: refused')
-    m = machine(site=Site(), wifi=-1)
-    expect(fn(m, 'pn_art_again', 2) == PN['NOWIFI'], 'the guards run for a part too')
+        expect(st['code'] == PN['OVERLOAD'] and st['count'] == 0 and st['state'] == 3 and len(cv) == 2 and not sleeps(m), f'both {label}: PN_OVERLOAD from one request each ({st})')
 
 
 DEEZER_ARTIST = 'https://api.deezer.com/search/artist?limit=25&q='
@@ -708,7 +493,7 @@ def artist_tests(ctx):
     urls = site.urls()
     want = [d[0], d[1], d[4]]   # the entry of the very name (178 followers), then the others: 8879 twice (the service's order between them); the blank, the repeated picture and the null one are not offered
     expect(urls[:2] == [DEEZER_ARTIST + enc('陈奕迅'), NETEASE_ARTIST + enc('陈奕迅')] and urls[2:] == [r['picture_medium'] for r in want], f'Deezer\'s artist search with the name URL-encoded, NetEase\'s, then the thumbnails of the artists offered: {urls}')
-    expect(not [u for u in urls if u.startswith((ITUNES, LRCLIB, DEEZER))], 'no album search and no lyrics request')
+    expect(not [u for u in urls if u.startswith((ITUNES, DEEZER))], 'no album search')
     expect(st['state'] == 3 and st['code'] == 0 and st['count'] == 3 and st['busy'] == 0, f'three photos: an artist with the service\'s blank picture (an empty picture id), a picture already offered and a null picture are left out ({st})')
     expect([info(m, i) for i in range(3)] == [(r['name'], '', 1) for r in want], f'the very name first, then the most followed, equal counts in the service\'s order; the name, no second line, the source Deezer: {[info(m, i)[0] for i in range(3)]}')
     expect([thumb_path(m, i) for i in range(3)] == [f'{ART_DIR}/a{i}.jpg' for i in range(3)], 'the thumbnails are the lookup\'s a<n>.jpg')
@@ -729,12 +514,10 @@ def artist_tests(ctx):
     for nm in ('n' * 79, 'n' * 80, '汉' * 27, 'n' * 95, 'The ' + 'n' * 100):   # the name kept is 79 bytes and the query 95: the match is on the whole names
         got = offered(nm.upper(), loose[:5] + [(nm, 1)])
         expect(got[0] == nm.encode()[:79].decode(errors='ignore') and len(got) == 5, f'a name of {len(nm.encode())} bytes is still the very name: first, before four more followed others ({got[0][:12]}, {len(got)})')
-    # Try Again: the covers part only, the same search
-    expect(fn(m, 'pn_art_again', 2) == PN['MEM'], 'there is no lyrics part to ask again')
+    # Try Again: the same search
     n0 = len(site.reqs)
-    m.thread = None
-    r = fn(m, 'pn_art_again', 1); PCN.work(m, m.thread)
-    expect(r == 0 and site.urls()[n0] == DEEZER_ARTIST + enc('陈奕迅') and state(m)['count'] == 3, 'pn_art_again(covers) asks the artist search again')
+    r, th = begin(m); PCN.work(m, th)
+    expect(r == 0 and site.urls()[n0] == DEEZER_ARTIST + enc('陈奕迅') and state(m)['count'] == 3, 'pn_artist again asks the artist search again')
     # the pick: the 500 px picture into the artists cache, with the marker
     key = fn(m, 'ap_key', m.cstr('陈奕迅'))
     ep0 = fn(m, 'ap_epoch')
@@ -794,7 +577,7 @@ def artist_tests(ctx):
     # an album lookup after an artist's is the album's again
     n2 = len(site.reqs)
     r, th = start(m); PCN.work(m, th)
-    expect(site.urls()[n2].startswith(ITUNES) and state(m)['lstate'] == 1, 'pn_art after pn_artist asks the store, Deezer\'s albums and the lyrics as ever')
+    expect(site.urls()[n2].startswith(ITUNES), 'pn_art after pn_artist asks the store and Deezer\'s albums as ever')
     # nothing found, failures
     site = Site(**{DEEZER_ARTIST: {'body': b'{"data":[],"total":0}'}})
     m = machine(site=site)
@@ -906,4 +689,4 @@ def source_tests(ctx):
     mm, site = run('The Beatles', dz([]), raw)
     expect(offered(mm) == [('The Beatles', N)] and site.urls()[2] == d[0]['img1v1Url'] + THUMB, f'the fixture: the one entry of the very name: {offered(mm)}')
 
-SECTIONS = [json_tests, job_tests, lyrics_tests, failure_tests, busy_tests, cancel_tests, pick_tests, rebuild_tests, artist_tests, source_tests]
+SECTIONS = [json_tests, job_tests, failure_tests, busy_tests, cancel_tests, pick_tests, rebuild_tests, artist_tests, source_tests]

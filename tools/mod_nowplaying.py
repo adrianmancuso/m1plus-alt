@@ -29,7 +29,7 @@ app_gesture. Every one keeps its name; the new widgets are img_np_tint, np_remai
 Files (every image is new and referenced only from these two files):
   ui/playing_page.bin      geometry and inline styles
   styles/playing_page.bin  the page's own theme (searched before default.bin, see docs/ui.md): mode/fav icons -> np_*,
-                           page-local btn_imgplay_style / btn_imgpause_style and lyric line styles
+                           page-local btn_imgplay_style / btn_imgpause_style
   images/xx/np_*.png       the glyphs (tools/mod_icons.py draws them; this step copies the committed PNGs) and the
                            gradient (drawn here)
   rootfs/release/bin/demo  five pinned immediates of the A-B marker position (getx_by_playtime)
@@ -54,29 +54,20 @@ W, H = 320, 450                  # normal window under the 30 px status bar
 STATES = ('normal', 'disable', 'focused')
 BTN_STATES = ('normal', 'disable', 'focused', 'over', 'pressed')
 BG = '#202020'                   # the neutral tone: the window until a cover tints it (patch/offsets.inc NP_NEUTRAL)
-FG = '#EEEEEC'                   # q2-pod MINIMAL_FILL: glyphs, selected lyric
+FG = '#EEEEEC'                   # q2-pod MINIMAL_FILL: glyphs
 DOWN = '#8C8C8C'                 # q2-pod SUDO_MUTED: pressed glyphs
-LYR_DIM = '#C4C4C4'              # the other lines of the stock lyric list (shown only without the payload): lighter than DOWN, 2.5:1 or better under the lyrics scrim on every tone (test/pod/nowplaying.py)
 TITLE_RGB, GREY = '#FFFFFF', '#AAAAAA'      # secondary text is one grey (V2.1lA)
 TITLE_PX, META_PX, TIMES_PX = 20, 18, 14
 TRACK, FILL = '#FFFFFF4D', '#FFFFFEEB'      # progress bar: white 30 % track (was 20 %: lost on dark tints), 92 % fill (over the tint; #FFFFFE not #FFFFFF: palette.ROLE_PROGRESS, the accent maps it, the page dots keep #FFFFFFEB)
 DOT_OFF, DOT_ON = '#FFFFFF46', '#FFFFFFEB'
 TINT_ALPHA = (38, 235)           # np_tint.png: black, alpha at the top .. at the bottom (0.15 .. 0.92)
-# The lyrics and info pages put text over whatever the cover's tone is; a translucent black scrim (np_scrim.png, an asset-only
-# image, the first child of view_lyrics and view_info, insensitive) darkens the band behind it, soft at its top and bottom
+# The info page puts text over whatever the cover's tone is; a translucent black scrim (np_scrim.png, an asset-only
+# image, the first child of view_info, insensitive) darkens the band behind it, soft at its top and bottom
 # edges. The art page keeps the full tint.
 SCRIM = (0, 8, W, 324)            # x, y, w, h in the page: y 8 .. 332; the text lies in 44 .. 288, inside the full-strength middle
 SCRIM_ALPHA, SCRIM_EDGE = 128, 36 # 50 % black; the edges ramp from 0 over SCRIM_EDGE rows (test/pod/nowplaying.py)
-# The lyrics page has its own, lighter scrim (np_scrim_lyrics.png): Apple Music shows the cover's colour with no heavy black band. The bold white
-# lines need less behind them than the info page's small grey text; 68 (27 %) is the lowest alpha that keeps the current line at 4.5:1 and the next at
-# 2.3:1 on the worst tone (test/pod/lyrics.py). The edges ease in over LSCRIM_EDGE rows (smoothstep), so there is no visible band edge; the text area (44..288) is the full-strength middle.
-LSCRIM = (0, 0, W, 332)
-LSCRIM_ALPHA, LSCRIM_EDGE = 68, 44
-IH = 480                         # the idle lyrics page is fullscreen (320 x 480, no status bar; patch/offsets.inc IL_H)
-ISCRIM = (0, 0, W, IH)           # np_scrim_idle.png: the same scrim over the whole window of the idle lyrics page (patch/idlelyrics.c; its ramps at the window's top and bottom, as preview_idlelyrics); np_tint_idle.png is the tint over the same 480 rows
-DOT = 10                         # the interlude dots' diameter (patch/offsets.inc LY_DOT): np_dot.png, white, anti-aliased; the payload makes three image widgets
 
-# ---- the info page (page 3): header, then eight rows; text and hairlines only, all in one scroll_view (patch/offsets.inc NPI_*, patch/nowplaying.c np_header / np_quality / np_row / np_flow)
+# ---- the info page (page 2): header, then eight rows; text and hairlines only, all in one scroll_view (patch/offsets.inc NPI_*, patch/nowplaying.c np_header / np_quality / np_row / np_flow)
 I_X, I_R, I_W = 16, 304, 288                       # the page's text column
 I_TOP, I_BOTTOM = 36, 288                          # the scroll_view: the text area of the page (window y 36 .. 288); a child's y is its page y minus I_TOP minus the content offset
 I_ART, I_ART_Y, I_ART_R = 64, 36, 8                # the cover thumbnail (patch/minibar.c mb_art_*)
@@ -85,7 +76,7 @@ I_TITLE_Y, I_TITLE_PX, I_ARTIST_Y, I_ALBUM_Y, I_META_PX = 38, 20, 62, 82, 16
 I_TITLE_LH = 24                                    # a second title line is this far under the first, and the artist, album and rows move down by it
 I_TAP_PX = 10                                      # a vertical drag of this much scrolls the info content (patch/offsets.inc NPI_TAP_PX)
 I_FADE = 16                                        # rows of the soft edge at the top and bottom of the info view
-I_PAGE = 2                                         # the info page's index in the slide_view (the page shows when its value is this)
+I_PAGE = 1                                         # the info page's index in the slide_view (the page shows when its value is this)
 I_PAD = 2                                          # an own label's box is its line plus this above and below
 I_BADGE_H, I_BADGE_GAP = 18, 8                     # HI-RES / DSD badge: a picture on the Format row, I_BADGE_GAP left of the value
 I_BADGE_W = {'HI-RES': 49, 'DSD': 35}              # the text's width in Inter 11 px + 12
@@ -168,7 +159,7 @@ def fade_color(tone_rgb, view_y):
     """The colour the fade's row view_y is painted in: the tone under np_scrim (its alpha at that window row), then under the black gradient, as 0x00BBGGRR (np_fade_row)."""
     row = I_TOP + view_y; sy = row - SCRIM[1]
     keep = 255 - scrim_alpha(sy) if 0 < sy < SCRIM[3] else 255
-    t = [c * keep // 255 for c in tone_rgb]; k2 = 255 - tint_alpha(row, 450)
+    t = [c * keep // 255 for c in tone_rgb]; k2 = 255 - tint_alpha(row)
     return (t[0] * k2 // 255) | (t[1] * k2 // 255) << 8 | (t[2] * k2 // 255) << 16
 
 def loc_wrap(s, room, measure):
@@ -214,7 +205,7 @@ CHIP_FILL, CHIP_INK = '#FFFFFF2E', '#FFFFFF'      # off: a light glass pill, whi
 CHIP_ON_FILL, CHIP_ON_INK = '#FFFFFF', '#111111'
 CHIP_NAMES = {'np_chips'} | {n + t for n in [f'np_chip{i}' for i in range(CHIP_N)] + ['np_chip_add'] for t in ('', '_t')}
 SHADOW_S_SIZE = CHIP_ART + 2 * SHADOW_PAD
-SLIDE_H = 352                    # slide pages 0..352 hold art, dots, title and artist; lyrics and info end at 288
+SLIDE_H = 352                    # slide pages 0..352 hold art, dots, title and artist; the info lines end at 288
 DOTS = (145, 296, 30, 4)         # 3 dots of size 4, 10 apart, centred in the window
 TITLE_Y, TITLE_H, ARTIST_Y, ARTIST_H, TEXT_W = 305, 24, 329, 22, 182   # the 46 px block is centred on the star / More discs (y 310..346, centre 328)
 BTN, FAV_X, MORE_X, BTN_Y = 44, 210, 254, 306       # star and More: 44 px targets right of the text, 32 px discs in the PNGs; the More disc ends at W - M (292), as the text starts at M
@@ -231,25 +222,6 @@ ROW_H = H - ROW_Y
 SVV_H = TIMES_Y + TIMES_H        # slide_view_view ends under the times, which it parents (the row overlaps its last 5 px, on top)
 # transport slots: x, w (sum 320 incl. 4 px edges); the image_wait spinner centres on play
 SLOTS = {'btn_playmode': (4, 56), 'btn_prev': (64, 60), 'btn_play': (124, 72), 'btn_next': (196, 60), 'btn_queue': (260, 56)}
-LYR_FONT, LYR_LEFT = 30, 2   # patch/offsets.inc LY_FONT; text_align_h in this build: 0 none, 1 centre, 2 left, 3 right (the stock 'msg*_style' names)
-LYR_SPACER = 4               # AWTK's row pitch inside a wrapped label is font_size + the style's `spacer` (label paint, 0x62e9f8; default 2): LY_LINE_H = 30 + 4 = 34
-LYR_WHITE = '#FFFFFF'        # every lyric line is white; the current one is only the most opaque (patch/lyrics.c ly_opacity)
-LYR_FACE = 'lyrics'          # font_name of the bold face: assets/default/raw/fonts/lyrics.ttf (tools/mod_font.py lyric_face)
-# patch/lyrics.c: a line of Latin, Greek and Cyrillic only is drawn in the bold file, any other line in the default font (AWTK has no per-glyph fallback)
-LYRIC_LABEL_STYLES = {'np_lyric_style': LYR_FACE, 'np_lyric_cjk_style': None}
-# Settings > Now Playing > Lyrics Text Size (patch/lyrics.c ly_sizes): one style pair per size, name suffix -> (font px, spacer): Large is the pair above, Medium is _m, Small is _s.
-# The row pitch is the font + the spacer: 34, 29, 25 (patch/lyrics.c LYH).
-LYR_SIZES = {'': (LYR_FONT, LYR_SPACER), '_m': (26, 3), '_s': (22, 3)}
-# A wrapped label loses its last row unless the rows fit between the top and bottom margins: stock's label paint (0x62eb4c) draws a row only while y + the font size is at most the content
-# area's bottom, the first row is at the top margin and the content area (widget_get_content_area, 0x672978) is the label less margin_top / margin_bottom (each defaults to `margin`, default 2).
-# A label of n rows is n x (font + spacer) high, so the last row needs margin_top + margin_bottom <= spacer: 2 + 2 fits Large's 4 (the style sets none), Medium and Small (3) take 1 + 1.
-# A one-row label is painted by another path (centred in the content area), which equal margins do not move; the left and right margins stay 2 (the 260 px content width, LY_FIT_W).
-LYR_DEFAULT_MARGIN = 2
-def lyr_vmargin(spacer): return min(LYR_DEFAULT_MARGIN, spacer // 2)
-LYR_GAPS = {'': 12, '_m': 10, '_s': 9}   # the gap between lines (patch/lyrics.c ly_sizes: about 0.4 of the font; Large is LY_GAP)
-LYR_BOLD_SIZES = ('', '_m')      # the sizes whose Latin lines use the bold face; Small (22 px) draws them in the default font like every other line
-LYRIC_SIZE_STYLES = {n + suf: (face if suf in LYR_BOLD_SIZES else None, *LYR_SIZES[suf]) for suf in LYR_SIZES for n, face in (('np_lyric_style', LYR_FACE), ('np_lyric_cjk_style', None))}
-LYR_Y, LYR_H = 44, 244           # the lyrics list; the info lines end at 288 too (the dots sit at 296)
 
 # The A-B repeat markers: demo moves img_repeata/b to x = 12 + (pos - cue) * 296 / len, y = 364 (getx_by_playtime
 # 0x53b824 and its caller 0x53b8f0, only from this page's timer): `addiu v0, zero, 0x128`, `addiu v0, v0, 0xc` and three
@@ -289,18 +261,18 @@ def corner_table():
     if not _CORNER: _CORNER.append(corner_alpha())
     return _CORNER[0]
 
-def tint_alpha(y, rows=H):
-    """The gradient's alpha (0..255) on window row y of a window of `rows` rows (np_tint_idle.png: IH)."""
-    return TINT_ALPHA[0] + ((TINT_ALPHA[1] - TINT_ALPHA[0]) * y + (rows - 1) // 2) // (rows - 1)
+def tint_alpha(y):
+    """The gradient's alpha (0..255) on window row y."""
+    return TINT_ALPHA[0] + ((TINT_ALPHA[1] - TINT_ALPHA[0]) * y + (H - 1) // 2) // (H - 1)
 
 # ---------------------------------------------------------------------------------------------- images
 
 # PIL is imported where it is used, so build.py (plain python3) can import added_rels() without pillow
-def tint_gradient(rows=H):
+def tint_gradient():
     """Black, alpha rising down the window: the cover's colour fades to black."""
     from PIL import Image
-    im = Image.new('RGBA', (W, rows), (0, 0, 0, 0))
-    for y in range(rows): im.paste((0, 0, 0, tint_alpha(y, rows)), (0, y, W, y + 1))
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    for y in range(H): im.paste((0, 0, 0, tint_alpha(y)), (0, y, W, y + 1))
     return im
 
 def scrim_alpha(y):
@@ -308,29 +280,10 @@ def scrim_alpha(y):
     d = min(y, SCRIM[3] - 1 - y)
     return SCRIM_ALPHA if d >= SCRIM_EDGE else SCRIM_ALPHA * d // SCRIM_EDGE
 
-def lscrim_alpha(y, rows=LSCRIM[3]):
-    """np_scrim_lyrics.png's alpha on row y of its LSCRIM[3] rows (np_scrim_idle.png: ISCRIM[3]): LSCRIM_ALPHA in the middle, easing (smoothstep 3t^2 - 2t^3) to 0 over LSCRIM_EDGE rows at both ends."""
-    d = min(y, rows - 1 - y)
-    return LSCRIM_ALPHA if d >= LSCRIM_EDGE else LSCRIM_ALPHA * (3 * d * d * LSCRIM_EDGE - 2 * d ** 3) // LSCRIM_EDGE ** 3
-
-def scrim_image(lyrics=False, idle=False):
+def scrim_image():
     from PIL import Image
-    box, alpha = (ISCRIM, lambda y: lscrim_alpha(y, ISCRIM[3])) if idle else (LSCRIM, lscrim_alpha) if lyrics else (SCRIM, scrim_alpha)
-    im = Image.new('RGBA', box[2:], (0, 0, 0, 0))
-    for y in range(box[3]): im.paste((0, 0, 0, alpha(y)), (0, y, box[2], y + 1))
-    return im
-
-def dot_alpha(x, y):
-    """np_dot.png's alpha on pixel (x, y) of its DOT square: a white disc of diameter DOT, 8 x 8 samples a pixel (coverage 0..255)."""
-    n, c = 8, DOT / 2
-    hit = sum((x + (i + .5) / n - c) ** 2 + (y + (j + .5) / n - c) ** 2 <= c * c for i in range(n) for j in range(n))
-    return round(255 * hit / (n * n))
-
-def dot_image():
-    from PIL import Image
-    im = Image.new('RGBA', (DOT, DOT)); px = im.load()
-    for y in range(DOT):
-        for x in range(DOT): px[x, y] = (255, 255, 255, dot_alpha(x, y))
+    im = Image.new('RGBA', SCRIM[2:], (0, 0, 0, 0))
+    for y in range(SCRIM[3]): im.paste((0, 0, 0, scrim_alpha(y)), (0, y, SCRIM[2], y + 1))
     return im
 
 def chip_layout(names, measure):
@@ -408,11 +361,7 @@ def write_images(rootfs_xx):
         p = os.path.join(rootfs_xx, name + '.png')
         assert not os.path.exists(p), p
         if name == 'np_tint': tint_gradient().save(p, optimize=True)     # PIL PNG output has no timestamp
-        elif name == 'np_tint_idle': tint_gradient(IH).save(p, optimize=True)
         elif name == 'np_scrim': scrim_image().save(p, optimize=True)
-        elif name == 'np_scrim_lyrics': scrim_image(True).save(p, optimize=True)
-        elif name == 'np_scrim_idle': scrim_image(idle=True).save(p, optimize=True)
-        elif name == 'np_dot': dot_image().save(p, optimize=True)
         elif name.startswith('np_i_badge_'): badge_image(*(('HI-RES', I_BADGE_W['HI-RES']) if name.endswith('hires') else ('DSD', I_BADGE_W['DSD']))).save(p, optimize=True)
         elif name == 'np_shadow': shadow_image().save(p, optimize=True)
         elif name == 'np_shadow_s': shadow_image(CHIP_ART).save(p, optimize=True)
@@ -421,7 +370,7 @@ def write_images(rootfs_xx):
         os.chmod(p, IMG_MODE); os.utime(p, (IMG_MTIME, IMG_MTIME))
     return list(NP_IMAGES)
 
-NP_IMAGES = sorted(mod_icons.np_names() + ['np_tint', 'np_tint_idle', 'np_scrim', 'np_scrim_lyrics', 'np_scrim_idle', 'np_dot', 'np_shadow', 'np_shadow_s', 'rn_live_l', 'rn_live_r', 'np_i_badge_hires', 'np_i_badge_dsd'])
+NP_IMAGES = sorted(mod_icons.np_names() + ['np_tint', 'np_scrim', 'np_shadow', 'np_shadow_s', 'rn_live_l', 'rn_live_r', 'np_i_badge_hires', 'np_i_badge_dsd'])
 
 def added_rels(stock_rootfs=None):
     """Rootfs-relative paths of the added images (for fwtool --allow-added; all new in any tree)."""
@@ -475,6 +424,9 @@ def apply_ui(root):
     svv, sv = find(root, 'slide_view_view'), find(root, 'slide_view')
     page1, lyr, info = (find(root, n) for n in ('view', 'view_lyrics', 'view_info'))
     assert sv.children == [page1, lyr, info] and parent_of(root, sv) is svv and parent_of(root, svv) is local, 'unexpected playing_page layout'
+    # stock's lyrics page leaves the slide_view (two pages: art, info); it stays in the tree under view_local, hidden and insensitive, with its children
+    # (view_lrc, scroll_lrc, label_lyricmsg: demo still fills them by name; nothing looks up view_lyrics)
+    sv.children.remove(lyr); hide(lyr); local.children.append(lyr)
 
     root.set('style:normal:bg_color', BG)
     # the gesture/content area fills the 450 px window (stock: 438, centred)
@@ -485,10 +437,9 @@ def apply_ui(root):
                           ('clickable', 'false'), ('sensitive', 'false')])
     local.children.insert(0, tint)
 
-    # the scrim behind the text of the lyrics and info pages (the first child: painted under the lines, never takes a touch)
-    for page, box, img in ((lyr, LSCRIM, 'np_scrim_lyrics'), (info, SCRIM, 'np_scrim')):
-        page.children.insert(0, awtk_ui.Widget('image', *box, [('name', 'img_np_scrim_' + page.name.removeprefix('view_')), ('image', img), ('draw_type', 'default'),
-                                                       ('clickable', 'false'), ('sensitive', 'false')]))
+    # the scrim behind the text of the info page (the first child: painted under the lines, never takes a touch)
+    info.children.insert(0, awtk_ui.Widget('image', *SCRIM, [('name', 'img_np_scrim_info'), ('image', 'np_scrim'), ('draw_type', 'default'),
+                                                        ('clickable', 'false'), ('sensitive', 'false')]))
 
     # slide_view_view spans the window down to the times row so the controls it parents (more, fav, times, dots) stay
     # inside it; later siblings (btn_return, slider, buttons) sit on top for touch
@@ -515,13 +466,7 @@ def apply_ui(root):
     page1.children.insert(page1.children.index(cover) + 1, shadow)
     page1.children.insert(page1.children.index(shadow) + 1, chip_row())
 
-    # ---- page 2: lyrics (below the grabber, above the dots); page 3: info (album, genre, year, size, location)
-    lrc = find(root, 'view_lrc'); move(lrc, M, LYR_Y, W - 2 * M, LYR_H)
-    # our own lyrics (patch/lyrics.c, docs/modules/lyrics.md): a scroll_view (it clips its children) on the stock list's rectangle, empty in the asset, sensitive (it takes the touches: patch/lyrics.c listeners; neither axis slidable, so it never scrolls itself); the
-    # payload fills it with a pool of labels and hides view_lrc. Without the payload the stock list shows and this box is empty.
-    assert lrc in lyr.children and root.find('np_lyrics') is None
-    lyr.children.insert(lyr.children.index(lrc) + 1, awtk_ui.Widget('scroll_view', M, LYR_Y, W - 2 * M, LYR_H, [('name', 'np_lyrics'), ('floating', 'false')]))
-    msg = find(root, 'label_lyricmsg'); move(msg, 0, LYR_Y + (LYR_H - 28) // 2, W, 28); text_style(msg, META_PX, GREY, 'center')
+    # ---- page 2: info (album, genre, year, size, location)
     mqa = find(root, 'img_mqa'); move(mqa, mqa.x, 22, mqa.w, mqa.h)
     # ---- the info page (patch/nowplaying.c np_header / np_quality / np_row): stock's six labels stay as the data source, at the place their line has, 16 / 17 px, left aligned, so the page
     # without the payload still reads; the payload hides them (hidden and insensitive) and shows its own labels, moved by measured text. Text and hairlines only, no card.
@@ -589,7 +534,7 @@ def apply_ui(root):
     for n in ('img_repeata', 'img_repeatb'): w = find(root, n); move(w, SLIDER[0], SLIDER[1] + SLIDER[3] // 2 + 7, w.w, w.h)
 
     after = [w.name for w in root.walk() if w.name]
-    assert sorted(set(names)) == sorted(set(after) - {'img_np_tint', 'np_remaining', 'np_elapsed', 'img_np_scrim_lyrics', 'img_np_scrim_info', 'img_np_shadow', 'np_lyrics', 'np_i_scroll'} - {w.name for w in own} - CHIP_NAMES), 'a widget name was lost'
+    assert sorted(set(names)) == sorted(set(after) - {'img_np_tint', 'np_remaining', 'np_elapsed', 'img_np_scrim_info', 'img_np_shadow', 'np_i_scroll'} - {w.name for w in own} - CHIP_NAMES), 'a widget name was lost'
     assert album in find(root, 'np_i_scroll').children
     return root
 
@@ -671,13 +616,13 @@ def check_touch(root):
     finally:
         row.set('sensitive', 'false')
     # the decoration never takes a touch
-    for n in ('img_np_tint', 'img_np_scrim_lyrics', 'img_np_scrim_info', 'img_np_shadow', 'np_remaining', 'np_elapsed', 'label_info', 'label_playtime', 'label_playlen', 'img_repeata', 'img_repeatb', 'image_wait'):
+    for n in ('img_np_tint', 'img_np_scrim_info', 'img_np_shadow', 'np_remaining', 'np_elapsed', 'label_info', 'label_playtime', 'label_playlen', 'img_repeata', 'img_repeatb', 'image_wait'):
         assert find(root, n).get('sensitive') == 'false', f'{n} must be insensitive'
     for w in find(root, 'view_info').walk():
         if w.name and w.name.startswith(('np_i_', 'img_np_hair')) and w.name != 'np_i_scroll': assert w.get('sensitive') == 'false', f'{w.name} must be insensitive'
     sc = find(root, 'np_i_scroll'); assert sc.get('sensitive') != 'false', 'np_i_scroll takes the touches'
     assert all(sc.get(k, 'false') == 'false' for k in ('xslidable', 'yslidable')), 'np_i_scroll never scrolls itself'
-    assert [c.name for c in sv.children].index('view_info') == I_PAGE, 'the info page is the third page of the slide_view'
+    assert [c.name for c in sv.children].index('view_info') == I_PAGE, 'the info page is the second page of the slide_view'
     for x, y in ((W // 2, I_TOP + 10), (W // 2, I_BOTTOM - 10), (I_X + 4, I_TOP + 120)):
         t = hit(find(root, 'view_info'), (0, 0, W, H), x, y)      # (the page alone: hit() reaches the slide_view's first page only from the root)
         assert inside(t, sc), f'touch at ({x},{y}) on the info page lands on {t.name or t.type}, not np_i_scroll'
@@ -709,26 +654,6 @@ def apply_style(th):
         for t in template:
             s = awtk_style.Item('button', name, t.state, list(t.props))
             s.set('icon', down if t.state == 'pressed' else icon); th.items.append(s)
-    # lyrics: other lines quiet grey, the current one off-white (stock: white / orange #FE7E40)
-    for name, rgb in (('listitem_lyric_style', LYR_DIM), ('listitem_sellyric_style', FG)):
-        assert not th.find(style=name)
-        for st in BTN_STATES:
-            s = awtk_style.Item('list_item', name, st)
-            s.set('text_align_h', 1, awtk_style.T_INT32)       # as default.bin (centre)
-            s.set_color('bg_color', '#00000000'); s.set_color('border_color', '#00000000')
-            s.set('font_size', 18); s.set_color('text_color', rgb); th.items.append(s)
-    # our lyrics page's labels (patch/lyrics.c np_lyric_style, bold face / np_lyric_cjk_style, default font): white, as label styles (a style is found by widget type and name)
-    for name, (face, px, spacer) in LYRIC_SIZE_STYLES.items():
-        assert not th.find(style=name)
-        for st in BTN_STATES:
-            s = awtk_style.Item('label', name, st)
-            s.set('text_align_h', LYR_LEFT, awtk_style.T_INT32)       # left, the Apple Music lyrics look (the hidden stock list_item styles stay centred)
-            s.set_color('bg_color', '#00000000'); s.set_color('border_color', '#00000000')
-            s.set('font_size', px); s.set('spacer', spacer, awtk_style.T_INT32); s.set_color('text_color', LYR_WHITE)
-            if face: s.set('font_name', face)
-            if lyr_vmargin(spacer) != LYR_DEFAULT_MARGIN:
-                s.set('margin_top', lyr_vmargin(spacer), awtk_style.T_INT32); s.set('margin_bottom', lyr_vmargin(spacer), awtk_style.T_INT32)
-            th.items.append(s)
     return th
 
 def edit_style(path):

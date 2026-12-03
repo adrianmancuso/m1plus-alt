@@ -30,7 +30,7 @@ class Side:
         k = w.get('tr_text')
         return self.strings.get(k, k) if k is not None else w.get('text')
     def title_face(self, text):
-        """The face of a title (patch/lyrics.c ly_title_face): the lyrics face (Inter Bold) when every code point is in lyrics.ttf (its cmap; the payload's table also leaves out the combining marks and U+200B),
+        """The face of a title (patch/titleface.c title_face): the bold face (Inter Bold) when every code point is in lyrics.ttf (its cmap; the payload's table also leaves out the combining marks and U+200B),
         else None (the default font)."""
         if not hasattr(self, 'lyric'): self.lyric = StbFont(os.path.join(self.tree, RAW, 'fonts/lyrics.ttf'))
         return self.lyric if all(self.lyric.glyph(c) for c in text) else None

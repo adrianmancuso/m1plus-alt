@@ -83,8 +83,7 @@ enum {
     ACT_CHGLIM = 80, /* Settings > Battery: Charge Limit, a value row opening its picker */
     ACT_CHGLIMSET = 81, /* the Charge Limit picker's rows (arg = the limit, 80 .. 100) */
     ACT_IDLE =
-        82, /* Settings > Now Playing > Idle Display: a value row (Off, Album Cover, Lyrics) opening its picker */
-    ACT_IDLESET = 83, /* the picker's rows (arg 0 Off, 1 Album Cover, 2 Lyrics) */
+        82, /* Settings > Now Playing > Idle Display: a switch row, stock's Cover mode byte (patch/bigcover.c idle_toggle) */
     ACT_LOCKWP = 84, /* Settings > Lock Screen > Wallpaper: our picker page (patch/lockscreen.c lkwp_open) */
     ACT_LOCKSTYLE =
         85, /* Settings > Lock Screen > Player Style: a value row (Large Cover / Mini Player) opening its picker */
@@ -105,9 +104,6 @@ enum {
     ACT_TAPWAKE = 104, /* Buttons & Power: Tap to Wake, a switch row, stock's own byte */
     ACT_STANDBY = 105, /* Buttons & Power: Auto-Standby, a switch row, stock's own switch */
     ACT_SHUTDOWN = 106, /* Buttons & Power: Auto-Shutdown, a value row opening its picker */
-    ACT_LYRSIZE =
-        135, /* Settings > Now Playing > Lyrics Text Size: a value row (Small, Medium, Large) opening its picker */
-    ACT_LYRSIZESET = 136, /* the picker's rows (arg 0 Small, 1 Medium, 2 Large) */
     ACT_SHUTDOWNSET =
         107, /* the Auto-Shutdown picker's rows (arg = stock's word: 0 off, 1 .. 4 = 1, 3, 5, 10 minutes) */
     ACT_RGBTHEME = 140, /* the Theme picker's rows (arg = the theme 0 .. 5; patch/tracklamp.c) */
@@ -221,8 +217,8 @@ enum {
     INFO_CAP,
     INFO_FREE,
     INFO_CC, /* the Cache page's seven Covers values start here: homecover_stat(kind - INFO_CC) */
-    INFO_SF = INFO_CC + 7, /* the Settings Files page's 55 values: setfiles_stat(kind - INFO_SF) */
-    INFO_SFOLD = INFO_SF + 55, /* the Unsupported Files count (setfiles_old_count), above those rows */
+    INFO_SF = INFO_CC + 7, /* the Settings Files page's 53 values: setfiles_stat(kind - INFO_SF) */
+    INFO_SFOLD = INFO_SF + 53, /* the Unsupported Files count (setfiles_old_count), above those rows */
     INFO_DUR = INFO_SFOLD + 1, /* the Cache page's Measured Tracks: dur_stat (patch/durations.c) */
     INFO_APHOTOS = INFO_DUR +
         1, /* the Cache page's Artist Photos card: the photos, and the artists with none (homecover_stat 7, 8) */
@@ -242,8 +238,6 @@ enum {
     VK_REGION,
     VK_CHGLIM,
     VK_LOCKSTYLE,
-    VK_IDLE,
-    VK_LYRSIZE,
     VK_NA,
     VK_LIGHT,
     VK_LED,
@@ -307,7 +301,6 @@ static const char HOME_NAMES[18][3] = {"0", "1",  "2",  "3",  "4",  "5",  "6",  
 #include "albums.h"
 #include "artists.h"
 #include "entries.h"
-#include "lyrics.h"
 #include "peqlib.h"
 #include "peqpage.h"
 #include "playlists.h"
@@ -503,8 +496,6 @@ static const struct pick_def {
     {ACT_PEQ, VK_EQ, 0, (int (*)(void))0, (int (*)(int))0},
     {ACT_CHGLIM, VK_CHGLIM, ACT_CHGLIMSET, chg_limit, chg_set},
     {ACT_LOCKSTYLE, VK_LOCKSTYLE, ACT_LOCKSET, lk_layout, lk_layout_set},
-    {ACT_IDLE, VK_IDLE, ACT_IDLESET, idle_choice, idle_set},
-    {ACT_LYRSIZE, VK_LYRSIZE, ACT_LYRSIZESET, ly_size, ly_size_set},
     {ACT_NEXTALBUM, VK_NA, ACT_NASET, na_setting, na_set},
     {ACT_LIGHT, VK_LIGHT, ACT_LIGHTSET, disp_light, disp_light_set},
     {ACT_LED, VK_LED, ACT_LEDSET, tl_led, tl_led_set},
@@ -729,6 +720,7 @@ static const struct pod_switch {
     {ACT_LOCKTIME, lk_time, lk_time_toggle},
     {ACT_VOLKEYS, coverflow_volkeys, coverflow_volkeys_toggle},
     {ACT_LEDFOLLOW, disp_follow, disp_follow_toggle},
+    {ACT_IDLE, idle_on, idle_toggle},
     {ACT_TAPWAKE, kp_tap, kp_tap_toggle},
     {ACT_STANDBY, kp_standby, kp_standby_toggle},
     {ACT_ROTATE, disp_rotate, disp_rotate_toggle},
@@ -812,10 +804,7 @@ static void bind_switch(void *win, unsigned i, const struct pod_row *row) {
     if (r) widget_on(r, EVT_CLICK, on_switch, &sw_slot[k]);
 }
 
-/* The values (tr keys of the stock tables where the value is stock's own, so they follow Settings > General > Language): Wi-Fi and Bluetooth On / Off (the flags the status bar reads), the EQ (Off, or the preset's name from stock's own lookup), the album order and the
- * Idle Display (ours). */
-static const char *const idle_key[3] = {"Off", "Album Cover", "Lyrics"};
-static const char *const lyrsize_key[3] = {"Small", "Medium", "Large"};
+/* The values (tr keys of the stock tables where the value is stock's own, so they follow Settings > General > Language): Wi-Fi and Bluetooth On / Off (the flags the status bar reads), the EQ (Off, or the preset's name from stock's own lookup) and the album order. */
 static const char *const accent_key[PAL_ACCENTS] = {
     "Neutral", "Red", "Orange", "Green", "Teal", "Purple", "Champagne"}; /* tools/pod_pages.py ACCENT_VALUES */
 static const char *const scheme_key[9] = {"Classic",
@@ -839,10 +828,6 @@ static void value_text(void *label, int kind) {
         kind ==
         VK_EQ) /* Off, the APO / AutoEQ preset that plays (a file name: no key, shown as it is), or the 10-Band EQ's curve (Flat, Rock, Custom: keys) */
         key = !*(volatile unsigned char *)EQ_FLAG ? "Off" : peq_playing_name(buf, sizeof buf) ? buf : "Off";
-    else if (kind == VK_IDLE)
-        key = idle_key[idle_choice()];
-    else if (kind == VK_LYRSIZE)
-        key = lyrsize_key[ly_size()];
     else if (kind == VK_BG)
         key = pal_bg_mode() == 1 ? "Tinted" : "Black"; /* (Light, 2 and 3, is not in the picker) */
     else if (kind == VK_ACCENT)
@@ -1223,7 +1208,7 @@ static int open_page(int index, int as_home) {
             void *note;
             snprintf(nm, sizeof nm, "pod_note%d_t", i);
             note = widget_lookup(win, nm, 1);
-            if (note) { /* break at spaces, as the lyrics lines (a character break cut a word in two) */
+            if (note) { /* break at spaces (a character break cut a word in two) */
                 label_set_line_wrap(note, 1);
                 widget_set_prop_bool(note, "word_wrap", 1);
             }

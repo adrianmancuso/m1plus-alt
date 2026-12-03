@@ -19,7 +19,7 @@ settings-file table and the stock pages we open; a page with its own doc is a po
 | | Network Services | AirPlay and DLNA switches, SyncLink, Wi-Fi Transfer; stock's page stays under All System Settings | [wifi-transfer](wifi-transfer.md) |
 | | Home Screen | Recent Albums, Daily Mix, Main Menu / Extras, Regenerate Daily Mix | [dailymix](dailymix.md), [menu](menu.md) |
 | | Library | Update Library, Rebuild rows, Split Artists, List Navigation, Folders, Cover Flow, Podcasts, Scrobbling | [albums](albums.md), [podcasts](podcasts.md), [scrobble](scrobble.md) |
-| | Now Playing | Lyrics Text Size, Idle Display | [lyrics](lyrics.md), [bigcover](bigcover.md) |
+| | Now Playing | Idle Display | [bigcover](bigcover.md) |
 | **Playback** | EQ | our Equalizer page | [peq](peq.md) |
 | | Playback Settings | our hub `m1plus_playset` (modes) with sub-pages `m1plus_psvolume` (Volume & Sound) and `m1plus_psoutput` (Output) | [playset](playset.md), [nextalbum](nextalbum.md) |
 | (card) | General | About, Software Update; Date & Time, Keyboards, Language | [General](#general) |
@@ -125,9 +125,8 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 - **Library > Scrobbling** and its ListenBrainz and Last.fm pages: [scrobble](scrobble.md#settings).
   The account pages are read-only; the accounts live in `scrobble.ini` on the card, not in the settings
   folder.
-- **Now Playing.** **Lyrics Text Size**
-  (Small / Medium / Large; [lyrics](lyrics.md)) and last **Idle Display** (Off, Album Cover or
-  Lyrics; note "Shown after 10 seconds on Now Playing."; [bigcover](bigcover.md)).
+- **Now Playing.** **Idle Display**, a switch (Off / Album Cover; note "Shown after 10 seconds on
+  Now Playing."; [bigcover](bigcover.md)).
 - **Display, Buttons & Power, Sleep Timer, Language, Equalizer.** Own docs: [display](display.md),
   [keyspower](keyspower.md), [sleeptimer](sleeptimer.md), [language](language.md), [peq](peq.md). Each reads
   stock's state when it opens and each time it is back in front; nothing of ours is saved. The Sleep Timer
@@ -174,8 +173,6 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `keyboard-pinyin` | Chinese (Pinyin) keyboard | `1` on; missing/other off ([keyboard](keyboard.md)) |
 | `library-artist-split` | Split Artists | `0` or missing: off (the default); `1`: on with the default separators (`;` `/` `&` `feat.`); `m<decimal>`: on with that `M1_SPLIT_*` mask (bit k = the k-th separator of the page; `m0`: on, splits nothing); `o<decimal>`: off, keeping that mask (the page writes `m<mask>` and `o<mask>`, so the separators survive an off / on); anything else off ([artists](artists.md) "Split index") |
 | `lockscreen-layout` | Lock Screen > Player Style | `1` Mini Player; missing/other Large Cover (the default); applies the next time the lock screen opens ([lockscreen](lockscreen.md)) |
-| `nowplaying-idle` | Idle Display | `3` Lyrics; missing/other Album Cover (Off is stock's Cover mode byte) ([bigcover](bigcover.md) "Idle view") |
-| `nowplaying-lyrics-size` | Lyrics Text Size | `0` Small (22 px), `1` Medium (26), `2` Large (30); missing/other Large (the default) ([lyrics](lyrics.md) "Text size") |
 | `playback-eq` | Equalizer curve | the `M1PEQ02` record ([peq](peq.md)); missing/invalid: 10-Band EQ, Flat, Auto. The switch is stock's `[PLAYSET] EQFLAG`. Per output ([peq](peq.md#per-output-eq-patchpeqoutc)): `playback-eq-headphones`, `-lineout`, `-usb` (the same record) and `playback-eq-output` (the owner and each output's switch) |
 | `playback-mono` | Playback Settings > Mono Audio | `1` on; missing/other off ([stereo](stereo.md)) |
 | `playback-crossfeed` | Playback Settings > Crossfeed | `0` Off .. `3` High; missing/other off (the user's level; the player reads `playback-stereo`, the effective record, which is derived and not listed) |
@@ -236,7 +233,7 @@ touches none of these.
 | `.m1plus/podcasts/` | `resume`, `speed`, `order`, `search/` (thumbnails) | [podcasts](podcasts.md) |
 | `.m1plus/audiobooks/search/` | LibriVox scratch: thumbnails `p<i>` / `s<i>`, `preview.jpg\|png`, `files.json` while it is scanned | [audiobooks](audiobooks.md) |
 | `Audiobooks/<book>/.librivox` | a downloaded LibriVox book's manifest (the parts still to fetch); the parts and `cover.jpg` sit beside it | [audiobooks](audiobooks.md) |
-| `.m1plus/art/` | Find Cover & Lyrics scratch (thumbnails `a<n>`, the larger picture, lyrics `l<n>.txt`) | [onlineart](onlineart.md) |
+| `.m1plus/art/` | Find Cover scratch (thumbnails `a<n>`, the larger picture) | [onlineart](onlineart.md) |
 | `.m1plus/autoeq/` | AutoEq download list and presets | [peq](peq.md) |
 | `.m1plus/subsonic/`, `subsonic.conf` | Subsonic / Navidrome cache and the one-line server file | [subsonic](subsonic.md) |
 | `.m1plus/navidrome.index`, `navidrome-view`, `navidrome-art` | Navidrome index, view and art | [subsonic](subsonic.md) |
@@ -294,7 +291,7 @@ pins each call site; `STOCKROWS_PINS` in `tools/pod_pins.py` pins the direct row
 | Row | Opens |
 |---|---|
 | Wi-Fi | [our page](wifi.md); `systemset/wifi_page` where ours will not open or with the kill switch (hub row: hook 21) |
-| Bluetooth | [our page](bluetooth.md); `systemset/bluetooth_page` likewise (hub row: hook 32) |
+| Bluetooth | [our page](bluetooth.md); `systemset/bluetooth_page` likewise (hub row: hook 31) |
 | Display | `m1plus_display` ([display](display.md)); stock's page stays under All System Settings |
 | Lock Screen | `m1plus_lockscreen` ([lockscreen](lockscreen.md)); `systemset/screensaver_page` with the kill switch or where ours will not open (hook: [payload](payload.md)). Its last row opens our `m1plus_lockinfo` instructions page |
 | Language | our picker; stock's `language_page` shows the same word |

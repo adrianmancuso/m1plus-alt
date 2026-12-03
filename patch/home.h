@@ -57,12 +57,6 @@
 #define OLD_ORDER_FILE \
     "/mnt/data/m1plus/album-order" /* the retired Settings > Library > Album Order ("0" Title, else Artist): cc_sort_mode moves it into ALBUMS_SORT_FILE once and deletes it */
 #define OLD_ORDER_TMP "/mnt/data/m1plus/album-order.tmp"
-#define IDLE_FILE \
-    "/mnt/data/m1plus/nowplaying-idle" /* where Now Playing's timed view goes: "3" Lyrics (with an optional newline), anything else or missing = Album Cover (the default; docs/modules/bigcover.md "Idle view") */
-#define IDLE_TMP "/mnt/data/m1plus/nowplaying-idle.tmp"
-#define LYRSIZE_FILE \
-    "/mnt/data/m1plus/nowplaying-lyrics-size" /* the lyrics page's text size: "0" Small (22 px), "1" Medium (26), "2" Large (30; also a missing or invalid file); docs/modules/lyrics.md "Text size" */
-#define LYRSIZE_TMP "/mnt/data/m1plus/nowplaying-lyrics-size.tmp"
 #define BG_FILE \
     "/mnt/data/m1plus/appearance-background" /* the background (patch/palette.c): "1" = Tinted, "2" = Light, "3" = Light Auto (07:00 - 18:59; Light is not in the picker), each with an optional newline, anything else or missing = Black (the default) */
 #define BG_TMP "/mnt/data/m1plus/appearance-background.tmp"

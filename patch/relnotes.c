@@ -2,7 +2,7 @@
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * The notes are the text the check kept (pn_up_notes: the GitHub release's body, cleaned). The page is the Find Cover & Lyrics lyrics detail's mechanism (patch/onlineart.c): the stock navbar over a stock list
+ * The notes are the text the check kept (pn_up_notes: the GitHub release's body, cleaned). The page is the stock navbar over a stock list
  * (list_view > scroll_view) holding ONE content view that this file paints in its EVT_AFTER_PAINT (the scroll offset taken off the canvas), the text wrapped once into lines by the Podcasts episode page's wrapper
  * (pd_lines: patch/pcwrap.c, from the font's own advances; kinsoku, CJK anywhere), so the stock scroll_view does the dragging and the fling. No network, no timer, nothing on the card; the memory is freed with the window.
  */

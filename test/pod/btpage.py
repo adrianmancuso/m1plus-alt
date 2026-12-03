@@ -697,8 +697,8 @@ def dev_asset_tests(ctx):
     by = {w.name: w for w in tree.walk() if w.name}
     wby = {w.name: w for w in wtree.walk() if w.name}
     pg = P.BTDEVICE_PAGE
-    expect(P.PAGES[-3] is pg and P.PAGES[-4] is P.BTCODEC_PAGE and pg.kind == 'btdevice' and pg.key == 'm1plus_btdevice' and tree.name == pg.name and P.page_index('m1plus_btdevice') == 112 and len(P.PAGES) == 115,
-           'the page is registered after the Audio Codec picker: index 112 of 115 (the two Playback Settings sub-pages follow)')
+    expect(P.PAGES[-3] is pg and P.PAGES[-4] is P.BTCODEC_PAGE and pg.kind == 'btdevice' and pg.key == 'm1plus_btdevice' and tree.name == pg.name and P.page_index('m1plus_btdevice') == 109 and len(P.PAGES) == 112,
+           'the page is registered after the Audio Codec picker: index 109 of 112 (the two Playback Settings sub-pages follow)')
     expect(by['label_title'].get('tr_text') == 'Bluetooth' and 'btn_return' in by and 'btn_backtoplayer' in by and 'navigationbar_view' in by, 'the navbar is ours: Back, Now Playing and a title the payload replaces by the name')
     geo = lambda w: (w.x, w.y, w.w, w.h)
     sv = by['btdevice_scrollview']
@@ -1017,7 +1017,7 @@ def settings_tests(ctx):
     expect(('window_open', 'm1plus_bluetooth') in m.hist and not [c for c in m.hist if c[0] == 'navigator_to'] and m.timers, 'the row opens our page, not stock\'s')
     m = row_machine(window=False)
     expect([c for c in m.hist if c[0] == 'navigator_to'] == [('navigator_to', 'systemset/bluetooth_page')] and not m.timers, 'a page that will not open: stock\'s page, by stock\'s navigator_to')
-    # the All System Settings hub's row (payload hook 32, tools/pod.py BTHUB_SITE)
+    # the All System Settings hub's row (payload hook 31, tools/pod.py BTHUB_SITE)
     NAME = 'systemset/bluetooth_page'
     stock_demo, built = stock_demo_bytes(), built_demo_bytes()
     w = lambda b, a: struct.unpack_from('<I', b, pod.fileoff(b, a))[0]

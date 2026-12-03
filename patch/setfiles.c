@@ -35,7 +35,7 @@ struct sf_file {
     char kind;
 };
 
-/* The order of the page's rows (INFO_SF + index): 4 guard files, the folder, then the 50 setting files from SF_SETTING on. */
+/* The order of the page's rows (INFO_SF + index): 4 guard files, the folder, then the 48 setting files from SF_SETTING on. */
 static const struct sf_file sf_files[] = {
     {START_FILE, K_CHAR},
     {MARKER, K_PRESENT},
@@ -55,8 +55,6 @@ static const struct sf_file sf_files[] = {
     {RECENTADD_VIEW_FILE, K_CHAR},
     {LANDSCAPE_FILE, K_CHAR},
     {VOLKEYS_FILE, K_CHAR},
-    {IDLE_FILE, K_CHAR},
-    {LYRSIZE_FILE, K_CHAR},
     {IP_THEME_FILE, K_CHAR},
     {SCHEME_FILE, K_CHAR},
     {ACCENT_FILE, K_CHAR},
@@ -153,18 +151,31 @@ static int sf_read(const struct sf_file *f, char *out) {
 /* The retired files: the settings files of older builds, nothing in this build reads or writes them (docs/modules/settings.md "Settings
  * Files", Unsupported Files). Each name is listed once here; its .tmp sibling is the next entry. Only this table names these paths (tests). */
 static const char *const sf_retired[] = {
-    "/mnt/data/m1plus-albums",         "/mnt/data/m1plus-playlists",
-    "/mnt/data/m1plus-cfsort",         "/mnt/data/m1plus-landscape",
-    "/mnt/data/m1plus-tapetheme",      "/mnt/data/m1plus-vinylrec",
-    "/mnt/data/m1plus-vinyltheme",     "/mnt/data/m1plus-menu",
-    "/mnt/data/m1plus-recent",         "/mnt/data/m1plus-search-recent",
-    "/mnt/data/m1plus-shelf",          "/mnt/data/m1plus-daily",
-    "/mnt/data/m1plus-covers-rebuild", "/mnt/data/m1plus-kbzh",
-    "/mnt/data/m1plus-pcsearch",       "/mnt/data/m1plus-battpct",
-    "/mnt/data/m1plus-pod-theme",      "/mnt/data/m1plus-mix",
-    "/mnt/data/m1plus-mix.art",        "/mnt/data/m1plus/recently-played",
-    "/mnt/data/m1plus/cassette-theme", "/mnt/data/m1plus/vinyl-record",
+    "/mnt/data/m1plus-albums",
+    "/mnt/data/m1plus-playlists",
+    "/mnt/data/m1plus-cfsort",
+    "/mnt/data/m1plus-landscape",
+    "/mnt/data/m1plus-tapetheme",
+    "/mnt/data/m1plus-vinylrec",
+    "/mnt/data/m1plus-vinyltheme",
+    "/mnt/data/m1plus-menu",
+    "/mnt/data/m1plus-recent",
+    "/mnt/data/m1plus-search-recent",
+    "/mnt/data/m1plus-shelf",
+    "/mnt/data/m1plus-daily",
+    "/mnt/data/m1plus-covers-rebuild",
+    "/mnt/data/m1plus-kbzh",
+    "/mnt/data/m1plus-pcsearch",
+    "/mnt/data/m1plus-battpct",
+    "/mnt/data/m1plus-pod-theme",
+    "/mnt/data/m1plus-mix",
+    "/mnt/data/m1plus-mix.art",
+    "/mnt/data/m1plus/recently-played",
+    "/mnt/data/m1plus/cassette-theme",
+    "/mnt/data/m1plus/vinyl-record",
     "/mnt/data/m1plus/vinyl-base",
+    "/mnt/data/m1plus/nowplaying-idle",
+    "/mnt/data/m1plus/nowplaying-lyrics-size",
 };
 #define SF_RETIRED (sizeof sf_retired / sizeof sf_retired[0])
 #define SF_OLD (2 * SF_RETIRED) /* entry k: sf_retired[k / 2], and its .tmp sibling when k is odd */

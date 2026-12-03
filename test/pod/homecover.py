@@ -741,15 +741,15 @@ def files_tests(ctx):
         m.widget(n)
     m.fs[D + 'm1plus-start'], m.fs[D + 'm1plus-bad'] = b'1\n', b''
     m.present.add(S.rstrip('/'))
-    m.fs.update({S + 'albums-view': b'1', S + 'playlists-view': b'0\n', S + 'recently-added-view': b'1\n', S + 'home-menu': b'6502\n', S + 'pulldown-tiles': b'2013-4567\n', S + 'nowplaying-lyrics-size': b'12', S + 'search-history': b'a\nb\nc\n',
+    m.fs.update({S + 'albums-view': b'1', S + 'playlists-view': b'0\n', S + 'recently-added-view': b'1\n', S + 'home-menu': b'6502\n', S + 'pulldown-tiles': b'2013-4567\n', S + 'nowplaying-lyrics-size': b'12\n', S + 'nowplaying-idle': b'1\n', S + 'search-history': b'a\nb\nc\n',
                  S + 'covers-rebuild': b'1\n', S + 'battery-percentage': b'1', S + 'favourite-albums': b'A\tB\nC\tD\n', S + 'albums-show': b'1\n', S + 'playback-eq': b'M1PEQ01\0', S + 'coverflow-volume-keys': b'1\n'})
     m.call(PSYMS['on_row'], a0=PSYMS[f'pod_rows_{P.DEVELOPER_PAGE_INDEX}'] + 12 * d_i, count=6000000)
     expect(('window_open', FP.key) in m.calls, 'the link row opens m1plus_files')
     want = {'m1plus-start': '1', 'm1plus-run': 'missing', 'm1plus-bad': 'present', 'm1plus-off': 'missing', P.FOLDER_LABEL: 'present', 'albums-view': '1', 'playlists-view': '0', 'recently-added-view': '1',
-            'albums-sort': 'missing', 'nowplaying-lyrics-size': 'other', 'home-menu': '6502', 'pulldown-tiles': '2013-4567', 'battery-percentage': '1', 'search-history': '3', 'covers-rebuild': 'present',
+            'albums-sort': 'missing', 'home-menu': '6502', 'pulldown-tiles': '2013-4567', 'battery-percentage': '1', 'search-history': '3', 'covers-rebuild': 'present',
             'keyboard-pinyin': 'missing', 'playback-eq': 'present', 'favourite-albums': '2', 'albums-show': '1', 'coverflow-volume-keys': '1', 'coverflow-landscape': 'missing'}
     got = {r.label: next((c[2] for c in reversed(m.calls) if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets[f'pod_value{i}']), None) for i, r in enumerate(FP.rows)}
-    expect('album-order' not in got, 'the retired Album Order file has no row')
+    expect(not {'album-order', 'nowplaying-lyrics-size', 'nowplaying-idle'} & set(got), 'the retired Album Order, Lyrics Text Size and Idle Display files have no row')
     expect(all(got[k] == v for k, v in want.items()), f'the seeded values: {[(k, got[k], v) for k, v in want.items() if got[k] != v]}')
     del m.fs[S + 'albums-view']
     m.call(PSYMS['on_page_fg'], a0=P.FILES_PAGE_INDEX, a1=0, count=3000000)

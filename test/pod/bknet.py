@@ -9,7 +9,7 @@ DATA = os.path.join(ROOT, 'test', 'data', 'librivox')
 
 SE = sibling('pcsearch')
 PCN = SE.PCN
-PN = dict(SE.PN, NOBOOK=21)
+PN = dict(SE.PN, NOBOOK=20)
 fn = SE.fn
 
 

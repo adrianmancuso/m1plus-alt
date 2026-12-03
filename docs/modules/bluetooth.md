@@ -129,7 +129,7 @@ only lays out and calls the control layer. It touches no Bluetooth word.
   LDAC rows use our short keys (stock's do not fit in some languages); the others are stock's `btcode_*`.
 - **Entries.** Settings > Bluetooth stays the `ACT_STOCK` row (value On / Off); `m1plus.c` calls
   `btpage_open()` first and opens `systemset/bluetooth_page` only when it returns -1. The hub's row is
-  hooked (hook 32, `bt_hub_open`): our page, stock's with `/mnt/mmc/m1plus-off` or where ours will not
+  hooked (hook 31, `bt_hub_open`): our page, stock's with `/mnt/mmc/m1plus-off` or where ours will not
   open. The Control Center Bluetooth tile is unchanged.
 - **Text.** New 13-language keys in `tools/pod_i18n.py`: Audio Codec, LDAC HQ / Standard / Connection,
   My Devices, Other Devices, Search Again, the note. The label and note are shortened where they would not

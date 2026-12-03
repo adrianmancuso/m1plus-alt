@@ -10,8 +10,8 @@ window under it. Styles resolve as on the device: inline style:<state>:<prop>, t
 hscroll_label text from margin_left 2 and clipped to its margins); the glyphs themselves are PIL's. App-filled
 values (title, times, cover...) are sample data. The cover is a synthetic gradient, or cover=FILE (drawn at the
 widget's size, and its box average gives the window colour through mod_nowplaying.tone, as patch/nowplaying.c
-does); tint=RRGGBB is a cover's average colour given directly. page=N shows slide page N (0 cover, 1 lyrics,
-2 info; scroll=PX shows the info page's content scrolled by that many px, full draws the whole content as a taller panel). The remaining time label is shown in place of the total, as with the hook running.
+does); tint=RRGGBB is a cover's average colour given directly. page=N shows slide page N (0 cover,
+1 info; scroll=PX shows the info page's content scrolled by that many px, full draws the whole content as a taller panel). The remaining time label is shown in place of the total, as with the hook running.
 chips=A|B|C shows the playlist chips with those playlist names as patch/npchips.c lays them out (mod_nowplaying.chip_layout, the built font) under the smaller cover; checked=K
 checks chip K (the song is in that playlist). Without chips the row is hidden and the page is the stock layout (a podcast, a stream, no playlists).
 """
@@ -27,10 +27,8 @@ from mod_nowplaying import tone, tint_alpha, corner_alpha, ART_R, BG
 HSCROLL_MARGIN = 2
 W, BAR, H = 320, 30, 450
 SAMPLE = {'scrlabel_title': 'Money', 'scrlabel_artist': 'Pink Floyd', 'label_album': 'Album: The Dark Side of the Moon',
-          'label_index': '5/10', 'np_elapsed': '1:23', 'np_remaining': '-4:59',
-          # (the information page is drawn by Painter.info_page from INFO)
-          'label_lyricmsg': 'No lyrics'}
-# The information page's sample tracks (page=2, info=NAME): what stock writes (the quality line, the lines "Label:value") and the record's title, artist, album
+          'label_index': '5/10', 'np_elapsed': '1:23', 'np_remaining': '-4:59'}   # (the information page is drawn by Painter.info_page from INFO)
+# The information page's sample tracks (page=1, info=NAME): what stock writes (the quality line, the lines "Label:value") and the record's title, artist, album
 INFO = {'cd': dict(title='Money', artist='Pink Floyd', album='The Dark Side of the Moon', quality='FLAC|44.1kHz|16bit|1021kbps', genre='Progressive Rock', year='1973', size='48.92MB',
                    location='SD:/Music/Pink Floyd/The Dark Side of the Moon/05 Money.flac', badge=''),
         'hires': dict(title='Aja', artist='Steely Dan', album='Aja', quality='FLAC|96kHz|24bit|2913kbps', genre='Jazz Rock', year='1977', size='173.40MB', location='SD:/Music/Steely Dan/Aja/02 Aja.flac', badge='HI-RES'),
@@ -157,7 +155,7 @@ class Painter:
             rgb = tone(*self.cover_img.convert('RGB').resize((1, 1), Image.BOX).getpixel((0, 0)))
         win = Image.new('RGBA', (W, H), ('#%02X%02X%02X' % tuple(rgb)) if rgb else root.get('style:normal:bg_color', BG))
         self.walk(win, root, 0, 0, (0, 0, W, H), page, root)
-        if page == 2:
+        if page == MN.I_PAGE:
             tall = self.info_page(win)
             if tall: return tall
         im.alpha_composite(win, (0, BAR))

@@ -109,8 +109,8 @@ never shown, hashed, looked up or used as a key.
 - **Favorite**: Now Playing's star is the server's (`ls_favorite`); stock's handler is kept away
   with `RET_STOP` because it would write the stream address and token into the local `myfav`.
   The star follows the cache, so a refused star puts itself back.
-- **Find Cover & Lyrics** is dimmed and refuses to open ([onlineart](onlineart.md)): a stream has
-  no album key or file to write beside. Lyrics show what stock loaded (nothing for a stream).
+- **Find Cover** is dimmed and refuses to open ([onlineart](onlineart.md)): a stream has
+  no album key or file to write beside.
 - **Queue page**: `qp_stream` tests the player's class word for stock streams; a server queue is
   opened from a list class, so it is this page's.
 - **Info page**: File Size and Location show the server size (`sba_rec_size`) and address, never
@@ -118,7 +118,7 @@ never shown, hashed, looked up or used as a key.
 - **Recently Played**: `recent_note` skips a record whose path is a stream address, so the
   credential never reaches the card.
 - **Stock's play history**: `add_playrecord` would write the stream record (with the token) into
-  `recentplay` and `oftenplay`. `jal sbs_play_record` ([payload](payload.md) hook 28) skips a
+  `recentplay` and `oftenplay`. `jal sbs_play_record` ([payload](payload.md) hook 27) skips a
   record whose path is an http address (the test is the path alone) and calls stock for
   everything else, and always with the kill switch.
 - **Reboot**: stock tests the saved playing file with `access`, which a stream address fails, so

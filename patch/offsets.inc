@@ -543,7 +543,7 @@
 #define NPI_TITLE_LH 24
 #define NPI_TAP_PX 10
 #define NPI_FADE 16
-#define NPI_PAGE 2
+#define NPI_PAGE 1
 #define NP_SCRIM_Y 8
 #define NP_SCRIM_H 324
 #define NP_SCRIM_ALPHA 128
@@ -583,85 +583,11 @@
 #define EVT_WINDOW_CLOSE 0x12e /* the window manager's close event, before the window is destroyed (the pull-down binds stock's 0x4750ec to it at 0x475f94) */
 #define NP_BAR_STOCK 0xff000000u
 #define NP_BAR_LUM_MAX 119000000u
-/* The lyrics page (patch/lyrics.c, docs/modules/lyrics.md). The view np_lyrics is LY_W x LY_VIEW_H (tools/mod_nowplaying.py LYR_*: the stock list's rectangle);
- * the current line's top is LY_ANCHOR (0.35 of the view) down it. The text is LY_FONT px, left aligned, in a label LY_W wide (the page's 28 px margin each side). A text row is LY_LINE_H px (the font plus the style's `spacer`, tools/mod_nowplaying.py LYR_SPACER: AWTK's own row pitch inside a wrapped label), a line has 1..LY_LINES_MAX of them (a wrapped line) and LY_GAP below. A line of only Latin, Greek and Cyrillic takes the bold face (font file lyrics.ttf), any other line the default font (AWTK has no per-glyph fallback).
- * The labels are a pool of LY_POOL (slot = line % LY_POOL; a view touches at most 6 lines of the smallest pitch, 9 with the one above and below). Lines are read from the stock rows
- * (at most LY_MAX; each row's int property "lrc_time" and its text, LY_BUF bytes). A move of the anchored line is a damped spring of LY_SPRING_MS per line (a table of 65 entries, overshoot cut at LY_OVERSHOOT_MAX px), each line starting LY_DELAY_MS
- * (shrinking 20/21 a line) after the one before, in LY_FRAME_MS steps; a move over LY_SNAP_LINES lines jumps. The window of lines laid out round the anchor is LY_POOL, those
- * further than LY_OFF_MAX px are not measured (4 x LY_VIEW_H, the most an offset can be, ly_move: a move of LY_SNAP_LINES lines of LY_LINES_MAX rows is 929 px, and a line that was on the screen has to stay laid out until its spring has taken it out). Touch: a vertical drag over LY_TAP_PX scrolls, LY_IDLE_MS after the last touch the lines come back, a tap under LY_TAP_PX (not within
- * LY_COAST_MS of a started move) seeks (seek_time) and the tick leaves the lines alone for LY_HOLD_MS. Opacity table 1.0 / 0.45 / 0.32 / 0.24 / 0.18, times an edge factor over the last LY_FADE px at the top and bottom of the view. LY_FIT_W (LY_W less the style's 2 px margins each side) is what a one-row line may measure, LY_ROW_W (one less: stock's wrap check adds 1 px) what a row of a broken line may (ly_break). A line past LY_LINES_MAX rows is cut and ends in LY_MARK (U+2026). An anchored line of more than three rows sits higher (ly_anchor): the next line's first row ends LY_ANCHOR_ROOM px above the view's bottom, the line's top not above LY_ANCHOR_MIN. get_playtime is the stock call the lyric timers compare "lrc_time" with (0x5385e0). */
-#define LY_W 264
-#define LY_VIEW_H 244
-#define LY_ANCHOR 85
-#define LY_FONT 30
-#define LY_LINE_H 34
-#define LY_GAP 12
-#define LY_FADE 56
-#define LY_BROWSE_OP 153
-#define LY_LINES_MAX 6
-#define LY_ANCHOR_MIN 20
-#define LY_ANCHOR_ROOM 8
-#define LY_MARK "\xe2\x80\xa6"
-#define LY_POOL 20
-#define LY_MAX 400
-#define LY_BUF 256
-#define LY_FRAME_MS 40
-#define LY_SPRING_MS 640
-#define LY_OVERSHOOT_MAX 6
-#define LY_DELAY_MS 50
-#define LY_SNAP_LINES 4
-#define LY_OFF_MAX 976
-/* The idle lyrics page (patch/idlelyrics.c, docs/modules/idlelyrics.md; tools/pod_ui.py build_idlelyrics_page reads these): a fullscreen 320 x 480 window (no status bar). Header IL_HEAD_H high: the cover IL_ART px at
- * (IL_ART_X, IL_ART_Y) with IL_ART_R px corners (the mini bar's mb_art_* machinery at another size), the title (IL_TITLE_PX) and the artist (IL_ARTIST_PX) IL_TEXT_W wide from IL_TEXT_X, centred on the cover
- * with a 23 px line pitch (a size up from the mini bar's 17 / 16 px at 21). The lyrics view np-lyrics-like: IL_BOX_X, IL_BOX_Y, LY_W x IL_BOX_H (the engine's anchor is 0.35 of it, ly_retarget); the hint IL_HINT_PX px
- * when there are no lyrics. IL_TICK_MS: the page timer; IL_FIRST_MS: its first tick. */
-#define IL_W 320
-#define IL_H 480
-#define IL_HEAD_H 88
-#define IL_ART 56
-#define IL_ART_R 8
-#define IL_ART_X 28
-#define IL_ART_Y 20
-#define IL_TEXT_X 96
-#define IL_TEXT_W 196
-#define IL_TITLE_Y 25
-#define IL_TITLE_H 24
-#define IL_TITLE_PX 19
-#define IL_ARTIST_Y 49
-#define IL_ARTIST_H 22
-#define IL_ARTIST_PX 17
-#define IL_BOX_X 28
-#define IL_BOX_Y 96
-#define IL_BOX_H 372
-#define IL_HINT_PX 20
-#define IL_TICK_MS 500
-#define IL_FIRST_MS 50
-#define LY_IDLE_MS 3000
-#define NP_IDLE_TICKS 20 /* stock's idle countdown start (NP_IDLE_COUNT): 20 ticks of 500 ms */
-#define LY_TAP_PX 10
-#define LY_COAST_MS 200
-#define LY_HOLD_MS 1000
-#define LY_FIT_W 260
-#define LY_ROW_W 259
-#define LY_MISS_MAX 20
 /* The window "stage" from which a widget's style can be resolved: window_base_on_event's EVT_WINDOW_WILL_OPEN (0x12a) stores 2 (@0x676bb8, @0x676bc8), loads the
- * window's own theme (styles/playing_page.bin, where np_lyric_style lives) and resolves every widget's style (widget_update_style_recursive @0x676bd4). Stock
- * dispatches that event from an idle, so after playing_page_init (our np_start) has returned. widget_use_style resolves the new style only in an opened window
+ * window's own theme and resolves every widget's style (widget_update_style_recursive @0x676bd4). Stock
+ * dispatches that event from an idle, so after a page's init has returned. widget_use_style resolves the new style only in an opened window
  * (stage 3 or 5, @0x66aac0); before that and during the open animation it only marks the widget, and widget_measure_text measures in the old style. */
 #define WINDOW_STAGE_CREATED 2
-/* The interlude dots (docs/modules/lyrics.md, stage 4): LY_DOT px white circles (the image np_dot), LY_DOT_PITCH apart from x LY_DOT_X, centred on the anchor row (LY_DOT_PAD = LY_LINE_H + LY_GAP: the lines sit
- * that far below while they show) for a gap before the first line of at least LY_DOT_MIN_S seconds. Dot k fills from LY_DOT_DIM (0.25) to 255 as the k-th third of the gap (less its last fade) passes, the group breathes
- * between 255 and LY_DOT_BREATH_MIN every LY_DOT_BREATH_MS, and fades out over the last LY_DOT_FADE_MS. One LY_DOT_MS timer exists while they show and the player plays. */
-#define LY_DOT 10
-#define LY_DOT_PITCH 18
-#define LY_DOT_X 2
-#define LY_DOT_PAD 46
-#define LY_DOT_MIN_S 4
-#define LY_DOT_MS 80
-#define LY_DOT_DIM 64
-#define LY_DOT_FADE_MS 500
-#define LY_DOT_BREATH_MS 2400
-#define LY_DOT_BREATH_MIN 160
 
 /* ---------------------------------------------------------------------------
  * The mini player bar on the Home instance of the menu (patch/minibar.c, docs/modules/minibar.md; the widgets are in
@@ -857,13 +783,13 @@
 /* Now Playing's More dialog (patch/playmore.c, docs/modules/playmore.md): ui/dialog/playmore_dialog.bin is a 320 px wide
  * sheet pinned at y 130 (the stock init, @0x479d10, and its to-background handler @0x4789f0) holding list_view playmore_listview >
  * scroll_view playmore_scrollview (310 px, the scroll bar scroll_bar_m beside it, 10 px) > list_item rows, PM_ROW_H (50, the
- * list_view's item_height) high each; the asset adds the hidden rows pod_more, pod_back, pod_goep, pod_art, pod_sleep and pod_lyr. The payload shows PM_PAGE_N rows (page 1),
+ * list_view's item_height) high each; the asset adds the hidden rows pod_more, pod_back, pod_goep, pod_art and pod_sleep. The payload shows PM_PAGE_N rows (page 1),
  * or PM_PAGE2_N (page 2) at a time and puts the sheet, as high as they are, on the bottom of the 480 px screen (the stock 130 + 350 ends there too). */
 #define PM_ROW_H 50
-#define PM_PAGE_N 5               /* page 1's rows (Look up album, Look up artist, Add to playlist, Lyrics Mode, More; the asset's pod_goep, Go to Podcasts, is the episode's first row): the sheet is that high (PM_ROW_H x) */
+#define PM_PAGE_N 4               /* page 1's rows (Look up album, Look up artist, Add to playlist, More; the asset's pod_goep, Go to Podcasts, is the episode's first row): the sheet is that high (PM_ROW_H x) */
 #define PM_PAGE_EP_N 2            /* page 1 of a podcast episode (Go to Podcasts, More) */
-#define PM_PAGE_BOOK_N 2          /* page 1 of an audiobook part (Lyrics Mode, More) */
-#define PM_PAGE2_N 6              /* page 2's rows (the back header, Speed, Sleep Timer, A-B repeat, Find Cover & Lyrics, Delete) */
+#define PM_PAGE_BOOK_N 1          /* page 1 of an audiobook part (More) */
+#define PM_PAGE2_N 6              /* page 2's rows (the back header, Speed, Sleep Timer, A-B repeat, Find Cover, Delete) */
 #define PM_PAGE_MAX 6             /* the tallest page's rows */
 #define PM_SCREEN_H 480
 #define PM_DIALOG_W 320

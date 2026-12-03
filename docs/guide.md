@@ -52,17 +52,17 @@ example, in Albums you can switch between grid and list or sort by title, artist
 
 ## Control playback
 
-![Now Playing, lyrics and an album](screenshots/playback.jpg)
+![Now Playing and an album](screenshots/playback.jpg)
 
-*From left: Now Playing, lyrics and an album's songs.*
+*Now Playing and an album's songs.*
 
 ### Open Now Playing
 
 Tap the mini player's cover on Home, or tap the Now Playing button in a page's top bar. On Now Playing:
 
 - Use the centre button to pause or resume, and the buttons beside it to skip tracks.
-- Swipe across the cover to see lyrics, then swipe again for song details.
-- Tap **…** for more options, including Lyrics Mode and the Sleep Timer.
+- Swipe across the cover for song details.
+- Tap **…** for more options, including the Sleep Timer.
 
 ### Choose what plays next
 
@@ -87,7 +87,7 @@ Open **Settings** on the main menu to change the player. A few places to start:
 
 - **Home Screen:** choose which items appear on Home and in Extras.
 - **Playback → EQ:** adjust the sound or choose a preset.
-- **Now Playing:** change the idle display or lyrics size.
+- **Now Playing:** turn the idle display on or off.
 - **Appearance:** choose an accent colour and customize Control Center.
 
 To return to Shanling Home, open **Settings → Developer → Startup → Open Shanling Home**. Tap the

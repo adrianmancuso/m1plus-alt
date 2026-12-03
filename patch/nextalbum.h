@@ -39,4 +39,4 @@ void na_set_cur(unsigned key); /* the album now playing (na_end moves it on afte
 unsigned na_cur(void);
 int na_active(void); /* 1 while a source is held */
 int na_end(
-    void); /* hook 26 (mclNextSong's List play end): 1 when the next album's tracks were appended to the queue that just ended, 0 for stock's own end */
+    void); /* hook 25 (mclNextSong's List play end): 1 when the next album's tracks were appended to the queue that just ended, 0 for stock's own end */

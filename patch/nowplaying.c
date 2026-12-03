@@ -34,7 +34,6 @@
 #include "home.h"
 #include "i18n.h"
 #include "common.h"
-#include "lyrics.h"
 #include "sbsrc.h" /* sba_now_cover, sba_rec_track, sba_rec_size, sba_url, sba_gen; lib_nd and ls_favorite for the star */
 #include "entries.h"
 #define NP_ONCE_MS 30 /* the one-shot decode after a track change seen by the cover's paint */
@@ -440,16 +439,6 @@ static void np_cover(void) {
         np_set_color(tone);
         m1_tone_put(album, tone);
     }
-}
-
-/* The idle lyrics page's (patch/idlelyrics.c) view of this page: its window, 0 when it has none (the page then does not open), and the colour the window has (a color_t word) once the cover's tone has been looked
- * at again: this page's own tick does not run while another window covers it, so the idle page asks. np_cover compares the cheap signature and does no work for a track it has seen. */
-void *np_window(void) { return np.win; }
-
-unsigned np_idle_color(void) {
-    if (!np.win) return NP_NEUTRAL | 0xff000000u;
-    np_cover();
-    return np.color | 0xff000000u;
 }
 
 /* np_elapsed and np_remaining are the visible labels while the player gives a length, label_playtime and label_playlen
@@ -1026,7 +1015,7 @@ __attribute__((noinline)) void np_info_scroll(int off) {
     np_flow();
 }
 
-/* DOWN, MOVE, UP and ABORT of np_i_scroll (listeners, as the lyrics page's: they never answer RET_STOP, so the slide view sees every event). A vertical drag of NPI_TAP_PX or more scrolls the content with the finger;
+/* DOWN, MOVE, UP and ABORT of np_i_scroll (listeners: they never answer RET_STOP, so the slide view sees every event). A vertical drag of NPI_TAP_PX or more scrolls the content with the finger;
  * a sideways one is the slide view's page swipe, and a tap does nothing. */
 static int np_on_info_touch(void *ctx, void *e) {
     int type, x, y;
@@ -1270,7 +1259,6 @@ static void np_work(void) {
     np_cover();
     np_time();
     np_info();
-    ly_tick(); /* the lyrics page (patch/lyrics.c) */
     np_fav_sync();
     np_mode_sync();
     nc_tick(); /* the playlist chips (patch/npchips.c) */
@@ -1292,7 +1280,6 @@ static int np_tick(const void *timer) {
 /* The page is over (or replaced): the timer goes, the status bar is black again, the state is cleared. */
 static void np_stop(void) {
     np_bar_black();
-    ly_stop();
     nc_stop();
     m1_timer_stop(&np.timer);
     if (np.sbmp) bitmap_destroy(np.sbmp);
@@ -1321,7 +1308,6 @@ static int np_on_foreground(void *ctx, void *e) {
     if (!np.win || ctx != np.win) return RET_OK;
     np.relay = NP_RELAY; /* the info page is laid out again (a language or font change meanwhile) */
     np_info_scroll(0); /* and starts at the top */
-    ly_refresh(); /* a lyrics text size changed in Settings is laid out now */
     nc_refresh(); /* the playlists are read again (one may have been made, renamed or deleted meanwhile) */
     np_work(); /* the page is current when it reappears (fg still 0: a new colour tints the bar once, below) */
     /* the mode button's picture follows the play mode: stock sets it only in its own click handler, so a mode set on the Queue page (or elsewhere) is shown now */
@@ -1370,7 +1356,6 @@ static void np_start(void *win) {
         widget_on(art, EVT_AFTER_PAINT, np_on_art_paint, (void *)0);
     }
     m1_bind(win, "btn_queue", np_on_queue, (void *)0);
-    ly_start(win);
     if (np.irow && np.ihead) { /* the content's touch and fades */
         void *sc = np.iw[NI_SCROLL];
         widget_on(sc, EVT_POINTER_DOWN, np_on_info_touch, sc);

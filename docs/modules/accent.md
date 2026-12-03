@@ -56,8 +56,7 @@ Red `#FF453A`, Orange `#FF9F0A`, Green `#30D158`, Teal `#40C8E0`, Purple `#BF5AF
 | slider fill, progress fills, picker check, playing wave marker | the accent |
 | **never accent** | chevrons, secondary text, the navbar, body text, card backgrounds |
 
-Cover-tinted pages (Now Playing, album page, Podcasts Show page, Daily Mix, Radio Now Playing, idle
-lyrics) keep their cover background exactly; their controls (progress fill, wave) may take the
+Cover-tinted pages (Now Playing, album page, Podcasts Show page, Daily Mix, Radio Now Playing) keep their cover background exactly; their controls (progress fill, wave) may take the
 accent. This holds in Light too, and under a riso scheme by day Now Playing and the cover pages use
 the neutral tone instead of the cover's.
 
@@ -175,7 +174,7 @@ Stock pages using `btn_tab_style` / `btn_tablerow_style` press in the accent.
 
 Still neutral on purpose: on-states drawn as light grey (Queue lit, selected chip, segmented
 thumb, keyboard shift), navbar glyphs, chevrons, text, hairlines, card backgrounds, the keyboard,
-lyrics, the Wi-Fi bars and spinner, the stock pages' 40 px icons, the EQ cards' tracks and grid.
+the Wi-Fi bars and spinner, the stock pages' 40 px icons, the EQ cards' tracks and grid.
 
 ## Background
 
@@ -189,7 +188,7 @@ lyrics, the Wi-Fi bars and spinner, the stock pages' 40 px icons, the EQ cards' 
   the exempt windows do not. The black fades `np_tint`, `np_scrim`, `ah_tint` are not tinted.
 - Tinted + Neutral is Black: Tinted needs an accent.
 - **Cover-tinted pages are left by window, not by colour.** While the top main window is Now
-  Playing, the idle lyrics page, the Daily Mix page, an album page showing a tone, or a Show page,
+  Playing, the Daily Mix page, an album page showing a tone, or a Show page,
   the wash applies to no colour (`pal_cover_page`). The accent roles and images still apply. A
   window opened over a page follows its own name. Why not a colour registry: a cover that averaged
   a grey would leave that grey untinted on other pages.

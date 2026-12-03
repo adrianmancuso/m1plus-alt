@@ -9,7 +9,7 @@
 
 Our own lock screen: a restyled stock page (large glass card, or a mini player like Home's), a short
 localised date, a wallpaper picker and a Lock Screen settings page that replaces stock's. Payload
-hook 25 (`screensaver_page_init`, stock-first, [payload](payload.md)) and a tap-only redirect on the
+hook 24 (`screensaver_page_init`, stock-first, [payload](payload.md)) and a tap-only redirect on the
 Display page's Lock Screen row.
 
 ## Page asset
@@ -88,7 +88,7 @@ Playing's `img_playcover` are both 264 and drawn 1:1 (`mod_nowplaying` asserts t
 else = the large card (default). The payload only reads it (`set_read`, once per lock screen init), so
 a change applies the next time the lock screen opens; there is no tap or gesture on the cover.
 
-The init hook (hook 25) runs stock's init completely and returns its result. Only for `RET_OK`, a
+The init hook (hook 24) runs stock's init completely and returns its result. Only for `RET_OK`, a
 window, no `/mnt/mmc/m1plus-off` and a file of `1` does it look up the six stock widgets
 (`view_bottomview`, `view_img_icon`, `view_scrlabel_title/artist`, `btn_play`, `btn_next`); when all
 exist it moves and resizes them to the Home bar's layout ([minibar](minibar.md); numbers `LK_*` and
@@ -166,7 +166,7 @@ Four cards:
 Show Time and Custom Wallpaper have our own short labels in 13 languages (stock's texts did not fit
 their rows). The rows are not dimmed when Enable is off: a wallpaper chosen now applies the next time
 the lock screen opens. Ids: pages `LOCK_PAGE`, `LOCKWALL_PAGE`, `LOCKSTYLE_PAGE`, `LOCKINFO_PAGE`;
-hooks 25 and `hook_lock_row`.
+hooks 24 and `hook_lock_row`.
 
 `lk_layout()` reads `lockscreen-layout`; `lk_layout_set()` writes `0\n` or `1\n` atomically
 (`home_write_atomic`), and the check moves only after a successful write. The checks and the Player

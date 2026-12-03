@@ -200,22 +200,14 @@ TEXT = dict([
        'Una mezcla nueva al abrir Inicio', 'Un nuovo mix alla prossima apertura', 'มิกซ์ใหม่เมื่อเปิดหน้าหลักครั้งถัดไป', 'Nowy miks przy następnym otwarciu', 'Новый микс при следующем открытии', 'Новий мікс при наступному відкритті'),
     _t('New mix when Home opens', '主屏幕打开时生成新精选', '主畫面開啟時產生新精選', 'ホームを開くと新しいミックス', '홈을 열면 새 믹스', "Nouveau mix à l'ouverture", 'Neuer Mix beim Öffnen',
        'Nueva mezcla al abrir Inicio', "Nuovo mix all'apertura", 'มิกซ์ใหม่เมื่อเปิดหน้าหลัก', 'Nowy miks po otwarciu', 'Новый микс при открытии', 'Новий мікс при відкритті'),
-    # Settings > Now Playing > Idle Display (patch/bigcover.c, docs/modules/bigcover.md "Idle view")
+    # Settings > Now Playing > Idle Display, a switch (patch/bigcover.c, docs/modules/bigcover.md "Idle view")
     _t('Idle Display', '空闲显示', '閒置顯示', '待機表示', '대기 화면', 'Affichage veille', 'Ruheanzeige',
        'Vista reposo', 'Vista inattiva', 'แสดงขณะว่าง', 'Ekran czuwania', 'Экран простоя', 'Заставка'),
-    _t('Album Cover', '专辑封面', '專輯封面', 'アルバムカバー', '앨범 커버', 'Pochette', 'Albumcover',
-       'Portada', 'Copertina', 'ปกอัลบั้ม', 'Okładka', 'Обложка', 'Обкладинка'),
     _t('Shown after 10 seconds on Now Playing.', '在正在播放界面停留10秒后显示。', '在正在播放畫面停留10秒後顯示。', '再生画面で10秒後に表示されます。', '지금 재생 화면에서 10초 후 표시됩니다.', "Affichée après 10 s sur Lecture en cours.", 'Nach 10 Sekunden auf „Jetzt läuft“.',
        'Se muestra tras 10 s en Reproduciendo.', 'Mostrata dopo 10 secondi in Riproduzione.', 'แสดงหลัง 10 วินาทีในหน้ากำลังเล่น', 'Pokazywane po 10 s na ekranie odtwarzania.', 'Через 10 с на экране «Сейчас играет».', 'Через 10 секунд на екрані «Зараз грає».'),
-    # Settings > Now Playing > Lyrics Text Size (patch/lyrics.c, docs/modules/lyrics.md "Text size"); machine translations, unreviewed
-    _t('Lyrics Text Size', '歌词字号', '歌詞字級', '歌詞の文字サイズ', '가사 글자 크기', 'Taille du texte', 'Songtext-Größe',
-       'Tamaño texto', 'Dimensione testo', 'ขนาดเนื้อเพลง', 'Rozmiar tekstu', 'Текст песен', 'Текст пісень'),
-    _t('Small', '小', '小', '小', '작게', 'Petite', 'Klein',
-       'Pequeño', 'Piccolo', 'เล็ก', 'Mały', 'Мелкий', 'Малий'),
+    # the Crossfeed picker's middle value (XFEED_VALUES)
     _t('Medium', '中', '中', '中', '보통', 'Moyenne', 'Mittel',
        'Medio', 'Medio', 'กลาง', 'Średni', 'Средний', 'Середній'),
-    _t('Large', '大', '大', '大', '크게', 'Grande', 'Groß',
-       'Grande', 'Grande', 'ใหญ่', 'Duży', 'Крупный', 'Великий'),
     # The Wi-Fi page (patch/wifipage.c, docs/modules/wifi.md): the group headers, Other..., the toasts and the Bluetooth question
     _t("Enterprise isn't supported yet", '暂不支持企业级网络', '暫不支援企業級網路', 'エンタープライズは未対応です', '엔터프라이즈는 아직 지원되지 않음', 'Entreprise : pas encore pris en charge', 'Enterprise wird noch nicht unterstützt',
        'Empresarial aún no es compatible', 'Enterprise non ancora supportato', 'ยังไม่รองรับเครือข่ายองค์กร', 'Enterprise nie jest jeszcze obsługiwane', 'Корпоративные сети пока не поддерживаются', 'Корпоративні мережі ще не підтримуються'),
@@ -1279,19 +1271,13 @@ TEXT = dict([
        'Más', 'Altro', 'เพิ่มเติม', 'Więcej', 'Ещё', 'Ще'),
     _t('Speed', '倍速', '倍速', '再生速度', '재생 속도', 'Vitesse', 'Tempo',
        'Velocidad', 'Velocità', 'ความเร็ว', 'Prędkość', 'Скорость', 'Швидкість'),
-    # Now Playing's More sheet: the row that opens the full-screen lyrics page (patch/idlelyrics.c, docs/modules/idlelyrics.md)
-    _t('Lyrics Mode', '歌词模式', '歌詞模式', '歌詞モード', '가사 모드', 'Mode paroles', 'Songtextmodus',
-       'Modo letra', 'Modalità testo', 'โหมดเนื้อเพลง', 'Tryb tekstu', 'Режим текста', 'Режим тексту'),
     # Now Playing's More sheet while an episode plays: the row that opens the Podcasts page (patch/podcasts.c podcasts_go)
     _t('Go to Podcasts', '前往播客', '前往 Podcast', 'ポッドキャストへ移動', '팟캐스트로 이동', 'Aller aux podcasts', 'Zu Podcasts',
        'Ir a pódcasts', 'Vai ai podcast', 'ไปที่พอดแคสต์', 'Przejdź do podcastów', 'К подкастам', 'До подкастів'),
-    # Now Playing's More sheet (page 2): the row that opens Find Cover & Lyrics (patch/onlineart.c, docs/modules/onlineart.md); the page's own title is the same text
-    _t('Cover & Lyrics', '封面和歌词', '封面和歌詞', 'ジャケットと歌詞', '커버 및 가사', 'Pochette et paroles', 'Cover & Songtext',
-       'Portada y letra', 'Copertina e testo', 'ปกและเนื้อเพลง', 'Okładka i tekst', 'Обложка и текст', 'Обкладинка і текст'),
-    _t('Covers', '封面', '封面', 'ジャケット', '커버', 'Pochettes', 'Cover', 'Portadas', 'Copertine', 'ปก', 'Okładki', 'Обложки', 'Обкладинки'),
-    _t('Lyrics', '歌词', '歌詞', '歌詞', '가사', 'Paroles', 'Songtext', 'Letra', 'Testo', 'เนื้อเพลง', 'Tekst', 'Текст', 'Текст'),
+    # Now Playing's More sheet: the row that opens Find Cover (patch/onlineart.c, docs/modules/onlineart.md); the page's own title is the same text
+    _t('Find Cover', '查找封面', '尋找封面', 'ジャケットを検索', '커버 찾기', 'Chercher la pochette', 'Cover suchen', 'Buscar portada', 'Cerca copertina', 'ค้นหาปก',
+       'Znajdź okładkę', 'Найти обложку', 'Знайти обкладинку'),
     _t('Saving…', '正在保存…', '正在儲存…', '保存中…', '저장 중…', 'Enregistrement…', 'Wird gespeichert…', 'Guardando…', 'Salvataggio…', 'กำลังบันทึก…', 'Zapisywanie…', 'Сохранение…', 'Збереження…'),
-    _t('Synced', '同步', '同步', '同期', '동기화', 'Synchro', 'Synchron', 'Sincr.', 'Sincr.', 'ซิงค์', 'Synchr.', 'Синхр.', 'Синхр.'),
     _t('Use This Cover', '使用此封面', '使用此封面', 'このジャケットを使用', '이 커버 사용', 'Utiliser cette pochette', 'Dieses Cover verwenden', 'Usar esta portada', 'Usa questa copertina', 'ใช้ปกนี้',
        'Użyj tej okładki', 'Выбрать обложку', 'Вибрати обкладинку'),
     _t('Replace Cover', '替换封面', '取代封面', 'ジャケットを置き換え', '커버 바꾸기', 'Remplacer la pochette', 'Cover ersetzen', 'Reemplazar portada', 'Sostituisci copertina', 'แทนที่ปก',
@@ -1378,19 +1364,11 @@ TEXT = dict([
        'Télécharger %s (55 Mo) ? Remplace update.bin sur la carte.', '%s laden (55 MB)? Ersetzt update.bin auf der Karte.', '¿Bajar %s (55 MB)? Reemplaza update.bin en la tarjeta.',
        'Scaricare %s (55 MB)? Sostituisce update.bin sulla scheda.', 'ดาวน์โหลด %s (55 MB) หรือไม่ จะแทนที่ update.bin บนการ์ด', 'Pobrać %s (55 MB)? Zastąpi plik update.bin na karcie.',
        'Скачать %s (55 МБ)? Заменит update.bin на карте.', 'Скачати %s (55 МБ)? Замінить update.bin на картці.'),
-    # Find Cover & Lyrics' empty and failed states: a title, one or two lines under it, and the Try Again pill (docs/modules/onlineart.md). The failure titles are the Podcasts' words (No Wi-Fi ... Not enough memory).
-    _t('No Lyrics Found', '未找到歌词', '未找到歌詞', '歌詞が見つかりません', '가사를 찾을 수 없음', 'Aucune parole trouvée', 'Kein Songtext gefunden', 'No se encontró la letra', 'Nessun testo trovato',
-       'ไม่พบเนื้อเพลง', 'Nie znaleziono tekstu', 'Текст не найден', 'Текст не знайдено'),
+    # Find Cover's empty and failed states: a title, one or two lines under it, and the Try Again pill (docs/modules/onlineart.md). The failure titles are the Podcasts' words (No Wi-Fi ... Not enough memory).
     _t('No Covers Found', '未找到封面', '未找到封面', 'ジャケットが見つかりません', '커버를 찾을 수 없음', 'Aucune pochette trouvée', 'Keine Cover gefunden', 'No se encontraron portadas', 'Nessuna copertina trovata',
        'ไม่พบปก', 'Nie znaleziono okładek', 'Обложки не найдены', 'Обкладинки не знайдено'),
-    _t('Lyrics Service Busy', '歌词服务繁忙', '歌詞服務繁忙', '歌詞サービスが混雑中', '가사 서비스 혼잡', 'Service de paroles occupé', 'Songtext-Dienst ausgelastet', 'Servicio de letras ocupado',
-       'Servizio testi occupato', 'บริการเนื้อเพลงไม่ว่าง', 'Usługa tekstów zajęta', 'Сервис текстов занят', 'Сервіс текстів зайнятий'),
     _t('Cover Service Busy', '封面服务繁忙', '封面服務繁忙', 'ジャケットサービスが混雑中', '커버 서비스 혼잡', 'Service de pochettes occupé', 'Cover-Dienst ausgelastet', 'Servicio de portadas ocupado',
        'Servizio copertine occupato', 'บริการปกไม่ว่าง', 'Usługa okładek zajęta', 'Сервис обложек занят', 'Сервіс обкладинок зайнятий'),
-    _t('LRCLIB is under heavy load. Try again in a moment.', 'LRCLIB 负载过高，请稍后再试。', 'LRCLIB 負載過高，請稍後再試。', 'LRCLIB は混み合っています。しばらくしてからお試しください。',
-       'LRCLIB 부하가 높습니다. 잠시 후 다시 시도하세요.', 'LRCLIB est très sollicité. Réessayez dans un instant.', 'LRCLIB ist stark ausgelastet. Gleich noch einmal versuchen.',
-       'LRCLIB tiene mucha carga. Inténtalo en un momento.', 'LRCLIB è sovraccarico. Riprova tra un momento.', 'LRCLIB มีผู้ใช้หนาแน่น ลองใหม่อีกสักครู่',
-       'LRCLIB jest mocno obciążony. Spróbuj za chwilę.', 'LRCLIB перегружен. Повторите чуть позже.', 'LRCLIB перевантажений. Спробуйте за мить.'),
     _t('iTunes and Deezer are busy. Try again in a moment.', 'iTunes 和 Deezer 繁忙，请稍后再试。', 'iTunes 和 Deezer 繁忙，請稍後再試。', 'iTunes と Deezer が混み合っています。しばらくしてからお試しください。',
        'iTunes와 Deezer가 혼잡합니다. 잠시 후 다시 시도하세요.', 'iTunes et Deezer sont occupés. Réessayez dans un instant.', 'iTunes und Deezer sind ausgelastet. Gleich noch einmal versuchen.',
        'iTunes y Deezer están ocupados. Inténtalo en un momento.', 'iTunes e Deezer sono occupati. Riprova tra un momento.', 'iTunes และ Deezer ไม่ว่าง ลองใหม่อีกสักครู่',
@@ -1420,14 +1398,7 @@ TEXT = dict([
     _t('Nothing on iTunes or Deezer for this album.', 'iTunes 和 Deezer 上没有这张专辑。', 'iTunes 和 Deezer 上沒有這張專輯。', 'iTunes と Deezer にこのアルバムはありません。', 'iTunes와 Deezer에 이 앨범이 없습니다.',
        "Rien sur iTunes ni Deezer pour cet album.", 'Nichts bei iTunes oder Deezer zu diesem Album.', 'Nada en iTunes ni Deezer para este álbum.', 'Niente su iTunes o Deezer per questo album.',
        'ไม่พบอัลบั้มนี้บน iTunes หรือ Deezer', 'Brak tego albumu w iTunes i Deezer.', 'В iTunes и Deezer нет этого альбома.', 'В iTunes і Deezer немає цього альбому.'),
-    _t('LRCLIB has no lyrics for this song.', 'LRCLIB 没有这首歌的歌词。', 'LRCLIB 沒有這首歌的歌詞。', 'LRCLIB にこの曲の歌詞はありません。', 'LRCLIB에 이 곡의 가사가 없습니다.',
-       "LRCLIB n'a pas les paroles de ce titre.", 'LRCLIB hat keinen Songtext zu diesem Titel.', 'LRCLIB no tiene la letra de esta canción.', 'LRCLIB non ha il testo di questo brano.',
-       'LRCLIB ไม่มีเนื้อเพลงของเพลงนี้', 'LRCLIB nie ma tekstu tego utworu.', 'В LRCLIB нет текста этой песни.', 'В LRCLIB немає тексту цієї пісні.'),
     _t('Try Again', '再试一次', '再試一次', 'もう一度試す', '다시 시도', 'Réessayer', 'Wiederholen', 'Reintentar', 'Riprova', 'ลองอีกครั้ง', 'Ponów próbę', 'Повторить', 'Повторити'),
-    _t('Save Lyrics', '保存歌词', '儲存歌詞', '歌詞を保存', '가사 저장', 'Enregistrer les paroles', 'Songtext speichern', 'Guardar letra', 'Salva testo', 'บันทึกเนื้อเพลง', 'Zapisz tekst',
-       'Сохранить текст', 'Зберегти текст'),
-    _t('Replace Lyrics', '替换歌词', '取代歌詞', '歌詞を置き換え', '가사 바꾸기', 'Remplacer les paroles', 'Songtext ersetzen', 'Reemplazar letra', 'Sostituisci testo', 'แทนที่เนื้อเพลง', 'Zastąp tekst',
-       'Заменить текст', 'Замінити текст'),
     # a 10-Band EQ curve name (TENCURVE_NAMES) and the Background picker's Black value
     _t('Metal', '金属', '金屬', 'メタル', '메탈', 'Métal', 'Metall',
        'Metal', 'Metallo', 'โลหะ', 'Metal', 'Металл', 'Метал'),

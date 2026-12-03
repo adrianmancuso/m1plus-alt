@@ -56,9 +56,7 @@ ROWS = (
     ('mod_icons', 'GLASS[2]', 'MB_R'),
     ('mod_icons', 'RM_DOTS_PX', 'RM_DOTS_PX'),
     *[('mod_icons', n, n) for n in PA],
-    # tools/mod_nowplaying.py: the lyrics and the cover tone
-    ('mod_nowplaying', 'DOT', 'LY_DOT'),
-    ('mod_nowplaying', 'LYR_FONT', 'LY_FONT'),
+    # tools/mod_nowplaying.py: the cover tone
     ('mod_nowplaying', 'BG', 'NP_NEUTRAL', 'rgb'),
     ('mod_nowplaying', 'NP_V_MIN', 'NP_V_MIN'),
     ('mod_nowplaying', 'NP_V_MAX', 'NP_V_MAX'),

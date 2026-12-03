@@ -907,7 +907,7 @@ RM_KEYS = ('Play Next', 'Play After', 'Add to Playlist', 'Favorite', 'Get Info')
 RM_QUEUE_KEYS = ('Play Next', 'Play After', 'Remove from Queue')   # the Queue page's sheet: three rows (the same code path, patch/rowmenu.c rowmenu_bind_queue), the glass of three rows
 RM_QUEUE_GLASS = 'pc_sheet3'
 RM_GLASS = 'pc_sheet5'                                       # the sheet's glass: Now Playing's More sheet's pane, five rows high, top corners only (tools/mod_icons.py GLASS_ROWMENU)
-RM_ICON_X, RM_TEXT_X, RM_TEXT_R = 14, 48, 22                  # Now Playing's More sheet's rows (pod_lyr: the 24 px glyph at x 14, the label from x 48, ending at 298)
+RM_ICON_X, RM_TEXT_X, RM_TEXT_R = 14, 48, 22                  # Now Playing's More sheet's rows (pod_art: the 24 px glyph at x 14, the label from x 48, ending at 298)
 RM_LABEL_PX = 18
 
 
@@ -1595,33 +1595,9 @@ def build_ipod_page(page):
     return root
 
 
-# The idle lyrics page (patch/idlelyrics.c, docs/modules/idlelyrics.md; the numbers are patch/offsets.inc IL_*): a fullscreen window (320 x 480, no status bar) in the Now Playing tone (the payload sets
-# its colour) with the cover tint and the lyrics scrim over it (np_tint_idle, np_scrim_idle: insensitive images), then il_view, the touch target over the whole window (transparent; the payload paints the
-# rounded cover in its own EVT_AFTER_PAINT), the title and the artist (hscroll_labels that end in an ellipsis and never scroll, as the mini bar's), il_lyrics (the engine's box: a scroll_view of the
-# lyrics, LY_W x IL_BOX_H) and the hint (20 px #AAAAAA, hidden and insensitive until the track has no lyrics). The window takes Now Playing's theme (styles/playing_page.bin) for the lyric label styles
-# the engine names (np_lyric_style[_m|_s], np_lyric_cjk_style[_m|_s]). label_title (hidden) is the page's name for the i18n and asset tests.
-def build_idlelyrics_page(page):
-    o = OFFSETS
-    root = Widget('window', 0, 0, 0, 0, [('name', page.name), ('theme', 'playing_page'), ('fullscreen', 'true')])
-    styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#202020')
-    tint = Widget('image', 0, 0, o['IL_W'], o['IL_H'], [('name', 'img_il_tint'), ('image', 'np_tint_idle'), ('draw_type', 'default'), ('sensitive', 'false')])
-    scrim = Widget('image', 0, 0, o['IL_W'], o['IL_H'], [('name', 'img_il_scrim'), ('image', 'np_scrim_idle'), ('draw_type', 'default'), ('sensitive', 'false')])
-    view = Widget('view', 0, 0, o['IL_W'], o['IL_H'], [('name', 'il_view')])
-    for st in ('normal', 'disable', 'focused'): styled(view, (st,), 'bg_color', '#00000000')
-    title = scroll_text('il_title', o['IL_TEXT_X'], o['IL_TITLE_Y'], o['IL_TEXT_W'], o['IL_TITLE_H'], o['IL_TITLE_PX'], MB_TITLE_RGB, 'left')
-    artist = scroll_text('il_artist', o['IL_TEXT_X'], o['IL_ARTIST_Y'], o['IL_TEXT_W'], o['IL_ARTIST_H'], o['IL_ARTIST_PX'], MB_ARTIST_RGB, 'left')
-    box = Widget('scroll_view', o['IL_BOX_X'], o['IL_BOX_Y'], o['LY_W'], o['IL_BOX_H'], [('name', 'il_lyrics'), ('floating', 'false')])
-    for st in ('normal', 'disable', 'focused'): styled(box, (st,), 'bg_color', '#00000000')
-    hint = hidden(scroll_text('il_hint', o['IL_BOX_X'], o['IL_BOX_Y'], o['LY_W'], o['IL_BOX_H'], o['IL_HINT_PX'], SUB_RGB, 'center', 'No Lyrics Found'))
-    root.children = [tint, scrim, view, title, artist, box, hint,
-                     hidden(Widget('label', 36, 14, 200, 22, [('name', 'label_title'), ('style', 'navbar_label_white'), pod_i18n.text_prop(page.title)]))]
-    return root
-
-
-# Find Cover & Lyrics (patch/onlineart.c, docs/modules/onlineart.md): the stock navbar, the Search page's chip row (Covers, Lyrics) and line, then the Search page's list (list_view > scroll_view holding
-# ONE content view, oa_view, that the payload paints: the cover thumbnails of the Covers tab, the candidate rows of the Lyrics tab, a lyrics text's lines in a detail). Two details are the same window with other
-# widgets shown (hidden = visible=false and sensitive=false): the cover's confirmation (oa_dc: the larger cover painted on oa_dc_art, its texts and the pill oa_save) and the lyrics' (the header oa_dh_*, the
-# list showing the text, the pill oa_lsave). Every y of the labels is a window y (the navbar is 50 px).
+# Find Cover (patch/onlineart.c, docs/modules/onlineart.md): the stock navbar, a header (oa_dh_title: the album, or the artist, in the Search page's chip row place) and the Search page's line, then
+# the Search page's list (list_view > scroll_view holding ONE content view, oa_view, that the payload paints the cover thumbnails on). The cover's confirmation is the same window with other widgets
+# shown (hidden = visible=false and sensitive=false): oa_dc, the larger cover painted on oa_dc_art, its texts and the pill oa_save. Every y of the labels is a window y (the navbar is 50 px).
 # The empty / failed state's block over the list (patch/onlineart.c OA_ES_*, the same numbers; the payload stacks and centres what a state has on window y OA_ES_CENTRE): a 40 px glyph (the image of the state, pod_es_*),
 # the title (oa_status: white, 18 px), the explanation (oa_es_text, two lines, grey, 14 px, wrapped by the label) and the Try Again pill (oa_es_retry).
 OA_ES_CENTRE, OA_ES_ICON, OA_ES_TITLE_H, OA_ES_TEXT_H, OA_ES_TEXT_W, OA_ES_PILL_W, OA_ES_PILL_H = 260, 40, 26, 40, 260, 168, 36
@@ -1630,9 +1606,7 @@ OA_ES_TEXT_PX = 14
 # The states (patch/onlineart.c oa_es_fail / oa_es_state; test/pod/onlineartpage.py proves the payload shows exactly these; tools/preview/preview_onlineart.py draws them): name -> (glyph image, title, explanation, Try Again pill).
 # "Searching…" has only the title. The failure titles are the Podcasts' words.
 OA_ES_STATES = {
-    'lyrics busy': ('pod_es_timer', 'Lyrics Service Busy', 'LRCLIB is under heavy load. Try again in a moment.', True),
     'covers busy': ('pod_es_timer', 'Cover Service Busy', 'iTunes and Deezer are busy. Try again in a moment.', True),
-    'no lyrics': ('pod_es_music', 'No Lyrics Found', 'LRCLIB has no lyrics for this song.', False),
     'no covers': ('pod_es_image', 'No Covers Found', 'Nothing on iTunes or Deezer for this album.', False),
     'photos busy': ('pod_es_timer', 'Photo Service Busy', 'The photo service is busy. Try again in a moment.', True),   # Find Artist Photo (onlineart_open_artist): the two states of its own; the others are shared
     'no photos': ('pod_es_image', 'No Photos Found', 'No photos online for this artist.', False),
@@ -1660,9 +1634,7 @@ def oa_es_layout(glyph, text, pill):
 
 
 OA_STATUS =(16, 214, 288, OA_ES_TITLE_H, 18, INK_RGB)    # x, y, w, h, px, colour: the title of the state block
-OA_HEAD_TITLE = (16, 52, 288, 20, 17, INK_RGB)   # the lyrics detail's header, in the chip row's place
-OA_HEAD_SUB = (16, 72, 288, 15, 13, SUB_RGB)
-OA_LPILL = (16, 400, 288, 40)    # the lyrics detail's pill (window y); the text lines stop above it (OA_LY_H of patch/onlineart.c)
+OA_HEAD_TITLE = (16, PS.SE_CHIPS_Y, 288, PS.SE_CHIPS_H, 17, INK_RGB)   # the header: the album (or the title) or the artist, in the Search page's chip row place
 OA_DC = (0, NAVBAR_H, SCREEN_W, CLIENT_H - NAVBAR_H)   # the cover detail's container (window y)
 OA_DC_ART = (40, 8, 240, 240)    # the larger cover (container y)
 OA_DC_LABELS = (   # name, y (container), h, px, colour: the album, the artist, the source, the failure line
@@ -1671,8 +1643,6 @@ OA_DC_LABELS = (   # name, y (container), h, px, colour: the album, the artist, 
     ('oa_dc_source', 304, 20, 13, SUB_RGB),
     ('oa_hint', 326, 20, 14, SUB_RGB))
 OA_PILL = (16, 352, 288, 40)     # the cover detail's pill (container y)
-OA_BADGE_PX = 12
-OA_LINE_PX = 17                  # a lyrics text line
 
 
 def _oa_label(name, x, y, w, h, px, colour, align='center', text=None, valign='middle'):
@@ -1694,13 +1664,9 @@ def build_onlineart_page(page):
     root = Widget('window', 0, 0, 0, 0, [('name', page.name)])
     styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#000000')
     root.children.append(navbar(page.title))
-    # the Search page's chip row, line and list (the same numbers: tools/pod_search.py)
-    chips = Widget('view', 0, PS.SE_CHIPS_Y, SCREEN_W, PS.SE_CHIPS_H, [('name', 'oa_chips'), ('enable', 'true')])
-    for st in STATES:
-        styled(chips, (st,), 'bg_color', '#000000')
-        styled(chips, (st,), 'border_width', '0')
-    chips.children = [kb_view('oa_chip_hl', PS.SE_CHIP_X, PS.SE_CHIP_Y, 80, PS.SE_CHIP_H, PS.CHIP_ON_RGB, PS.SE_CHIP_R)]
-    root.children.append(chips)
+    # the header, then the Search page's line and list (the same numbers: tools/pod_search.py)
+    x, y, w, h, px, colour = OA_HEAD_TITLE
+    root.children.append(hidden(_oa_label('oa_dh_title', x, y, w, h, px, colour, align='left')))
     sep = Widget('view', 0, PS.SE_SEP_Y, SCREEN_W, 1, [('name', 'oa_sep'), ('sensitive', 'false')])
     styled(sep, STATES, 'bg_color', PS.SEP_RGB)
     root.children.append(sep)
@@ -1717,11 +1683,6 @@ def build_onlineart_page(page):
     root.children.append(hidden(Widget('image', (SCREEN_W - OA_ES_ICON) // 2, OA_ES_CENTRE - 100, OA_ES_ICON, OA_ES_ICON, [('name', 'oa_es_icon'), ('image', 'pod_es_info'), ('draw_type', 'center'), ('sensitive', 'false')])))
     root.children.append(hidden(_oa_label('oa_es_text', (SCREEN_W - OA_ES_TEXT_W) // 2, OA_ES_CENTRE - 20, OA_ES_TEXT_W, OA_ES_TEXT_H, OA_ES_TEXT_PX, SUB_RGB, valign='top')))
     root.children.append(_oa_pill('oa_es_retry', (SCREEN_W - OA_ES_PILL_W) // 2, OA_ES_CENTRE + 30, OA_ES_PILL_W, OA_ES_PILL_H))
-    x, y, w, h, px, colour = OA_HEAD_TITLE
-    root.children.append(hidden(_oa_label('oa_dh_title', x, y, w, h, px, colour)))
-    x, y, w, h, px, colour = OA_HEAD_SUB
-    root.children.append(hidden(_oa_label('oa_dh_sub', x, y, w, h, px, colour)))
-    root.children.append(_oa_pill('oa_lsave', *OA_LPILL))
     # the cover detail
     dc = hidden(Widget('view', *OA_DC, [('name', 'oa_dc')]))
     styled(dc, ('normal',), 'bg_color', '#000000')
@@ -1731,10 +1692,6 @@ def build_onlineart_page(page):
         dc.children.append(hidden(_oa_label(name, 16, y, SCREEN_W - 32, h, px, colour)) if name == 'oa_hint' else _oa_label(name, 16, y, SCREEN_W - 32, h, px, colour))
     dc.children.append(_oa_pill('oa_save', 16, OA_PILL[1], OA_PILL[2], OA_PILL[3]))
     root.children.append(dc)
-    # text styles only (widget_prepare_text_style), never shown; the title of the navbar is its own label_title
-    root.children += style_labels((('label_row_title', LIST_TITLE_PX, PS.TITLE_RGB), ('label_row_sub', LIST_SUB_PX, PS.SUB_RGB), ('label_chip', PS.SE_CHIP_PX, PS.CHIP_INK, 'center'),
-                                   ('label_chip_on', PS.SE_CHIP_PX, PS.CHIP_ON_INK, 'center'), ('label_badge', OA_BADGE_PX, PS.SUB_RGB, 'center'), ('label_badge_on', OA_BADGE_PX, PS.CHIP_ON_INK, 'center'),
-                                   ('label_line', OA_LINE_PX, INK_RGB)), {'label_chip_on': PS.CHIP_ON_RGB, 'label_badge': PS.SEP_RGB, 'label_badge_on': PS.CHIP_ON_RGB})
     return root
 
 
@@ -1766,7 +1723,7 @@ def build_update_page(page):
 
 
 # Release Notes (patch/relnotes.c, docs/modules/update.md "Release notes"): the stock navbar over a stock list (list_view > scroll_view + scroll bar) holding one content view the payload paints the heading and the wrapped
-# notes on, as the Find Cover & Lyrics lyrics detail does. Two hidden labels only carry the text styles (22 px white heading, 18 px light grey text). Neutral, no accent colour.
+# notes on. Two hidden labels only carry the text styles (22 px white heading, 18 px light grey text). Neutral, no accent colour.
 RN_HEAD_PX, RN_LINE_PX, RN_LINE_RGB = 22, 18, '#E6E6E6'
 RN_LOCK_LINE_PX = 20   # the Custom Wallpaper instructions' text (pod_pages.LOCKINFO_PAGE, same asset otherwise); the painter's pitch for it is 27 px (patch/relnotes.c RN_PITCH_LOCK)
 
@@ -3298,8 +3255,6 @@ def build_page(page):
         return build_dailymix_page(page)
     if page.kind == 'ipod':
         return build_ipod_page(page)
-    if page.kind == 'idlelyrics':
-        return build_idlelyrics_page(page)
     if page.kind == 'onlineart':
         return build_onlineart_page(page)
     if page.kind == 'update':

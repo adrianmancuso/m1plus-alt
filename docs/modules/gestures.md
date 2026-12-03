@@ -8,8 +8,6 @@ coasting must stop it and press nothing. The fix is one data word in AWTK's inpu
 hook: nothing of the stock text is overwritten, and it runs only for touches inside a `scroll_view`.
 That covers every stock list (`list_view > scroll_view > list_item`: Songs, the queue, Folders,
 Artists, our menu and settings lists) and the Albums grid / list. Cover Flow has its own touch layer.
-Our lyrics page has no slidable axis, so this does nothing there; its own listeners handle it
-([lyrics](lyrics.md)).
 
 ## The stock paths
 

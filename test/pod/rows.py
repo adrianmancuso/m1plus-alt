@@ -250,7 +250,6 @@ def rows_tests(expect):
     allowed |= {pod.fileoff(built, a) for a, *_ in pod.coex.EDITS}                                      # Wi-Fi and Bluetooth together: four beqz -> b (tools/coex.py)
     allowed |= {pod.fileoff(built, a) for a, *_ in pod.themeoff.EDITS}                                   # stock theme1 off: the clamp, the System page's row table and count (tools/themeoff.py)
     allowed.update(pod.fileoff(built, a) for a, _ in pod.LINEOUT_SITES)                                  # the jalr widget_set_text_utf8 of label_volume in show_sysbar_face and dropdown_showface (patch/lineout.c)
-    allowed.add(pod.fileoff(built, pod.IDLE_SITE))                                                       # the timed open's navigator_to call (patch/bigcover.c bc_timed_open)
     allowed.add(pod.fileoff(built, pod.WIFIHUB_SITE))                                                  # the All System Settings Wi-Fi row's navigator_to call (patch/wifipage.c wifi_hub_open)
     allowed.add(pod.fileoff(built, pod.BTHUB_SITE))                                                    # the All System Settings Bluetooth row's navigator_to call (patch/btpage.c bt_hub_open)
     allowed.add(pod.fileoff(built, pod.FORMAT_LAMP_SITE))                                                # on_wm_idle_status's mclGetPlayStatus call (patch/tracklamp.c tl_play_status)

@@ -1147,7 +1147,7 @@ def scrobble(ctx):
 
 
 def playrecord(ctx):
-    """Stock's play history (add_playrecord: recentplay / oftenplay) never takes a stream address: the call-site hook sbs_play_record (tools/pod.py PLAYREC_SITE, payload hook 28)."""
+    """Stock's play history (add_playrecord: recentplay / oftenplay) never takes a stream address: the call-site hook sbs_play_record (tools/pod.py PLAYREC_SITE, payload hook 27)."""
     expect = ctx.expect
     stock_demo = stock_demo_bytes()
     built = built_demo_bytes()

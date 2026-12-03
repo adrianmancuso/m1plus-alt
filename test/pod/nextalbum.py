@@ -1,5 +1,5 @@
 """Continue with Next Album (patch/nextalbum.c, docs/modules/nextalbum.md). Phase 1: the setting, the note an opener makes of the albums as shown, the page taking it, the
-arm / load / disarm sequence that keeps or drops the source, and the next key. Phase 2 (end_tests .. pin_tests): hook 26 on mclNextSong's List play end branch, with stock's
+arm / load / disarm sequence that keeps or drops the source, and the next key. Phase 2 (end_tests .. pin_tests): hook 25 on mclNextSong's List play end branch, with stock's
 own mclNextSong words executed through it. The other modules' tests (albums, coverflow, albumpage, shuffle, settings) check their own side of it with the helpers below."""
 import os
 import cdefs
@@ -282,7 +282,7 @@ def row_tests(ctx):
     expect(P.PAGES[P.NEXTALBUM_PAGE_INDEX] is N and N.title == 'Continue Playing' and [(r.label, r.action, r.arg) for r in N.rows] == [('Off', 91, DEFS['NA_OFF']), ('Next Albums', 91, DEFS['NA_ALBUMS'])]
            and all(P.row_kind(r) == 'check' for r in N.rows) and 91 in P.CHECK_ACTIONS and N.layout[-1].text.startswith('Plays the next album'), 'the picker: Off, Next Albums, a check each, the hint under them')
     expect(P.SETTING_FILES.index('playback-next-album') == P.SETTING_FILES.index('playback-eq') + 1 and FILE == '/mnt/data/m1plus/playback-next-album', 'the setting file follows playback-eq in Settings Files')
-    expect(len(P.SETTING_FILES) == 50 and P.INFO_SFOLD - P.INFO_SF == 55 and P.INFO_DUR == P.INFO_SFOLD + 1 == 71, 'Settings Files: 50 setting files (playback-shuffle-pills, library-artist-split, artists-rebuild, scrobbling, scrobble-auto, the lyrics size, podcast-directory, sample-rate-rgb, playback-mono, playback-crossfeed, battery-history, appearance-scheme, albums-show and favourite-albums too), INFO_SFOLD = INFO_SF + 55, INFO_DUR 71')
+    expect(len(P.SETTING_FILES) == 48 and P.INFO_SFOLD - P.INFO_SF == 53 and P.INFO_DUR == P.INFO_SFOLD + 1 == 69, 'Settings Files: 48 setting files (playback-shuffle-pills, library-artist-split, artists-rebuild, scrobbling, scrobble-auto, podcast-directory, sample-rate-rgb, playback-mono, playback-crossfeed, battery-history, appearance-scheme, albums-show and favourite-albums too), INFO_SFOLD = INFO_SF + 53, INFO_DUR 69')
     for loc in pod_i18n.LOCALES:
         expect(all(pod_i18n.TEXT[k][pod_i18n.table_for(loc)] for k in ('Continue Playing', 'Next Albums', 'Albums', 'Off', N.layout[-1].text)), f'the texts have a translation in {loc}')
 
@@ -375,7 +375,7 @@ def load_tests(ctx):
     expect(names and names[0] == 'na_on_load', f'sh_load_playlist calls na_on_load before anything else ({names[:3]})')
 
 
-# ======================= Phase 2: the end of the queue (hook 26) =======================
+# ======================= Phase 2: the end of the queue (hook 25) =======================
 UP = sibling('upnext')
 SHM = sibling('shuffle')
 POSW, MODEW, CLSW, SOCKW, GAPW, PREW = 0xa0abdc, 0xa0abe0, 0xa0abd8, 0xa0abec, pod.DATA['MCL_GAPLESS'][0], pod.DATA['MCL_PRELOAD'][0]   # mclNextSong's words: position, raw mode, class, hciplayer socket, Gapless byte, preload state
@@ -482,7 +482,7 @@ def queue(m): return [m.read_cstr(m.word(r + O['REC_PATH'])) for r in m.deques[m
 
 
 def advance(m, auto=1):
-    """Stock's mclNextSong(auto), its words executed through hook 26; the calls that matter (mclStop, send, mclStartPlayer), in order."""
+    """Stock's mclNextSong(auto), its words executed through hook 25; the calls that matter (mclStop, send, mclStartPlayer), in order."""
     m.calls = []; m.getcalls = []
     m.call(NEXT_SONG, a0=auto, count=60000000)
     return [x for x in m.calls if x[0] in ('mclStop', 'send', 'mclStartPlayer')]

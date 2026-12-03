@@ -3,7 +3,7 @@
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * One hook, screensaver_page_init (0x53fd44, tools/pod.py LOCKSCREEN_INIT, payload hook 25): the page's init, run by the navigator's page-init dispatcher whenever the lock screen
+ * One hook, screensaver_page_init (0x53fd44, tools/pod.py LOCKSCREEN_INIT, payload hook 24): the page's init, run by the navigator's page-init dispatcher whenever the lock screen
  * is built. It runs the stock init to completion and returns its result. Only when that result is RET_OK, the window is valid, /mnt/mmc/m1plus-off is absent and the setting file
  * reads "1", the six stock widgets of the track card (view_bottomview, view_img_icon, view_scrlabel_title, view_scrlabel_artist, btn_play, btn_next) are moved and resized to the
  * mini layout (offsets.inc LK_*, MB_*), the card gets the mb_glass image and the two labels their sizes and colours. Every widget is looked up before any geometry changes: a missing one

@@ -21,7 +21,7 @@
 #include "durations.h"
 #include "podcasts.h"
 #include "peqpage.h"
-#include "lyrics.h"
+#include "titleface.h"
 #include "batthist.h"
 
 #define BHP_CARD_GREY 28
@@ -272,7 +272,7 @@ static void bhp_pct(int k, unsigned d) {
     char num[12];
     snprintf(num, sizeof num, "~%u%%", d);
     bhp_text(bhp.sc_pct[k], num);
-    ly_title_face(bhp.sc_pct[k], num);
+    title_face(bhp.sc_pct[k], num);
 }
 
 /* The bucket boundaries (0 .. 95) of the view that fall on a local multiple of six hours, and their local hours: four of them. The zone's offset is the one at the open bucket. */
@@ -333,7 +333,7 @@ static void bhp_since(const struct bh_view *v, long now) {
     bhp_text(bhp.cap, line);
     bhp_dur(dur, sizeof dur, v->sc_total);
     bhp_text(bhp.dur, dur);
-    ly_title_face(bhp.dur, dur);
+    title_face(bhp.dur, dur);
     line[0] = 0;
     if (v->level <= 100) {
         snprintf(lvl, sizeof lvl, "%u%%", v->level);

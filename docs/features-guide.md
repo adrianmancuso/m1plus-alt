@@ -2,7 +2,7 @@
 
 [User guide](guide.md) · [Settings](settings-guide.md) · [Equalizer](equalizer-guide.md)
 
-[Radio](#radio) · [Subsonic](#subsonic) · [Lyrics Mode and Pod](#lyrics-mode-and-pod) ·
+[Radio](#radio) · [Subsonic](#subsonic) · [Find Cover and Pod](#find-cover-and-pod) ·
 [Podcasts](#podcasts) · [Audiobooks](#audiobooks) · [Search](#search) ·
 [Scrobbling](#scrobbling) · [Wi-Fi Transfer](#wi-fi-transfer)
 
@@ -83,28 +83,12 @@ with Wi-Fi connected to continue, including partially downloaded files.
 - A play queue holds up to 500 songs in list order; for a longer list it starts at the song you tapped.
 - Playlists and favorites lists hold up to 3,000 songs.
 
-## Lyrics Mode and Pod
+## Find Cover and Pod
 
-Open **Now Playing → … → Lyrics Mode** to show the lyrics full screen. To open it automatically
-after 10 idle seconds, choose it under **Settings → Now Playing → Idle Display**. Scrolling Now
-Playing's lyrics counts as activity: the countdown starts when the lyrics return to the current
-line.
+### Find Cover
 
-### Lyrics Mode
-
-Lyrics Mode fills the screen with the cover, title and artist over synchronized lyrics; there is no
-status bar.
-
-- Drag to browse the lyrics; they return to the current line after 3 seconds. Tap anywhere to close.
-- Change the size under **Settings → Now Playing → Lyrics Text Size**.
-- If a track has no lyrics, Lyrics Mode is unavailable; Idle Display opens Album Cover instead.
-
-### Cover and lyrics lookup
-
-**Cover & Lyrics** (Now Playing → … → More → Cover & Lyrics, needs Wi-Fi) looks up the playing
-album's covers (iTunes, then Deezer) and its lyrics (LRCLIB). Tap a cover to use it for the album
-everywhere; Save Lyrics writes `<song>.lrc` next to the song (Replace Lyrics when one is there).
-The playing song shows saved lyrics at once.
+**Find Cover** (Now Playing → … → More → Find Cover, needs Wi-Fi) looks up the playing album's
+covers (iTunes, then Deezer). Tap a cover to use it for the album everywhere.
 
 ### Pod
 
@@ -230,7 +214,7 @@ Split such books into parts or chapters first.
   in the part you were listening to; tapping a part plays from it to the end of the book.
 - **… → Playback Speed** cycles through 1x, 1.25x, 1.5x and 2x. The playing part shows a wave icon.
 - While a part plays, Now Playing hides the play mode button; the book plays its parts in order.
-  Its **…** offers Lyrics Mode and More.
+  Its **…** offers More.
 
 ### Find and download LibriVox books
 

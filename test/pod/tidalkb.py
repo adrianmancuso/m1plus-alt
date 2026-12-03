@@ -1,4 +1,4 @@
-"""Our keyboard embedded in the stock Tidal > Search page (patch/tidalkb.c, docs/modules/tidalkb.md, payload hook 27, tools/pod.py TIDALKB_SITE, tools/pod_ui.py add_tidal_keyboard).
+"""Our keyboard embedded in the stock Tidal > Search page (patch/tidalkb.c, docs/modules/tidalkb.md, payload hook 26, tools/pod.py TIDALKB_SITE, tools/pod_ui.py add_tidal_keyboard).
 
 Stock's own code runs for real: the page's widget_foreach callback (0x4c1f3c, whose call to edit_set_focus is the hooked site) and the IM action handler's search routine (0x4c4740: the history
 file, the result page's two calls, the empty-text warning); the keyboard is the real payload keyboard (test/pod/keyboard.py's machine) attached with keyboard_attach to the page's window. Mocked at

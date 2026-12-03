@@ -920,7 +920,7 @@ def root_asset(ctx):
            'the empty state: the plug, Not Connected, the sentence, the Add Server pill')
     expect(f('nd_es_dl').get('tr_text') == 'Downloaded' and f('nd_es_dl').y == f('nd_es_pill').y + 36 + 12, 'the Downloaded pill sits under the Add Server pill')
     iy, ty, xy, py = __import__('pod_ui').oa_es_layout('pod_es_plug', 'text', True)
-    expect((f('nd_es_icon').y, f('nd_es_title').y, f('nd_es_text').y, f('nd_es_pill').y) == (iy, ty, xy, py), 'the block stacks as the shared one (Find Cover & Lyrics) does')
+    expect((f('nd_es_icon').y, f('nd_es_title').y, f('nd_es_text').y, f('nd_es_pill').y) == (iy, ty, xy, py), 'the block stacks as the shared one (Find Cover) does')
     bad = [w.name for w in tree.walk() if w.get('tr_text') is None and w.get('text') not in (None, '')]
     expect(not bad, f'every text is a tr_text key ({bad})')
 

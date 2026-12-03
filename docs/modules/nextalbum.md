@@ -12,7 +12,7 @@ in the order of the page that album was opened from. The row shows "Albums" rath
 Albums", so label plus value fit the 216 px between the label and the value's right edge in all 13
 languages.
 
-Two parts: the order an album was opened from, kept in memory, and the end of the queue (hook 26,
+Two parts: the order an album was opened from, kept in memory, and the end of the queue (hook 25,
 `na_end`).
 
 ## Setting
@@ -60,7 +60,7 @@ and Pod mode are not sources: they stop at the end of the queue as stock does.
 
 ## The hook
 
-Hook 26, `na_end` ([payload](payload.md)). `mclNextSong` is stock's Next: `mclAutoChange` calls it
+Hook 25, `na_end` ([payload](payload.md)). `mclNextSong` is stock's Next: `mclAutoChange` calls it
 with `a0` = 1 when a song ends, `next_music` / `change_music` with 0 for the Next key. In List play
 it plays pos + 1 if `pos < size - 1`. At the end it falls through to the folder-callback check,
 `mclStop` and `{mcl-orderstop}` (or restarts the same song for a manual Next).

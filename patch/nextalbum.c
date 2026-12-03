@@ -181,7 +181,7 @@ __attribute__((noinline)) unsigned na_cur(void) { return na.active ? na.active->
 __attribute__((noinline)) int na_active(void) { return na.active != (struct na_src *)0; }
 
 /* ---------------------------------------------------------------------------
- * The end of the queue (hook 26, tools/pod.py NEXTALBUM_SITE, the stub pod_na_site): mclNextSong's List play branch found the playing song last.
+ * The end of the queue (hook 25, tools/pod.py NEXTALBUM_SITE, the stub pod_na_site): mclNextSong's List play branch found the playing song last.
  */
 #define NA_REC_ALBUMARTIST \
     0x24 /* an artist row's album-artist string (loadAlbumList @0x4ee968 stores it for ARTIST_TYPE 1; else REC_ARTIST) */

@@ -1054,7 +1054,7 @@ def tinted_tests(ctx):
     m.on_top('home_page')
     expect(m.color(m.style(color=tone)) == teal(tone, False) != tone and m.color(m.style(color=0xff202020)) == teal(0xff202020, False) != 0xff202020, 'on any other page a dark neutral tone and #202020 are tinted like any colour')
     cover_words = [tone, 0xff202020, 0xff333333, BLACK, 0xff1e1c1c, 0xff0a0b0c, WHITE, 0xff8c8c8c] + ROLE_WORDS
-    for name in ('playing_page', 'm1plus_dailymix_page', 'm1plus_idlelyrics_page'):
+    for name in ('playing_page', 'm1plus_dailymix_page'):
         m.on_top(name)
         got = [(m.color(m.style(color=c)), m.call(PSYMS['pal_map'], a0=c, count=20000), m.call(PSYMS['ui_ink'], a0=c, count=20000)) for c in cover_words]
         want = [(teal(c, True) if c >> 24 else c, teal(c, True), teal(c, True) if c >> 24 else c) for c in cover_words]   # (a clear colour: the hooks and ui_ink skip it, pal_map does not)

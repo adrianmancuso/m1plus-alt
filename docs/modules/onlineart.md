@@ -1,29 +1,28 @@
-# Find Cover & Lyrics
+# Find Cover
 
-**Sources:** `patch/onlineart.c`, "Find Cover & Lyrics" in `patch/pcnet.c`, `patch/pcjson.c`,
+**Sources:** `patch/onlineart.c`, "Find Cover" in `patch/pcnet.c`, `patch/pcjson.c`,
 `patch/artistphoto.c`; page asset `ui/m1plus_onlineart.bin` (`build_onlineart_page` in
 `tools/pod_ui.py`). **Tests:** `test/pod/onlineart.py`, `test/pod/onlineartpage.py`,
 `test/pod/playmore.py`. **Preview:** `tools/preview/preview_onlineart.py`. **Sources of data:**
-iTunes Search API and Deezer (covers), LRCLIB (lyrics), Deezer and NetEase (artist photos).
+iTunes Search API and Deezer (covers), Deezer and NetEase (artist photos).
 
-An online lookup for the playing track: the album's cover from iTunes, then Deezer, and the
-lyrics from LRCLIB. From an artist's page the same page finds the artist's photo ("Artist
-photos" below). It is a row on page 2 of Now Playing's More sheet ([playmore](playmore.md)) and a
-page of our own. Stock's hidden "Online search" row (Baidu / Kugou / NetEase over plain HTTP)
-stays hidden and unused. No hook of its own: the row is the More dialog hook's, the network is
-the Podcasts worker's libcurl client ([network](network.md)).
+An online lookup of the playing album's cover: iTunes, then Deezer. From an artist's page the same
+page finds the artist's photo ("Artist photos" below). It is a row on page 2 of Now Playing's More
+sheet ([playmore](playmore.md)) and a page of our own. Stock's hidden "Online search" row (Baidu /
+Kugou / NetEase over plain HTTP) stays hidden and unused. No hook of its own: the row is the More
+dialog hook's, the network is the Podcasts worker's libcurl client ([network](network.md)).
 
 ## What the user sees
 
 - **The row** (More sheet, page 2, between A-B repeat and Delete): glyph `pod_ic_art` and
-  **Cover & Lyrics**. With Wi-Fi off (checked each time page 2 shows) it is dimmed and
-  insensitive. For a server track ([subsonic](subsonic.md)) it is always dimmed:
-  `onlineart_open` refuses it (`oa_track`), as there is no local album key to write a cover
-  under and no file beside which `.lrc` and `folder.jpg` go.
-- **The page** has the Search page's frame: chip row **Covers** / **Lyrics** (opens on Covers),
-  a state line, and a scrolling list. Both lookups start when the page opens; each tab keeps its
-  scroll position. The lookup runs once, on open. Back (or Now Playing) cancels what is running;
-  Back inside a detail or confirmation returns to the tabs first.
+  **Find Cover**. With Wi-Fi off (checked each time page 2 shows) it is dimmed and insensitive.
+  For a server track ([subsonic](subsonic.md)) it is always dimmed: `onlineart_open` refuses it
+  (`oa_track`), as there is no local album key to write a cover under and no folder for
+  `folder.jpg`.
+- **The page** has the Search page's frame: a header line naming what is looked up (the album, or
+  the title when there is no album tag), a state line and a scrolling list. The lookup runs once,
+  when the page opens. Back (or Now Playing) cancels what is running; Back inside the confirmation
+  returns to the list first.
 - **Covers**: thumbnails (88 px, three a row): the first six iTunes albums that have a picture,
   then Deezer's, twelve in all. **A tap saves nothing.** It opens the **confirmation**: the
   larger picture (600 px iTunes, 500 px Deezer, fetched by `pn_art_fetch`, never an upscaled
@@ -32,27 +31,17 @@ the Podcasts worker's libcurl client ([network](network.md)).
   word and shows no pill. The pill saves ("Saving…"), then the grid shows that thumbnail framed
   (current); a failed save says its word and gives the pill back. Back writes nothing, cancels a
   running fetch and removes the downloaded picture.
-- **Lyrics**: one row per LRCLIB candidate (title, then `Artist · Album · m:ss` (the exact `api/get` match first, then `api/search`
-  records by closeness of length, synced first among equals, at most 20), with a **Synced**
-  badge when it has `syncedLyrics`). A tap opens the **detail**: the full text (time tags and `[ar:]` headers removed, every
-  line wrapped, never cut with an ellipsis) and the pill **Save Lyrics** (**Replace Lyrics**
-  when `<song>.lrc` or `.LRC` exists). An existing file is never touched before that pill. The
-  saved row then wears a **Saved** badge. A failed write says "Storage unavailable" and leaves
-  the pill.
 - **Empty and failed states** are an Apple-style "content unavailable" block (glyph, title,
   explanation, optional **Try Again** pill). The states, texts and glyphs are
-  `pod_ui.OA_ES_STATES` (13 languages): searching, lyrics / covers busy, no lyrics, no covers,
-  no connection, certificate problem, certificates missing, server error, no Wi-Fi, no date, no
-  card, no memory. Failures use the Podcasts page's words. Try Again shows for busy, no
-  connection, certificate problem, server error, no Wi-Fi, no date, no card and no memory; not
-  for searching, no lyrics, no covers and certificates missing.
-- **Try Again** restarts only the selected tab's lookup (`pn_art_again(part)`); the other tab
-  keeps its results. While another job holds the slot the tab shows "Searching…" and a 250 ms
-  tick starts it when the slot is free.
-- **Busy services**: a single HTTP 503 or 429 from LRCLIB, iTunes or Deezer is `PN_OVERLOAD`
-  and shows the busy state at once, with no automatic retry. LRCLIB answers uncached queries
-  with 503 when under load, so a busy `get` skips `search`; a busy iTunes still lets Deezer run.
-  Fast failure plus a manual Try Again beats waiting 8 to 10 s.
+  `pod_ui.OA_ES_STATES` (13 languages): covers busy, no covers, no connection, certificate
+  problem, certificates missing, server error, no Wi-Fi, no date, no card, no memory, and the
+  artist photo states below. Failures use the Podcasts page's words. Try Again shows for all but
+  no covers and certificates missing.
+- **Try Again** reruns the lookup (`pn_art`, or `pn_artist` for an artist). While another job
+  holds the slot the page shows "Searching…" and a 250 ms tick starts it when the slot is free.
+- **Busy services**: a single HTTP 503 or 429 from iTunes or Deezer is `PN_OVERLOAD` and shows the
+  busy state at once, with no automatic retry; a busy iTunes still lets Deezer run. Fast failure
+  plus a manual Try Again beats waiting 8 to 10 s.
 
 ## Services
 
@@ -65,15 +54,11 @@ off. The user agent is `M1PlusMusic/1.0 (https://github.com/imfing/m1plus-mod)`.
 | Covers 2 | `api.deezer.com/search/album?limit=8&q=<artist album>`; up to `PN_ART_MAX` 12 covers in all |
 | Thumbnails | each result's address, one after another, at most 256 KB, kept in `/mnt/mmc/.m1plus/art/` |
 | Larger picture | `pn_art_full`: iTunes `100x100bb` becomes `600x600bb`, Deezer `250x250-` becomes `500x500-`; at most 3 MB |
-| Lyrics 1 | `lrclib.net/api/get?track_name=&artist_name=[&album_name=][&duration=<s>]` |
-| Lyrics 2 | `lrclib.net/api/search?track_name=&artist_name=` (unless `get` failed on the network); records of either answer with synced or plain lyrics are candidates, up to `PN_LYR_MAX` 20 |
 
-- The `duration` is the track's length in seconds. The term is `artist album` (the title when there is no album tag), each field cut at 95 bytes
+- The term is `artist album` (the title when there is no album tag), each field cut at 95 bytes
   on a character boundary, URL-encoded UTF-8 (`pn_urlenc`). iTunes gets no country.
 - Answers are read into the 96 KB Podcasts buffer and taken apart by the bounded extractors of
-  `patch/pcjson.c` (no recursion, no allocation). A lyrics text over `PN_LRC_CAP` 48 KB ends at
-  its last whole line.
-- The lyrics detail wraps once, when it opens (at most 14000 characters, 700 lines).
+  `patch/pcjson.c` (no recursion, no allocation).
 
 ## The worker
 
@@ -105,17 +90,8 @@ off. The user agent is `M1PlusMusic/1.0 (https://github.com/imfing/m1plus-mod)`.
   (a `folder.png` still wins in stock's order and is never touched). Stock Now Playing, lock
   screen and Cover Flow show it for tracks without embedded art. Not written for a track in the
   card's root. Every track in the folder shares it. A PNG answer goes to the cache only.
-- **The lyrics**: `<track path with its extension replaced>.lrc`, UTF-8, written by the UI
-  thread (`pn_lyr_save`: `.tmp`, fsync, rename). Synced and plain lyrics are saved as LRCLIB
-  gave them (carriage returns dropped). Stock reads the `.lrc` when a track loads, so after a
-  save of the playing track's file (the name less its extension still matches the playing path)
-  the page does what stock does after its own lyric download: `mclLoadExLyric()` (clears the
-  lyric deque, reads the file; safe on the UI thread, `start_playqueue` runs it there) and
-  `force_refreshflag` = 1, so Now Playing's next 500 ms tick rebuilds the `scroll_lrc` rows
-  (also from none to some). It then calls `ly_reload`, because the [lyrics page](lyrics.md)'s
-  row signature has no text and cannot see same-shaped replacement lyrics. A track change while the page is open skips the reload; a failed save does neither.
-- Scratch in `/mnt/mmc/.m1plus/art/` (thumbnails, `pick.src`, `full.*`, `l<n>.txt`) is removed by
-  the next lookup and by the page's destroy when no worker runs.
+- Scratch in `/mnt/mmc/.m1plus/art/` (thumbnails, `pick.src`, `full.*`) is removed by the next
+  lookup and by the page's destroy when no worker runs.
 
 Stock limit, no hook: a track with embedded art keeps it on stock Now Playing, the lock screen
 and the stock album pages. Only our pages show the picked cover.
@@ -125,10 +101,9 @@ and the stock album pages. Only our pages show the picked cover.
 The same page, worker and scratch files for an artist of the library: `onlineart_open_artist(name)`,
 reached from the "..." card of a library artist's page ([albums](albums.md); not on a
 composer's, a source's or Unknown Artist's page). It needs no playing track and never touches a
-track's cover, folder or lyrics.
+track's cover or folder.
 
-- **The page**: title **Artist Photo**, no chips; the artist's name stands in the chip row's
-  place. The list is the Covers grid of the photos found (500 px picture in the confirmation),
+- **The page**: title **Artist Photo**; the header line is the artist's name. The list is the Covers grid of the photos found (500 px picture in the confirmation),
   with two states of its own: "No Photos Found" and "Photo Service Busy" (with Try Again). The
   confirmation names the service (`Deezer`, or NetEase, 网易云音乐 in Chinese). A tap opens the same confirmation with the pill **Use This
   Photo** (**Replace Photo** when the artist has a picked photo). Nothing is written before the

@@ -4,7 +4,7 @@
 #define MINIBAR_H
 #include "offsets.inc"
 
-/* The cover: an MB_ART px RGBA bitmap whose four MB_ART_R px corners are rounded in its own alpha. A bigger one (the idle lyrics page's 56 px, radius 8) sets size and r before its first picture (mb_art_size); zero is the bar's. */
+/* The cover: an MB_ART px RGBA bitmap whose four MB_ART_R px corners are rounded in its own alpha. A bigger one (Now Playing's info page's) sets size and r before its first picture (mb_art_size); zero is the bar's. */
 #define MB_ART_RMAX 8
 typedef struct {
     void *bmp; /* NULL until the first picture (or when it could not be made) */
