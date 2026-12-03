@@ -32,6 +32,7 @@ items, but Settings, are hidden by default and live in Extras:
 | 23 | `o` | Subsonic (Streaming group; [subsonic](subsonic.md)) |
 | 24 | `p` | Audiobooks ([audiobooks](audiobooks.md); Library group after Podcasts) |
 | 25 | `q` | Labels ([labels](labels.md#labels-page); Library group after Composers) |
+| 26 | `r` | Shelves ([shelves](shelves.md); Library group after Labels; hidden by default) |
 
 Their actions and pages are defined once in `pod_pages.py`.
 

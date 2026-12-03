@@ -363,6 +363,17 @@ TEXT = dict([
        'Sellos', 'Etichette', 'ค่ายเพลง', 'Wytwórnie', 'Лейблы', 'Лейбли'),
     _t('No labels', '没有厂牌', '沒有廠牌', 'レーベルがありません', '레이블 없음', 'Aucun label', 'Keine Labels',
        'Sin sellos', 'Nessuna etichetta', 'ไม่มีค่ายเพลง', 'Brak wytwórni', 'Нет лейблов', 'Немає лейблів'),
+    # Shelves (patch/playlists.c, patch/shelves.h): the menu item and page title, and the empty page. English copies.
+    _t('Shelves', 'Shelves', 'Shelves', 'Shelves', 'Shelves', 'Shelves', 'Shelves',
+       'Shelves', 'Shelves', 'Shelves', 'Shelves', 'Shelves', 'Shelves'),
+    _t('No shelves. Send a shelf from Onpu to this card.', 'No shelves. Send a shelf from Onpu to this card.', 'No shelves. Send a shelf from Onpu to this card.',
+       'No shelves. Send a shelf from Onpu to this card.', 'No shelves. Send a shelf from Onpu to this card.', 'No shelves. Send a shelf from Onpu to this card.',
+       'No shelves. Send a shelf from Onpu to this card.', 'No shelves. Send a shelf from Onpu to this card.', 'No shelves. Send a shelf from Onpu to this card.',
+       'No shelves. Send a shelf from Onpu to this card.', 'No shelves. Send a shelf from Onpu to this card.', 'No shelves. Send a shelf from Onpu to this card.',
+       'No shelves. Send a shelf from Onpu to this card.'),
+    # a shelf's page (patch/albums.c): the count line's part for the shelf's albums with no files on the card. English copies.
+    _t("1 album isn't on this card", *["1 album isn't on this card"] * 12),
+    _t("%d albums aren't on this card", *["%d albums aren't on this card"] * 12),
     _t('No artists', '没有艺术家', '沒有藝術家', 'アーティストがありません', '아티스트 없음', 'Aucun artiste', 'Keine Künstler',
        'Sin artistas', 'Nessun artista', 'ไม่มีศิลปิน', 'Brak wykonawców', 'Нет исполнителей', 'Немає виконавців'),
     _t('Music', '音乐', '音樂', 'ミュージック', '음악', 'Musique', 'Musik',

@@ -88,6 +88,14 @@ library list: [labels](labels.md#labels-page). It is a list whatever view is sav
 line and Play / Shuffle under the large title ([label page](labels.md#label-page)), then the label
 folder's logo and about text ([labels](labels.md#label-folder)).
 
+An Onpu shelf's albums (`albums_open_shelf`, [shelves](shelves.md#shelf-page)) use the same
+page on a filtered copy of the library list, in the shelf's order whatever the saved sort, in the
+last-used view. Under the large title: a count line (with "N albums aren't on this card" when some
+are missing) and Play alone (no Shuffle, no Cover Flow, no A-Z rail); its "..." card offers the
+views only. Play is `al_play_albums`, album by album. An album tap makes the shelf the Next Albums
+source. The page holds the shelves (`sh_acquire`) and finds the shelf again by name on every
+re-read.
+
 An album page's label tap calls `albums_show_label(name, album window)`. With our library page
 open (any view: all albums, an artist, another label) the single window swaps in place (`al_show`):
 the view shown is pushed, the label's albums are shown as `albums_open_label` shows them (title, no

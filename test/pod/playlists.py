@@ -145,6 +145,9 @@ class LabelMachine(SelectMachine):
         if name == 'fake_pl_play':   # (s, list, at, how, open, cls)
             self.fake_calls.append(('play', [self.read_cstr(self.word(r + O['REC_TITLE'])) for r in self.deques[a1]], a2, a3, s1))
             return 0
+        if name == 'fake_pl_shelf':   # albums_open_shelf (name): the shelf's Albums page, recorded, not run
+            self.fake_calls.append(('shelf', self.read_cstr(a0)))
+            return 0
         if name == 'fake_pl_songs':   # songs_open_src_in (src, which, scope, title)
             self.fake_calls.append(('songs', a0 == self.fake_src_ptr, a1, self.read_cstr(self.word(a2 + O['REC_TITLE'])), self.read_cstr(a3)))
             return self.fake_song_ret
@@ -1302,4 +1305,75 @@ def stock_tests(ctx):
     expect(vis(m, 'view_grid') == (0, 0) and m.props.get((m.widgets['label_title'], 'visible'), 0) == 0, 'the empty page hides the grid and its title; the small title stays hidden')
 
 
-SECTIONS = [stock_tests, src_tests]
+def shelves_page_tests(ctx):
+    """The Shelves page (playlists_open_shelves, the menu's Shelves row: ACT_PLAYLISTS with PL_SHELVES): the playlists grid over Onpu's shelves (patch/shelves.h),
+    a tile per shelf (its name, "N albums", a mosaic of its albums' covers), read-only (no list-plus, the "..." card offers the views), a tap opens the shelf's
+    Albums page, the empty state, the kill switch (nothing read), and the shelves read again when the page is opened again."""
+    expect, page = ctx.expect, ctx.page
+    SH = sibling('shelves')
+    row = next(i for i, r in enumerate(page.rows) if r.label == 'Shelves')
+    expect(page.rows[row].action == pod_pages.ACT_PLAYLISTS and page.rows[row].arg == pod_pages.PL_SHELVES, 'the Shelves row is ACT_PLAYLISTS with PL_SHELVES')
+
+    def sm(files):
+        m = PM([])
+        m.db[SH.DIR] = [1000, 0, 0]
+        m.listing[SH.DIR] = [(n, 8) for n in files]
+        for n, data in files.items():
+            m.fs[f'{SH.DIR}/{n}'] = data; m.db[f'{SH.DIR}/{n}'] = [500, 0, len(data)]
+        m.class_lists[O['CLASS_ALL_SONGS']] = [m.record(album=alb(a)[1], artist=alb(a)[0], path=f'{SH.DIR}/A{a}/1.flac', rid=a + 1) for a in range(8)]
+        m.fake_calls = []; m.top_main = m.window
+        m.handlers[PSYMS['albums_open_shelf']] = 'fake_pl_shelf'
+        return m
+
+    def open_shelves(m):
+        m.call(PSYMS['on_row'], a0=PSYMS['pod_rows_0'] + 12 * row, count=60000000)
+
+    def tiles(texts, styles):
+        return [[tx for tx, st in sorted(((tx, r[1] * 10 + r[0]) for (tx, r), st in zip(texts, styles) if st == s), key=lambda t: t[1])] for s in ('label_grid_title', 'label_grid_sub')]
+
+    files = {'a.m3u8': SH.shelf('Autumn', ['A0/1.flac', 'A1/1.flac', 'A2/1.flac']), 'w.m3u8': SH.shelf('Winter', ['A3/1.flac'], sid='S2')}
+    m = sm(files); open_shelves(m)
+    t, big = m.widgets['label_title'], m.widgets['pl_title']
+    expect(('window_open', 'm1plus_playlists') in m.calls and not [c for c in m.calls if c[:2] == ('loadLocalClassList', O['CLASS_PLAYLISTS'])]
+           and len(SH.shelf_opens(m)) == 2, 'the Shelves row opens the playlists page over the shelves (both files read), not the stock playlists query')
+    expect(any(c[0] == 'widget_set_tr_text' and c[1] in (t, big) and c[2] == 'Shelves' for c in m.calls), 'the page is titled Shelves')
+    expect(vis(m, 'btn_plactions') == (0, 0), 'read-only: no list-plus button (hidden and insensitive)')
+    blits, texts, styles = settle(m)
+    names, subs = tiles(texts, styles)
+    expect(names == ['Autumn', 'Winter'] and subs == ['3 albums', '1 album'], f'a tile per shelf: its name and "N albums" ({names}, {subs})')
+    for i, distinct in enumerate(([0, 1, 2], [3])):
+        got = cell_blit(blits, i)
+        expect(got is not None and all(near(x, y) for x, y in zip(quadrants(m, got), want_mosaic(distinct))), f'shelf {names[i] if i < len(names) else i}: a mosaic of its albums\' covers')
+    m.calls = []; m.click('btn_more')
+    expect(vis(m, V_GRID) == (1, 1) and vis(m, V_LIST) == (1, 1) and vis(m, 'vs_item0') == (0, 0) and all(vis(m, f'vs_item{i}') == (0, 0) for i in (6, 7, 8, 9)),
+           'the "..." card offers Grid and List only (no Name order, no playlist actions)')
+    m.click('vs_scrim')
+    m.fake_calls = []
+    tap(m, MARGIN + COVER // 2, R0 + COVER // 2)
+    expect(('shelf', 'Autumn') in m.fake_calls and not any(c[0] == 'window_open' and c[1] == 'm1plus_songs' for c in m.calls), f'a tap opens the shelf\'s Albums page ({m.fake_calls})')
+    # opened again: the shelves are read again
+    fn_, c = m.bound[(m.window, O['EVT_DESTROY'])]
+    m.call(fn_, a0=c, a1=0, count=20000000)
+    expect(m.call(PSYMS['sh_count'], count=100000) == 0, 'closing the page releases the shelves (the last holder: the data is freed)')
+    m.calls = []; open_shelves(m)
+    reread = SH.shelf_opens(m)
+    blits, texts, styles = settle(m)
+    names, subs = tiles(texts, styles)
+    expect(len(reread) == 2 and subs == ['3 albums', '1 album'], f'opened again, the unchanged files are read again ({reread}, {subs})')
+
+    # no shelves: the empty state
+    m = sm({}); open_shelves(m)
+    expect(('widget_set_tr_text', m.widgets['label_status'], 'No shelves. Send a shelf from Onpu to this card.') in m.calls and vis(m, 'view_grid') == (1, 1),
+           'no shelves: the empty state says how to add one, under the large title the page keeps')
+    st, top = m.widgets['label_status'], 50 + TOP   # LS_ROOM_NAV + the large title
+    expect(('label_set_line_wrap', st, 1) in m.calls and m.props.get((st, 'word_wrap')) in (1, True) and (m.props.get((st, 'w')), m.props.get((st, 'h'))) == (300, 50)
+           and m.props.get((st, 'y')) + 25 == top + (450 - top) // 2,
+           f'no shelves: the copy wraps at spaces in a two-line label (300 x 50), centred in the room under the title (y {m.props.get((st, "y"))})')
+    # the kill switch: an empty page, nothing read
+    m = sm(files); m.present.add(SH.KILL); open_shelves(m)
+    expect(('window_open', 'm1plus_playlists') in m.calls and not SH.shelf_opens(m) and not any(c[0] == 'opendir' for c in m.calls)
+           and ('widget_set_tr_text', m.widgets['label_status'], 'No shelves. Send a shelf from Onpu to this card.') in m.calls,
+           'the kill switch: the page opens empty and nothing is read')
+
+
+SECTIONS = [stock_tests, src_tests, shelves_page_tests]

@@ -22,6 +22,7 @@ import pod_i18n
 
 O = PI.offsets()
 ALBUMS = [('Alpha', 'Kye Trio', 0), ('Beta Sessions, Recorded Live at the Old Church', 'Kye Trio', 1), ('Gamma', 'The Lambkins', 2), ('Kye Record', 'Kye Trio', 3)]
+SHELF = [ALBUMS[3], ALBUMS[0], ALBUMS[2]]   # shelf order, not the alphabet
 ABOUT = ['Founded in 1998 by two friends in a', 'rented room; home of drone, tape music', 'and the occasional pop record.']
 
 
@@ -53,22 +54,32 @@ def row(s, im, y, it):
     im.paste(bar, (O['LIST_CHEV_X'], y + (ROW - COMMON['POD_CHEV_H']) // 2), mask)
 
 
-def page(s, loc, name, shuf=True, folder=False, scroll=0):
-    """al_top: the pills end at AL_LB_PILLS_END; the folder AL_LB_GAP under them; the first row GRID_ROW_GAP under what is last."""
+def shelf_meta(loc, n, missing):
+    """al_shelf_meta: the album count, then what is not on this card."""
+    line = counted(loc, n, '%d album', '%d albums')
+    return line + ' · ' + counted(loc, missing, "1 album isn't on this card", "%d albums aren't on this card") if missing else line
+
+
+def page(s, loc, name, shuf=True, folder=False, scroll=0, shelf=False):
+    """al_top: the pills end at AL_LB_PILLS_END; the folder AL_LB_GAP under them; the first row GRID_ROW_GAP under what is last.
+    shelf: an Onpu shelf's page (albums_open_shelf): the rows in the shelf's order with no section headers, Play alone, the count line with what is missing."""
     base = O['AL_LB_PILLS_END']
     y = base
     if folder: y = base + O['AL_LB_GAP'] + O['AL_LB_LOGO'] + O['AL_LB_GAP'] + len(ABOUT) * O['AL_LB_PITCH']
     y += RGAP
     items = []
-    for letter, group in (('A', ALBUMS[:1]), ('B', ALBUMS[1:2]), ('G', ALBUMS[2:3]), ('K', ALBUMS[3:])):
-        items.append(('hdr', y, letter)); y += HDR
-        for it in group: items.append(('row', y, it)); y += ROW
+    if shelf:
+        for it in SHELF: items.append(('row', y, it)); y += ROW
+    else:
+        for letter, group in (('A', ALBUMS[:1]), ('B', ALBUMS[1:2]), ('G', ALBUMS[2:3]), ('K', ALBUMS[3:])):
+            items.append(('hdr', y, letter)); y += HDR
+            for it in group: items.append(('row', y, it)); y += ROW
     h = y + RGAP
     scroll = max(0, min(scroll, h - VIEW))
     tall = Image.new('RGBA', (W, max(h, scroll + VIEW)), (0, 0, 0, 255))
     s.text(tall, O['SG_TITLE_X'], O['SG_TITLE_H'] / 2, PS.fit(s, name, 32, O['SG_TITLE_W']), 32)
-    s.text(tall, O['SG_TITLE_X'], O['AL_LB_META_Y'] + O['AL_LB_META_H'] / 2, s.clip(meta(loc, ALBUMS), 18, O['SG_TITLE_W']), 18, GREY)
-    if shuf:
+    s.text(tall, O['SG_TITLE_X'], O['AL_LB_META_Y'] + O['AL_LB_META_H'] / 2, s.clip(shelf_meta(loc, len(SHELF), 2) if shelf else meta(loc, ALBUMS), 18, O['SG_TITLE_W']), 18, GREY)
+    if shuf and not shelf:
         PS.pill(s, tall, O['AL_PLAY_X'], O['AL_LB_PILL_Y'], PS.tr(s, 'Play'), s.img('sg_play'), w=O['AL_PLAY_W'])
         PS.pill(s, tall, O['AL_SHUFFLE_X'], O['AL_LB_PILL_Y'], PS.tr(s, 'Shuffle'), s.img('sg_shuffle'), w=O['AL_SHUFFLE_W'])
     else:
@@ -97,7 +108,8 @@ def page(s, loc, name, shuf=True, folder=False, scroll=0):
 def sheet(s, loc, out):
     name = 'Kye Records'
     panels = [('Shuffle Buttons on', page(s, loc, name)), ('Shuffle Buttons off', page(s, loc, name, shuf=False)),
-              ('with a folder', page(s, loc, name, folder=True)), ('with a folder, scrolled', page(s, loc, name, folder=True, scroll=260))]
+              ('with a folder', page(s, loc, name, folder=True)), ('with a folder, scrolled', page(s, loc, name, folder=True, scroll=260)),
+              ('an Onpu shelf, 2 missing', page(s, loc, 'Late Night', shelf=True))]
     pad, lab = 16, 22
     im = Image.new('RGB', (len(panels) * (W + pad) + pad, WIN + lab + 2 * pad), (0x2A, 0x2A, 0x2A))
     dr = ImageDraw.Draw(im)
