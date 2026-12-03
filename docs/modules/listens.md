@@ -72,6 +72,7 @@ the table is reused and nothing is opened.
   dropped.
 - **Malformed lines** are skipped: a wrong field count, a non-numeric time or count (or one past
   32 bits), an unknown kind or mark, an empty album, or a last line without a newline.
+- **Neither file:** the view is empty and nothing is allocated.
 - **No memory:** the view is empty and keeps no signature, so the next `lg_view` reads again.
 - **Missing header:** a log without `#M1PLUS-LISTENS/1` and `#SINCE` contributes nothing, and
   `lg_since()` is 0. A snapshot without `#ONPU-LISTENS/1` is ignored.
@@ -93,6 +94,36 @@ the album has no label line. It ends at y 160, above the pills at 164.
   on, while tracks load, for an album marked heard with no count, or with an asset that lacks
   `ab_heard`. The line is in the label tap band
   and stays insensitive, so a tap there still opens the label.
+
+## Love
+
+When an album is heard for the first time, the M1 offers to make it a favourite. The pill on Now
+Playing and the mini player draws from `love_state` and taps `love_tap`.
+
+- **Fresh:** worked out once, when the sitting starts (where that start's I/O already is). The
+  album is fresh when `uh_is` says it is unheard and the view has no heard record for it
+  (`times > 0` or mark `H`). An album marked unheard after it was heard is not fresh. One view
+  hold covers both; the heard event itself does no extra I/O for it.
+- **Offer:** made at the heard event when the sitting was fresh and `favalbums_has` says the album
+  is not already a favourite. It keeps the sitting's album title and album artist (the first library
+  row's `REC_ARTIST`). There is one offer at a time, and every heard event replaces it.
+- **Lifetime:** `k0` is the track current at the heard event (`mb_track_key`). The first other key
+  `love_state` is asked with becomes `k1`. A third key ends the offer for good. Key 0 (no track)
+  shows nothing and keeps the offer.
+- **Tap:** `love_tap` calls `favalbums_toggle(album, artist)` once and returns 1. The state is then
+  `LOVE_DONE` for `LOVE_DONE_MS` (1500 ms, the monotonic ms clock), then `LOVE_NONE`. A tap with no
+  live offer does nothing. A tap on an album that became a favourite meanwhile, or with the kill
+  switch on, ends the offer without a toggle. When the write fails, the offer stays.
+
+| State | Value | Pill |
+|---|---|---|
+| `LOVE_NONE` | 0 | hidden |
+| `LOVE_OFFER` | 1 | ♥ Love |
+| `LOVE_DONE` | 2 | the filled heart |
+
+`love_state` runs from the page timers. It is RAM only, makes no call while offering and reads no
+file, so it does not check the kill switch. No offer is made under the kill switch, because
+`lg_poll` does not run.
 
 ## Unheard
 

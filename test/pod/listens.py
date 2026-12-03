@@ -338,8 +338,10 @@ def log_tests(ctx):
     listen(m, b[0], 300)
     expect(logged(m).count('\n') == 4 and logged(m).endswith(f'{m.wall}\tH\tMusic/B\tB\tBee\n') and logged(m).count('#SINCE') == 1,
            f'a second event: one line appended, no second header ({logged(m)!r})')
-    mine = [c[0] for c in m.log if c[0] != 'lseek' and len(c) > 1 and c[1] == LOG]
-    expect(mine == ['open', 'write', 'fsync', 'close'], f'again one open, write, fsync, close ({mine})')
+    mine = [c for c in m.log if c[0] != 'lseek' and len(c) > 1 and c[1] == LOG]
+    w = next((i for i, c in enumerate(mine) if c[0] == 'open' and c[2] & O_APPEND), len(mine))
+    expect([c[0] for c in mine[w:]] == ['open', 'write', 'fsync', 'close'] and all(c[0] in ('read', 'close') or (c[0] == 'open' and not c[2] & 3) for c in mine[:w]),
+           f'again one open, write, fsync, close; before it only the read of B\'s sitting start (Love\'s check) ({[c[0] for c in mine]})')
     # events() counts the heard events whether or not a line is written
     expect(events(m) == 2, 'two events')
     # no card: the event is dropped, not kept
@@ -556,4 +558,127 @@ def view_tests(ctx):
     m.call(PSYMS['lg_release'])
 
 
-SECTIONS = [key_tests, rule_tests, unknown_tests, sitting_tests, ignore_tests, cost_tests, log_tests, clock_tests, field_tests, view_tests]
+SEEN = '/mnt/mmc/.m1plus/seen'
+FAV = '/mnt/data/m1plus/favourite-albums'
+DAY = 86400
+
+
+def love_card(m, seen_at=None, onpu=None, fav=None):
+    """A card whose log began ten days ago and whose seen record has 'async' (first seen two days after #SINCE unless seen_at); Onpu's snapshot and the favourites
+    list as given."""
+    since = m.wall - 10 * DAY
+    files(m, mlog(since=since), onpu, mtimes=(T, m.wall - DAY))
+    m.fs[SEEN] = f'{since + 2 * DAY if seen_at is None else seen_at}\tasync\n'.encode()
+    if fav is not None: m.fs[FAV] = fav
+    return since
+
+
+def love_machine(**card):
+    m = machine()
+    m.watch[PSYMS['favalbums_toggle']] = 'favalbums_toggle'
+    love_card(m, **card)
+    return m
+
+
+def tkey(m, r): return m.call(PSYMS['mb_track_key'], a0=r, count=400000)
+
+
+def love(m, r):
+    """love_state for track r (0: no track) with its calls in m.calls."""
+    return m.call(PSYMS['love_state'], a0=tkey(m, r) if r else 0, count=400000)
+
+
+def tap(m):
+    r = m.call(PSYMS['love_tap'], count=40000000)
+    m.log += m.calls
+    return r
+
+
+def toggles(m): return [c for c in m.log if c[0] == 'favalbums_toggle']
+
+
+def love_tests(ctx):
+    """Love: an album heard for the first time (unheard until its sitting, no heard record, not a favourite) is offered at the heard event, through the next track to
+    play, gone at a third; a tap adds it once (album, album artist), the filled heart for LOVE_DONE_MS, then nothing; never offered for a favourite, an album heard before
+    or one seen at #SINCE; the kill switch: no offer, no toggle; love_state makes no call."""
+    expect = ctx.expect
+    NONE, OFFER, DONE = L['LOVE_NONE'], L['LOVE_OFFER'], L['LOVE_DONE']
+    expect((NONE, OFFER, DONE, L['LOVE_DONE_MS']) == (0, 1, 2, 1500), 'LOVE_NONE 0, LOVE_OFFER 1, LOVE_DONE 2, the filled heart 1500 ms')
+    m = love_machine()
+    a = heard_once(m)
+    expect(events(m) == 1, 'heard')
+    expect(love(m, a[0]) == OFFER and not m.calls, f'unheard, heard for the first time: the offer, and love_state makes no call ({m.calls})')
+    expect(len([c for c in m.log if c[0] == 'open' and c[1] == SEEN]) == 1, 'seen read once, at the sitting\'s start')
+    expect(love(m, 0) == NONE and love(m, a[0]) == OFFER, 'no track current: nothing shown, the offer kept')
+    expect(love(m, a[1]) == OFFER and love(m, a[0]) == OFFER and love(m, a[1]) == OFFER, 'the next track: still offered (and the heard one again)')
+    b = album(m, 'B', [300, 300])
+    expect(love(m, b[0]) == NONE and love(m, a[0]) == NONE and love(m, a[1]) == NONE, 'a third track: gone, for good')
+    expect(tap(m) == 0 and not toggles(m) and FAV not in m.fs, 'a tap after it: nothing')
+    # through the poll: the next track plays, then a third
+    m = love_machine(); a = heard_once(m)
+    listen(m, a[1], 300)
+    expect(love(m, a[1]) == OFFER, 'the next track playing: offered')
+    b = album(m, 'B', [300, 300]); listen(m, b[0], 300, end=20)
+    expect(love(m, b[0]) == NONE, 'the track after it: gone')
+    # the tap
+    m = love_machine(); a = heard_once(m)
+    m.log = []
+    expect(tap(m) == 1, 'a tap: added')
+    expect(len(toggles(m)) == 1 and m.fs.get(FAV) == b'async\tRyuichi Sakamoto\n', f'favalbums_toggle once, with the album and its album artist ({toggles(m)}, {m.fs.get(FAV)})')
+    expect(love(m, a[0]) == DONE and love(m, a[1]) == DONE, 'the filled heart')
+    m.clock += 1499
+    expect(love(m, a[0]) == DONE, '1499 ms: still the filled heart')
+    expect(tap(m) == 0 and len(toggles(m)) == 1, 'a second tap on the filled heart: no call')
+    m.clock += 1
+    expect(love(m, a[0]) == NONE and love(m, a[1]) == NONE, '1500 ms: gone')
+    m.clock += 1
+    expect(tap(m) == 0 and len(toggles(m)) == 1 and m.fs.get(FAV) == b'async\tRyuichi Sakamoto\n', 'a tap after: no call, still a favourite')
+    # the album artist is the library's first row's, not the playing track's
+    m = love_machine()
+    a = album(m, 'async', [300, 300], artist='Ryuichi Sakamoto', folder='Music/坂本龍一/Async')
+    m.setword(a[1] + O['REC_ARTIST'], m.cstr('Guest'))
+    listen(m, a[1], 300)
+    expect(love(m, a[1]) == OFFER and tap(m) == 1 and m.fs.get(FAV) == b'async\tRyuichi Sakamoto\n', f'the second track (by a guest) heard: the album artist added ({m.fs.get(FAV)})')
+    # a favourite by the time of the tap: not toggled off
+    m = love_machine(); a = heard_once(m)
+    m.fs[FAV] = b'Async\tSomeone\n'
+    expect(tap(m) == 0 and not toggles(m) and m.fs[FAV] == b'Async\tSomeone\n' and love(m, a[0]) == NONE, 'a favourite since the offer: the tap does nothing, the offer goes')
+    # a new heard event replaces the offer
+    m = love_machine(); a = heard_once(m)
+    m.fs[SEEN] += f'{m.wall - DAY}\tB\n'.encode()
+    b = album(m, 'B', [300, 300], artist='Bee'); listen(m, b[0], 300)
+    expect(love(m, b[0]) == OFFER and tap(m) == 1 and m.fs.get(FAV) == b'B\tBee\n', f'a second album heard for the first time: its offer replaces the first ({m.fs.get(FAV)})')
+    # never offered
+    for what, card in (('already a favourite', dict(fav=b'ASYNC\tRyuichi Sakamoto\n')),
+                       ('heard before (Onpu\'s row)', dict(onpu='#ONPU-LISTENS/1\nMusic/a\tasync\tA\t1700000000\t1700000000\t1\t\n')),
+                       ('seen at #SINCE', dict(seen_at=0))):
+        m = machine(); m.watch[PSYMS['favalbums_toggle']] = 'favalbums_toggle'
+        since = love_card(m, **card)
+        if card.get('seen_at') == 0: m.fs[SEEN] = f'{since}\tasync\n'.encode()
+        a = heard_once(m)
+        expect(events(m) == 1 and love(m, a[0]) == NONE and tap(m) == 0 and not toggles(m), f'{what}: heard, no offer, a tap does nothing')
+    # heard before, then marked unheard: Unheard lists it again, but this is not its first hearing
+    m = love_machine(onpu='#ONPU-LISTENS/1\nMusic/a\tasync\tA\t1700000000\t1700000000\t1\tU\n')
+    m.call(PSYMS['lg_acquire'])
+    expect(m.call(PSYMS['uh_is'], a0=m.cstr('async'), count=400000000) == 1, 'marked unheard after it was heard: unheard')
+    m.call(PSYMS['lg_release'])
+    a = heard_once(m)
+    expect(events(m) == 1 and love(m, a[0]) == NONE, 'heard before: no offer, though it is unheard again')
+    # an album heard in an earlier sitting is not offered again in the next
+    m = love_machine(); a = heard_once(m)
+    scrobble.tick(m, 31 * 60 * 1000)
+    b = album(m, 'B', [300, 300]); listen(m, b[0], 300, end=20)
+    listen(m, a[0], 300)
+    expect(events(m) == 2 and love(m, a[0]) == NONE, f'heard again 31 minutes later: a second event, no offer ({events(m)})')
+    # the kill switch
+    m = love_machine(); a = album(m, 'async', [300, 300], artist='Ryuichi Sakamoto', folder='Music/坂本龍一/Async')
+    listen(m, a[0], 300, end=290)
+    m.present.add(KILL)
+    note(m, a[0], 300, 300, 10000)
+    expect(events(m) == 0 and love(m, a[0]) == NONE, 'the kill switch on before the heard moment: no offer')
+    m = love_machine(); a = heard_once(m)
+    m.present.add(KILL); m.log = []
+    expect(tap(m) == 0 and not toggles(m) and FAV not in m.fs, 'the kill switch on at the tap: nothing added')
+
+
+SECTIONS = [key_tests, rule_tests, unknown_tests, sitting_tests, ignore_tests, cost_tests, log_tests, clock_tests, field_tests, view_tests, love_tests]

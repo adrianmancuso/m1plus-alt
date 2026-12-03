@@ -25,6 +25,8 @@
 #include "fnv.h"
 #include "home.h"
 #include "scrobble.h"
+#include "favalbums.h"
+#include "unheard.h"
 #include "listens.h"
 
 #define LG_LINE (3 * LG_FIELD + 8) /* folder, album, artist, their tabs and newline: the queued line without its time */
@@ -40,7 +42,7 @@ typedef struct {
         unsigned key, secs; /* an unknown track (mb_track_key) and the length the player reported for it (0 none yet) */
     } learnt[LG_TRACKS];
     unsigned nlearnt; /* learnt[] in use (the first LG_TRACKS unknown tracks) */
-    unsigned char done, fresh; /* heard (the event fired); fresh: made and not yet offered (Task 9) */
+    unsigned char done, fresh; /* heard (the event fired); fresh: new to the card when it began (Love) */
 } lg_sitting;
 
 static struct {
@@ -125,6 +127,27 @@ static int lg_applies(void *t) {
     return t && *(volatile int *)DMR_SERVERFLAG != 1 && *cc_str(t, REC_ALBUM) && nc_applies(t);
 }
 
+/* A field into the line at d, a tab, CR or LF a space; the end of d. */
+static char *lg_put(char *d, const char *s) {
+    for (; *s; ++s) *d++ = *s == '\t' || *s == '\r' || *s == '\n' ? ' ' : *s;
+    return d;
+}
+
+/* Love's test, once per sitting at its start: the album is unheard (uh_is: seen after #SINCE, not heard) and has no heard record at all (one marked unheard after it
+ * was heard is not new). The view held once around both (uh_is's own hold nests and reads nothing again). */
+static int lg_fresh(const char *album) {
+    char t[LG_FIELD];
+    const lg_rec_t *r;
+    int fresh;
+    *lg_put(t, album) = 0; /* (the log's form of the title: the view's key) */
+    lg_acquire();
+    lg_view();
+    r = lg_find(t);
+    fresh = !(r && (r->times || r->mark == 'H')) && uh_is(t);
+    lg_release();
+    return fresh;
+}
+
 /* The sitting of t's album (index + 1), made when there is none: its running time from the album's rows and the durations table. */
 static unsigned lg_sitting_of(void *t, unsigned now) {
     const char *alb = cc_str(t, REC_ALBUM);
@@ -142,7 +165,7 @@ static unsigned lg_sitting_of(void *t, unsigned now) {
     }
     s = &lg.s[pick];
     memset(s, 0, sizeof *s);
-    s->key = key, s->last_ms = now, s->fresh = 1;
+    s->key = key, s->last_ms = now;
     lg_copy(s->album, alb);
     lg_copy(s->artist, cc_str(t, REC_ARTIST));
     if (getMusicByAlbum(alb) >= 0) dq = *(void **)PDEQ_TOOLS_TMP;
@@ -167,13 +190,8 @@ static unsigned lg_sitting_of(void *t, unsigned now) {
     }
     /* the query's rows are not kept (as na_end does): nothing holds this deque across a tick */
     if (dq) deque_clear(dq);
+    s->fresh = (unsigned char)lg_fresh(s->album);
     return pick + 1;
-}
-
-/* A field into the line at d, a tab, CR or LF a space; the end of d. */
-static char *lg_put(char *d, const char *s) {
-    for (; *s; ++s) *d++ = *s == '\t' || *s == '\r' || *s == '\n' ? ' ' : *s;
-    return d;
 }
 
 /* The heard event of s: its line queued (the oldest drops when LG_PENDING wait). */
@@ -231,6 +249,24 @@ static void lg_drain(void) {
     }
 }
 
+/* Love's offer: one at a time, RAM only. */
+static struct {
+    char album[LG_FIELD], artist[LG_FIELD]; /* the sitting's album and album artist */
+    unsigned k0, k1; /* the track current at the heard event; the first other track asked about (0 not yet) */
+    unsigned done_ms; /* the clock at the tap that added it */
+    unsigned char state; /* LOVE_NONE, LOVE_OFFER, LOVE_DONE */
+} lo __attribute__((section(".scratch")));
+
+/* The heard event of s: the offer before it goes; a new one when s's album was fresh and is not a favourite (one read of the list). */
+static void lg_offer(const lg_sitting *s) {
+    lo.state = LOVE_NONE;
+    if (!s->fresh || favalbums_has(s->album)) return;
+    memcpy(lo.album, s->album, LG_FIELD);
+    memcpy(lo.artist, s->artist, LG_FIELD);
+    lo.k0 = lg.tkey, lo.k1 = 0;
+    lo.state = LOVE_OFFER;
+}
+
 /* Heard: twice the seconds heard reach the running time (the known, the learnt, the average of those for the rest). */
 static void lg_judge(lg_sitting *s) {
     unsigned k, nl = 0, lsum = 0, n, avg, running;
@@ -242,8 +278,9 @@ static void lg_judge(lg_sitting *s) {
     running = s->known + lsum + (s->nunknown - nl) * avg;
     if (!running || 2u * s->heard < running) return;
     s->done = 1;
-    ++lg_events; /* the heard event: its line is written by lg_drain, Task 8 makes the offer */
+    ++lg_events; /* the heard event: its line is written by lg_drain */
     lg_event(s);
+    lg_offer(s);
 }
 
 void lg_poll(void *t, unsigned len) {
@@ -533,7 +570,8 @@ int lg_view(void) {
     if (lv.have && sig[0] == lv.sig[0] && sig[1] == lv.sig[1] && sig[2] == lv.sig[2] && sig[3] == lv.sig[3])
         return (int)lv.n;
     lv_free();
-    if (!lv_parse(sig)) return 0; /* (no signature kept: the next view tries again) */
+    if ((sig[0] != ~0u || sig[2] != ~0u) && !lv_parse(sig))
+        return 0; /* (no signature kept: the next view tries again; neither file: empty, nothing allocated) */
     memcpy(lv.sig, sig, sizeof sig);
     lv.have = 1;
     return (int)lv.n;
@@ -557,4 +595,33 @@ __attribute__((used, retain)) /* Unheard (Task 5) reads it; the tests call it */
 unsigned
 lg_since(void) {
     return lv.since;
+}
+
+/* ---------------------------------------------------------------------------
+ * Love: the pill's state and its tap (the offer is made by lg_offer at the heard event).
+ */
+__attribute__((used, retain)) /* Now Playing and the mini player call it; the tests call it */
+int love_state(unsigned track_key) {
+    if (lo.state == LOVE_DONE && time_now_ms() - lo.done_ms >= LOVE_DONE_MS) lo.state = LOVE_NONE;
+    if (lo.state != LOVE_OFFER) return lo.state;
+    if (!track_key) return LOVE_NONE; /* no track current: nothing shown, the offer kept */
+    if (track_key == lo.k0 || track_key == lo.k1) return LOVE_OFFER;
+    if (!lo.k1) {
+        lo.k1 = track_key; /* the next track to play */
+        return LOVE_OFFER;
+    }
+    lo.state = LOVE_NONE; /* a third track: over for good */
+    return LOVE_NONE;
+}
+
+__attribute__((used, retain)) /* the pill's tap; the tests call it */
+int love_tap(void) {
+    if (lo.state != LOVE_OFFER) return 0;
+    if (home_off() || favalbums_has(lo.album)) { /* a favourite meanwhile: never toggled off */
+        lo.state = LOVE_NONE;
+        return 0;
+    }
+    if (favalbums_toggle(lo.album, lo.artist) != 1) return 0; /* (not written: the offer stays) */
+    lo.state = LOVE_DONE, lo.done_ms = time_now_ms();
+    return 1;
 }

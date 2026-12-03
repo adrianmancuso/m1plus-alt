@@ -28,7 +28,7 @@ void lg_poll(void *t, unsigned len);
  * The heard event's line is written by lg_poll (its own open, write, fsync, close; the header with the first line of an empty file). */
 int lg_log_open(void);
 /* the heard event fires once per sitting, at the poll the rule is met: its H line is queued here and written at that poll (or, with the clock unset, at the first
- * poll after it is set); Task 8 makes the offer */
+ * poll after it is set), and it makes the Love offer below */
 
 /* ---- The view: the log and Onpu's snapshot read into one table by album title (lg_key), for the pages that show it (patch/listens.c, docs/modules/listens.md) */
 #define LG_ONPU CARD_DIR "/listens-onpu" /* Onpu's snapshot: read here, never written */
@@ -45,3 +45,15 @@ void lg_release(void); /* the last release frees it */
 int lg_view(void); /* re-read when either file's size or mtime moved; the entry count (0 when off / none) */
 const lg_rec_t *lg_find(const char *title); /* NULL: never heard nor marked */
 unsigned lg_since(void); /* #SINCE, 0 when no log */
+
+/* ---- Love: the offer to make an album a favourite after its first full listen (patch/listens.c, docs/modules/listens.md). Made at the heard event of a sitting whose
+ * album was unheard when it began (uh_is) with no heard record (lg_find), and is not a favourite. One offer at a time: every heard event replaces it. RAM only. */
+#define LOVE_NONE 0
+#define LOVE_OFFER 1
+#define LOVE_DONE 2
+#define LOVE_DONE_MS 1500u /* the filled heart shows this long, then the pill goes */
+/* The pill's state for the track now current (mb_track_key; 0 none: LOVE_NONE, the offer kept). The offer lives through k0 (the track current at the heard event) and
+ * the first other key it is asked with (k1); a third key ends it for good. Makes no call while offering (no file, no kill-switch check). */
+int love_state(unsigned track_key);
+/* favalbums_toggle(album, album artist) once: 1 added (LOVE_DONE follows), 0 nothing (no offer, already a favourite, the kill switch, the write failed). */
+int love_tap(void);
