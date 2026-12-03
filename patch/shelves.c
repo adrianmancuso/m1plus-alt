@@ -367,6 +367,7 @@ static int sh_before(const sh_shelf_t *a, const sh_shelf_t *b) {
 int sh_read(void) {
     unsigned sig = 0, i, j;
     if (home_off()) {
+        if (sh.n || sh.have) ++sh.gen; /* the data a page may hold is gone: it rebuilds */
         sh_free();
         sh.have = 0;
         return 0;

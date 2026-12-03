@@ -200,8 +200,12 @@ def off_tests(ctx):
     expect(n == 0 and not any(c[0] in ('opendir', 'open', '__xstat') for c in m.calls) and library_reads(m) == 0 and fn(m, 'sh_count') == 0, f'off: no shelves, nothing read ({m.calls})')
     m.present.discard(KILL)
     expect(fn(m, 'sh_read') == 1, 'on again: read')
+    gen = fn(m, 'sh_gen')
     m.present.add(KILL)
     expect(fn(m, 'sh_read') == 0 and fn(m, 'sh_count') == 0, 'off after a read: none')
+    expect(fn(m, 'sh_gen') != gen, 'off after a read: gen moved (pages rebuild)')
+    gen = fn(m, 'sh_gen')
+    expect(fn(m, 'sh_read') == 0 and fn(m, 'sh_gen') == gen, 'off again: gen stays')
     fn(m, 'sh_release')
 
 
