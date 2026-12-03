@@ -47,7 +47,9 @@ The window is 450 px tall. Geometry is card-local unless noted.
   (60, 29), a 20 px pill and a 16 px heart, hidden and insensitive in the asset) takes the artist
   line's place and the artist label is hidden. `mb_work` asks on each tick and applies only a
   change. Its tap calls `love_tap`, never Now Playing. A station never shows it, nor does the kill
-  switch.
+  switch. Its touch target is the artist band (80 x 27), an exception to the 44 px rule
+  ([UI rules](ui-rules.md)): the bar is 56 px tall and the title owns the top band, so a 44 px pill
+  would leave the title 12 px; the full-size pill is on Now Playing.
 - Hit testing (demo's own `widget_find_target`): each control is reached at its centre and 14 px
   from its top and bottom; title, cover and corners fall to the card; the pause button takes play's
   place only while playing; a hidden bar takes none.

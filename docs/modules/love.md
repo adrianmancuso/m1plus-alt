@@ -56,7 +56,8 @@ then shows the state it left. "Love" is English in every language.
   artist line's place, holding a 20 px pill `pod_mb_love_t` and the heart `pod_mb_love_i`. While it
   shows the artist label is hidden (it stays insensitive). The tap is the pill's own, so it never
   opens Now Playing; the title and the rest of the card still do. Never while a station owns the bar
-  ([mini player](minibar.md)).
+  ([mini player](minibar.md)). Its target is the artist band (80 x 27), an exception to the 44 px
+  rule, because the 56 px bar's top band belongs to the title; Now Playing has the full-size pill.
 - A page whose asset lacks the three widgets shows no pill; the chips and the bar work as before.
 
 ## Constraints
