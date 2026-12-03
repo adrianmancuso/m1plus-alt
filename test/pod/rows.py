@@ -263,7 +263,7 @@ def rows_tests(expect):
     allowed |= {pod.fileoff(built, a) for a, *_ in pod.timezones.edits(0, 0)}                           # the time zone picker's clamp, counts and two call sites
     allowed.add(pod.fileoff(built, pod.SCROLL_SLOT))                                                   # the scroll_view vtable slot (patch/scroll.c)
     allowed |= {pod.fileoff(built, a) + k for a in (pod.STYLE_COLOR, pod.IMAGE_ADD, pod.STYLE_GRADIENT) for k in (0, 4)}   # Light Mode's three hooks: two words each (patch/palette.c)
-    allowed.add(pod.fileoff(built, pod.SCROLL_SLOT))                                                     # the scroll_view vtable slot (patch/scroll.c)
+    allowed.add(pod.fileoff(built, pod.FLING_SITE))                                                      # the scroll_view UP handler's fling call (patch/scroll.c m1plus_fling)
     import mod_nowplaying   # the A-B marker immediates (five pinned words, disjoint from the row edits)
     expect(not {hex(a) for a in mod_nowplaying.MARKER_WORDS} & {e[0] for e in edits}, 'the 5 A-B marker sites are not among the row edits')
     allowed |= {pod.fileoff(built, a) for a in mod_nowplaying.MARKER_WORDS}

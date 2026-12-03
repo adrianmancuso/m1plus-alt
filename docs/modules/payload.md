@@ -100,6 +100,7 @@ Sites without a number:
 | All Playback Settings Equalizer row `0x4a0210` (two words, asm stub `pod_eq_site`) | [peq](peq.md) | stock page |
 | `mclGetPlayMode` display sites (19 call-site words) | [shuffle](shuffle.md) | stock mode |
 | `scroll_view` `on_event_before_children` slot, data word `0x97a330` (empty in stock; runs for touches inside a `scroll_view` only, including the Albums page) | [albums](albums.md) | empty slot |
+| `scroll_view` UP handler's `bal scroll_view_scroll_to` `0x610a94`, now `jal m1plus_fling` (same arguments; stock call for anything but a vertical fling) | [gestures](gestures.md) | stock call |
 | hciplayer (second binary, own payload at `0xe10000` through its spare `PT_NULL`, `tools/mod_player.py`): equalizer `af_info` open slot `0x89381c`, two 48 kHz gates, `mcl-seteq` flag parse; a data word and branch words, no prologue hook | [peq](peq.md), [stereo](stereo.md) | filter passes audio through (also with `/mnt/mmc/m1plus-off`) |
 
 Rules for the table:

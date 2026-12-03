@@ -729,6 +729,8 @@ FUNCTIONS.update({
     'widget_dispatch':         ('int', 'void *, void *', 0x66cec8),
     'widget_dispatch_event_to_target_recursive': ('int', 'void *, void *', 0x66e08c),
     'widget_animator_destroy': ('int', 'void *', 0x6735ac),
+    'scroll_view_scroll_to': ('int', 'void *, int, int, int', 0x610340),
+    'easing_get': ('void *', 'unsigned', 0x6f4108),
 })
 
 
@@ -1228,7 +1230,7 @@ def compile_payload(out, demo_path, tag=TAG):
     # compact_set_row_layout is reached only from the patched stock call sites, so keep it
     keep = ['--undefined=compact_set_row_layout', '--undefined=m1plus_home_init',
             '--undefined=stock_home_init_trampoline', '--undefined=m1plus_playing_init',
-            '--undefined=stock_playing_init_trampoline', '--undefined=m1plus_bigcover_init', '--undefined=stock_bigcover_init_trampoline', '--undefined=m1plus_lockscreen_init', '--undefined=stock_lockscreen_init_trampoline', '--undefined=m1plus_scroll_event',
+            '--undefined=stock_playing_init_trampoline', '--undefined=m1plus_bigcover_init', '--undefined=stock_bigcover_init_trampoline', '--undefined=m1plus_lockscreen_init', '--undefined=stock_lockscreen_init_trampoline', '--undefined=m1plus_scroll_event', '--undefined=m1plus_fling',
             '--undefined=m1plus_playmore_init', '--undefined=stock_playmore_init_trampoline', '--undefined=m1plus_pulldown_init', '--undefined=pd_open_settings', '--undefined=pd_open_dialog', '--undefined=m1plus_tsdown', '--undefined=stock_tsdown_trampoline', '--undefined=stock_pulldown_init_trampoline', '--undefined=rd_start_player', '--undefined=rd_step', '--undefined=stock_start_player_trampoline', '--undefined=rd_save_stop', '--undefined=rd_save_start', '--undefined=stock_save_stop_trampoline', '--undefined=stock_save_start_trampoline', '--undefined=rn_backtoplayer', '--undefined=stock_backtoplayer_trampoline', '--undefined=pc_id3_path', '--undefined=pc_library_query', '--undefined=pc_sorted_query', '--undefined=stock_dbquery_trampoline', '--undefined=stock_sorted_query_trampoline',
             '--undefined=sba_parse_tracks', '--undefined=sba_parse_albums', '--undefined=sba_parse_artists', '--undefined=sba_parse_playlists', '--undefined=sba_parse_ping',   # (sbparse.c until sbapi.c calls them)
             '--undefined=m1plus_style_color', '--undefined=m1plus_style_gradient', '--undefined=m1plus_image_add', '--undefined=stock_style_color_trampoline', '--undefined=stock_image_add_trampoline', '--undefined=pal_map', '--undefined=pal_active', '--undefined=pal_background', '--undefined=pal_accent', '--undefined=pal_accent_saved', '--undefined=pal_accent_set', '--undefined=pal_accent_color', '--undefined=pal_fill', '--undefined=pal_scheme_on',
@@ -1353,13 +1355,17 @@ def hook(patched, addr, prologue_pinned, target, what):
 
 def patch_scroll(image, ps, payload_len, demo_path):
     """List gestures: check every pinned word and the vtable symbol, then write m1plus_scroll_event into the (empty)
-    on_event_before_children slot of g_scroll_view_vtable. Returns [slot address, old, new]."""
+    on_event_before_children slot of g_scroll_view_vtable, and turn the UP handler's scroll_view_scroll_to call into
+    jal m1plus_fling. Returns ([slot address, old, new], [fling site, old, new])."""
     target = ps['m1plus_scroll_event']
     check(BASE <= target < BASE + payload_len, 'scroll entry symbol outside payload')
     check(dynsym(demo_path).get('g_scroll_view_vtable') == SCROLL_VTABLE, 'g_scroll_view_vtable moved')
+    fling = ps['m1plus_fling']
+    check(BASE <= fling < BASE + payload_len, 'fling symbol outside payload')
     check_pins(image, SCROLL_PINS)
     struct.pack_into('<I', image, fileoff(image, SCROLL_SLOT), target)
-    return [hex(SCROLL_SLOT), '0x0', hex(target)]
+    struct.pack_into('<I', image, fileoff(image, FLING_SITE), jal(fling, FLING_SITE))   # same arguments, same delay slot
+    return [hex(SCROLL_SLOT), '0x0', hex(target)], [hex(FLING_SITE), '0x411fe2a', hex(jal(fling, FLING_SITE))]
 
 
 def patch_timezones(image, ps, payload_len):
@@ -1538,7 +1544,7 @@ def main():
         'hook_loadclass': {'addr': LCL, 'target': ps['ll_load']}, 'hook_loadclass_assign': {'addr': LCL_ASSIGN_SITE, 'target': ps['ll_assign']},
         'hook_clear_queue': {'addr': CLEAR_SITE, 'target': ps['sh_clear_queue']}, 'hook_eq_row': {'addr': EQ_ROW, 'target': ps['pod_eq_site']}, 'hook_next_album': {'addr': NEXTALBUM_SITE, 'target': ps['pod_na_site']}, 'hook_lock_row': {'addr': LOCKROW, 'target': ps['pod_lock_site']},
         'hook_display_mode': {'sites': [hex(a) for a, _ in MODE_SITES], 'target': ps['sh_display_mode'], 'click': {'addr': MODE_CLICK_SITE, 'target': ps['sh_click_mode']}},
-        'scroll_slot': {'addr': SCROLL_SLOT, 'target': ps['m1plus_scroll_event']}, 'scroll_edit': scroll,
+        'scroll_slot': {'addr': SCROLL_SLOT, 'target': ps['m1plus_scroll_event']}, 'scroll_edit': scroll[0], 'fling_edit': scroll[1],
         'zeroed_demo_sha256': ZEROED_DEMO_SHA, 'patched_demo_sha256': sha(patched),
         'assets': assets, 'entry_home_id': pod_pages.HOME_ENTRY,
         'row_edits': edits, 'row_fit': ps['compact_set_row_layout'],
