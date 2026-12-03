@@ -4,7 +4,7 @@
  *
  * seen is "<unix time>\t<title>\n" per album, appended: when the album was first seen. An album is unheard when it was first seen after the listening log began
  * (the time is past #SINCE) and has not been heard since: no heard record, or none heard and not marked heard, or marked unheard after the last time heard. The first
- * update on a card (seen holds nothing) stamps every album with #SINCE, so the existing library is never unheard. A title is the log's: tabs, CR and LF become
+ * update on a card (seen holds nothing), and any within UH_GRACE_S after #SINCE, stamps albums with #SINCE, so the existing library is never unheard. A title is the log's: tabs, CR and LF become
  * spaces and it is cut at LG_FIELD - 1 bytes on a character boundary, so the keys (lg_key) match the log's.
  *
  * uh_update costs one album-list query (the one na_end makes) and one append, none when nothing is new. The other entries read seen again and keep nothing but the
@@ -159,7 +159,7 @@ int uh_update(void) {
     if (!since || !uh_load(&s)) return 0;
     if (toolsQueryDbTable(STOCK_DB_PATH, STOCK_ALBUM_SQL, STOCK_ALBUM_ROW, 0) < 0) goto out;
     list = *(void **)PDEQ_TOOLS_TMP;
-    stamp = s.lines ? now : since;
+    stamp = (!s.lines || now < since + UH_GRACE_S) ? since : now;
     room = s.full ? 0 : UH_MAX - s.lines;
     for (pass = 0; pass < 2 && list; ++pass) { /* once to size the new lines, once to write them */
         count = 0;
@@ -216,6 +216,7 @@ static int uh_cmp_wait(unsigned a, unsigned b) {
 }
 
 void uh_free(void) {
+    if (!uh.pool) return;
     free(uh.pool);
     uh.pool = (char *)0;
 }

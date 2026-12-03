@@ -11,6 +11,7 @@ SEEN = '/mnt/mmc/.m1plus/seen'
 LOG, HEADER, KILL = listens.LOG, listens.HEADER, listens.KILL
 T0 = listens.scrobble.WALL
 ID = [5000]
+DAY = 3 * 86400   # past the grace window (UH_GRACE_S)
 
 
 def machine(titles=()):
@@ -81,11 +82,11 @@ def seen_tests(ctx):
     expect(len(seen_writes(m)) == 1 and [c[0] for c in m.calls if c[1:2] == (SEEN,) and c[0] in ('open', 'write', 'fsync', 'close')] == ['open', 'write', 'fsync', 'close'],
            'one append: open, write, fsync, close')
     expect(names(m) == [], 'nothing unheard: the library was there before the log')
-    m.wall = T0 + 500
+    m.wall = T0 + DAY + 500
     expect(update(m) == 1 and not seen_writes(m) and seen(m).count('\n') == 3 and len(queries(m)) == 1, 'nothing new: no write, one query')
     library(m, ['Alpha', 'Beta', 'Gamma', 'Delta'])
-    m.wall = T0 + 1000
-    expect(update(m) == 1 and seen(m).endswith(f'{T0 + 1000}\tDelta\n') and seen(m).count('\n') == 4 and len(seen_writes(m)) == 1 and seen_writes(m)[0][2] == f'{T0 + 1000}\tDelta\n'.encode(),
+    m.wall = T0 + DAY + 1000
+    expect(update(m) == 1 and seen(m).endswith(f'{T0 + DAY + 1000}\tDelta\n') and seen(m).count('\n') == 4 and len(seen_writes(m)) == 1 and seen_writes(m)[0][2] == f'{T0 + DAY + 1000}\tDelta\n'.encode(),
            f'a fourth album: appended, the time now, alone ({seen(m)!r})')
     expect(names(m) == ['Delta'], f'and listed ({names(m)})')
     expect(unheard(m)[0][1] == fnv_fold('delta'), 'its key is lg_key (the ASCII-lowercased title)')
@@ -101,14 +102,14 @@ def seen_tests(ctx):
     m.fs[SEEN] += b'1800000009\tBr'
     library(m, ['Alpha', 'Brave', ''])
     m.class_lists[O['CLASS_ALBUMS']] += [m.all_songs('Artist')]
-    m.wall = T0 + 2000
+    m.wall = T0 + DAY + 2000
     update(m)
-    expect(seen(m) == f'{T0}\tAlpha\n1800000009\tBr\n{T0 + 2000}\tBrave\n', f'a cut last line gets its newline before the next ({seen(m)!r})')
+    expect(seen(m) == f'{T0}\tAlpha\n1800000009\tBr\n{T0 + DAY + 2000}\tBrave\n', f'a cut last line gets its newline before the next ({seen(m)!r})')
     # titles as the log keeps them: tabs and newlines are spaces, cut at 255 bytes whole
     m = machine(['A\tB\nC', 'é' * 200]); update(m)
     lines = seen(m).split('\n')
     expect(lines[0] == f'{T0}\tA B C' and lines[1].split('\t')[1] == 'é' * 127 and lines[2] == '', f'a title as the log keeps it ({lines!r})')
-    run(m, 'lg_acquire'); library(m, ['A\tB\nC', 'é' * 200, 'New\tOne']); m.wall = T0 + 10; update(m)
+    run(m, 'lg_acquire'); library(m, ['A\tB\nC', 'é' * 200, 'New\tOne']); m.wall = T0 + DAY + 10; update(m)
     expect(names(m) == ['New One'] and run(m, 'uh_is', m.cstr('New\tOne')) == 1 and run(m, 'uh_is', m.cstr('A B C')) == 0, f'uh_is normalises the title ({names(m)})')
     run(m, 'lg_release')
 
@@ -117,41 +118,41 @@ def rule_tests(ctx):
     """Unheard: first seen after #SINCE and never heard, or marked unheard after the last time heard; heard, marked heard or seen at #SINCE: not; waiting longest first, then title."""
     expect = ctx.expect
     m = machine(['Old']); update(m)
-    library(m, ['Old', 'Delta', 'Echo', 'bravo', 'Alpha']); m.wall = T0 + 1000
+    library(m, ['Old', 'Delta', 'Echo', 'bravo', 'Alpha']); m.wall = T0 + DAY + 1000
     update(m)
     got = names(m)
     expect(got == ['Alpha', 'bravo', 'Delta', 'Echo'], f'four albums seen together: by title, ASCII case aside ({got})')
-    library(m, ['Old', 'Delta', 'Echo', 'bravo', 'Alpha', 'Zulu', 'Yankee']); m.wall = T0 + 2000
+    library(m, ['Old', 'Delta', 'Echo', 'bravo', 'Alpha', 'Zulu', 'Yankee']); m.wall = T0 + DAY + 2000
     update(m)
     got = names(m)
     expect(got == ['Alpha', 'bravo', 'Delta', 'Echo', 'Yankee', 'Zulu'], f'two later albums come after the older: waiting longest first ({got})')
     expect(run(m, 'uh_is', m.cstr('Old')) == 0 and run(m, 'uh_is', m.cstr('echo')) == 1 and run(m, 'uh_is', m.cstr('Nothing')) == 0, 'uh_is: at #SINCE no, a waiting one yes (case aside), an unknown title no')
-    hear(m, 'Echo', T0 + 2100)
+    hear(m, 'Echo', T0 + DAY + 2100)
     got = names(m)
     expect('Echo' not in got and len(got) == 5, f'heard: gone ({got})')
     expect(run(m, 'uh_is', m.cstr('Echo')) == 0, 'uh_is: heard, no')
-    hear(m, 'Echo', T0 + 2200, 'U')
+    hear(m, 'Echo', T0 + DAY + 2200, 'U')
     got = names(m)
     expect(got[-1] == 'Zulu' and 'Echo' in got and got.index('Echo') == 3, f'marked unheard after the last time heard: back, at the time it first waited ({got})')
-    hear(m, 'Delta', T0 + 2300, 'M')
+    hear(m, 'Delta', T0 + DAY + 2300, 'M')
     expect('Delta' not in names(m), 'marked heard: not unheard though never heard')
-    hear(m, 'Delta', T0 + 2400, 'U')
+    hear(m, 'Delta', T0 + DAY + 2400, 'U')
     expect('Delta' in names(m), 'marked unheard after: unheard again')
-    hear(m, 'Delta', T0 + 2500)
+    hear(m, 'Delta', T0 + DAY + 2500)
     expect('Delta' not in names(m), 'heard after the mark: gone')
     # a title in seen that the log marks only before it was seen: still unheard (M before: nothing; U earlier than the last heard: not)
     m = machine(['Old']); update(m)
-    library(m, ['Old', 'Fresh']); m.wall = T0 + 50; update(m)
-    hear(m, 'Fresh', T0 + 60); hear(m, 'Fresh', T0 + 55, 'U')
+    library(m, ['Old', 'Fresh']); m.wall = T0 + DAY + 50; update(m)
+    hear(m, 'Fresh', T0 + DAY + 60); hear(m, 'Fresh', T0 + DAY + 55, 'U')
     expect(names(m) == [], 'an U line older than the last heard does not bring it back')
     # entries of seen at or before #SINCE are never unheard, whatever the log has
     m = machine(['Old']); update(m); m.fs[SEEN] += f'{T0 - 5}\tAncient\n{T0}\tAtSince\n'.encode()
     expect(names(m) == [] and run(m, 'uh_is', m.cstr('Ancient')) == 0, 'seen at or before #SINCE: not unheard')
     # a title twice in seen: the earliest line (the first in the file) is its time
-    m.fs[SEEN] += f'{T0 + 900}\tOld\n'.encode()
+    m.fs[SEEN] += f'{T0 + DAY + 900}\tOld\n'.encode()
     expect(names(m) == [], f'a title twice in seen keeps its first line (at #SINCE: not unheard) ({names(m)})')
     # max limits the list
-    library(m, ['Old', 'One', 'Two']); m.wall = T0 + 3000; update(m)
+    library(m, ['Old', 'One', 'Two']); m.wall = T0 + DAY + 3000; update(m)
     keys, titles = m.alloc(16), m.alloc(16)
     run(m, 'lg_acquire'); n = run(m, 'uh_list', keys, titles, 1); run(m, 'lg_release')
     expect(n == 1, 'max 1: one')
@@ -164,8 +165,8 @@ def clock_tests(ctx):
     before = seen(m)
     library(m, ['Alpha', 'Beta']); m.wall = 100
     expect(update(m) == 0 and seen(m) == before and not seen_writes(m), 'the clock not set: 0, nothing appended')
-    m.wall = T0 + 30
-    expect(update(m) == 1 and seen(m).endswith(f'{T0 + 30}\tBeta\n'), 'the clock set: appended')
+    m.wall = T0 + DAY + 30
+    expect(update(m) == 1 and seen(m).endswith(f'{T0 + DAY + 30}\tBeta\n'), 'the clock set: appended')
     m = machine(['Alpha']); m.wall = 100
     expect(update(m) == 0 and LOG not in m.fs and SEEN not in m.fs, 'the clock not set on a new card: no log, no seen')
     m = machine(['Alpha']); m.fs[LOG] = b'#SOMETHING\n'; m.mtime = {LOG: 1}
@@ -193,14 +194,36 @@ def cost_tests(ctx):
     # a full seen: UH_MAX lines, none appended; still listed
     m = machine(['Alpha']); update(m)
     m.fs[SEEN] = ''.join(f'{T0 + 1 + i}\tT{i:05d}\n' for i in range(U['UH_MAX'])).encode()
-    library(m, ['Alpha', 'Brand New']); m.wall = T0 + 99999
+    library(m, ['Alpha', 'Brand New']); m.wall = T0 + DAY + 99999
     expect(update(m) == 1 and not seen_writes(m) and seen(m).count('\n') == U['UH_MAX'], 'UH_MAX titles in seen: none appended')
     got = unheard(m, size=U['UH_MAX'] + 4)
     expect(len(got) == U['UH_MAX'] and got[0][0] == 'T00000' and got[-1][0] == f'T{U["UH_MAX"] - 1:05d}', f'all of them listed, oldest first ({len(got)})')
     # the pool of titles: a second uh_list replaces it, uh_free frees it
-    m = machine(['A']); update(m); library(m, ['A', 'B']); m.wall = T0 + 5; update(m)
-    unheard(m); run(m, 'uh_free')
-    expect(any(c[0] == 'free' for c in m.calls), 'uh_free frees the titles')
+    m = machine(['A']); update(m); library(m, ['A', 'B']); m.wall = T0 + DAY + 5; update(m)
+    keys, titles = m.alloc(16), m.alloc(16)
+    run(m, 'lg_acquire'); n = run(m, 'uh_list', keys, titles, 4); pool = m.word(titles); run(m, 'lg_release')
+    expect(n == 1 and pool, 'one title listed, in a pool')
+    m.calls = []; run(m, 'uh_free')
+    expect([c for c in m.calls if c[0] == 'free'] == [('free', pool)], f'uh_free frees the pool uh_list gave ({[c for c in m.calls if c[0] == "free"]})')
+    m.calls = []; run(m, 'uh_free')
+    expect(not [c for c in m.calls if c[0] == 'free'], 'a second uh_free does nothing')
 
 
-SECTIONS = [seen_tests, rule_tests, clock_tests, cost_tests]
+def grace_tests(ctx):
+    """An album found in the first UH_GRACE_S after #SINCE is stamped #SINCE (a library still being scanned, or the card's first update seeing the old card's albums): not unheard;
+    one found later is stamped now."""
+    expect = ctx.expect
+    expect(U['UH_GRACE_S'] == 86400, 'a day of grace')
+    m = machine(['Alpha']); update(m)
+    library(m, ['Alpha', 'Beta']); m.wall = T0 + 3600
+    update(m)
+    expect(seen(m).endswith(f'{T0}\tBeta\n') and names(m) == [], f'an hour after #SINCE: stamped #SINCE, not listed ({seen(m)!r}, {names(m)})')
+    library(m, ['Alpha', 'Beta', 'Gamma']); m.wall = T0 + 86399
+    update(m)
+    expect(seen(m).endswith(f'{T0}\tGamma\n') and names(m) == [], 'the last second of the window: still #SINCE')
+    library(m, ['Alpha', 'Beta', 'Gamma', 'Delta']); m.wall = T0 + 2 * DAY
+    update(m)
+    expect(seen(m).endswith(f'{T0 + 2 * DAY}\tDelta\n') and names(m) == ['Delta'], f'two days after: stamped now, listed ({seen(m)!r}, {names(m)})')
+
+
+SECTIONS = [seen_tests, rule_tests, clock_tests, grace_tests, cost_tests]

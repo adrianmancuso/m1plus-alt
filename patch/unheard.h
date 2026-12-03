@@ -9,6 +9,8 @@
 
 #define UH_SEEN CARD_DIR "/seen" /* "<unix time>\t<title>\n" per album, appended */
 #define UH_MAX 8192 /* titles kept from seen; more are ignored (and none is appended) */
+#define UH_GRACE_S \
+    86400 /* titles appended this soon after #SINCE are stamped #SINCE: a library still filling is not new */
 #define UH_READ_MAX 1048576 /* bytes of seen read; a longer file counts as full */
 
 /* Reads seen and appends the library's titles it does not have (one album-list query): with the time now, the first time (seen holds nothing) with #SINCE. Makes

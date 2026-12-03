@@ -102,7 +102,8 @@ and LF become spaces and it is cut at `LG_FIELD - 1` bytes, so its key (`lg_key`
 - **`uh_update()`** reads `seen`, makes `listens.log` when there is none (`lg_log_open`, so
   `#SINCE`), asks the library's album list once (as `na_end` does) and appends each title `seen`
   lacks in one write. The time is now; the first time (`seen` holds nothing) it is `#SINCE`, so the
-  library that was there is never unheard. It returns 1 when done and 0, appending nothing, with the
+  library that was there is never unheard. Titles appended within `UH_GRACE_S` (24 h) of `#SINCE`
+  are also stamped `#SINCE`, so a library still being scanned is not new. It returns 1 when done and 0, appending nothing, with the
   kill switch, no card, an unset clock (before `SC_CLOCK_MIN`), no `#SINCE` or no album list. With
   nothing new there is no write. A last line cut short by a power loss gets its newline first.
 - **Unheard:** first seen after `#SINCE`, and the view has no record of the album, or it was never
