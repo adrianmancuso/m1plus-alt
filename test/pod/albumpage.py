@@ -24,7 +24,7 @@ ALBUM, ARTIST = 'Kind of Blue', 'Miles Davis'
 RED = (190, 50, 55)
 NAMES = ['So What', 'Freddie Freeloader', 'Blue in Green', 'All Blues', 'Flamenco Sketches', 'Flamenco Sketches (Alt)', 'So What (Alt)', 'Blue in Green (Alt)']
 WIDGETS = ('view_grid', 'btn_return', 'btn_backtoplayer', 'btn_select', 'btn_selall', 'sg_add', 'sg_del', 'btn_cancel', 'btn_play', 'btn_shuffle', 'btn_fav', 'label_status', 'label_row_num', 'label_row_title', 'label_row_dim', 'label_row_val',
-           'ab_title', 'ab_artist', 'ab_meta', 'ab_label', 'ab_foot', 'ab_spin', 'ab_glyph', 'ab_play_text', 'label_title', 'img_ah_tint',
+           'ab_title', 'ab_artist', 'ab_meta', 'ab_label', 'ab_heard', 'ab_foot', 'ab_spin', 'ab_glyph', 'ab_play_text', 'label_title', 'img_ah_tint',
            'btn_more', 'vs_scrim', 'vs_card', 'vs_hair') + tuple(f'vs_item{i}' for i in range(8)) + tuple(f'vs_label{i}' for i in range(8)) + tuple(f'vs_tick{i}' for i in range(6)) + tuple(f'vs_sub{i}' for i in range(4)) + tuple(f'vs_glyph{i}' for i in range(4, 8))
 NAV_BTNS = ('btn_return', 'btn_backtoplayer', 'btn_select', 'btn_selall', 'sg_add', 'sg_del', 'btn_cancel')
 BAR_BLACK = O['NP_BAR_STOCK']
@@ -212,6 +212,10 @@ def asset_tests(ctx):
            and lab.get('ellipses') == 'true' and lab.get('only_parent_focus') == 'true' and lab.get('yoyo') != 'true' and lab.get('style:normal:font_size') == '15'
            and lab.get('style:normal:text_align_h') == 'left',
            'ab_label: a hidden, insensitive 15 px left-aligned hscroll_label on its own line under the artist that cuts with an ellipsis and never scrolls (the payload colours and shows it)')
+    hd = f('ab_heard')
+    expect(hd is not None and hd.type == 'hscroll_label' and (hd.x, hd.y, hd.w, hd.h) == (124, O['AH_HEARD_Y'], 182, O['AH_HEARD_H']) and hd.get('visible') == 'false'
+           and hd.get('sensitive') == 'false' and hd.get('ellipses') == 'true' and hd.get('style:normal:font_size') == '14' and hd.get('style:normal:text_color') == '#9C9C9C'
+           and hd.get('style:normal:text_align_h') == 'left', 'ab_heard: a hidden, insensitive 14 px #9C9C9C left-aligned hscroll_label under the count line (the payload shows it)')
     shuf, play, glyph, ptext = f('btn_shuffle'), f('btn_play'), f('ab_glyph'), f('ab_play_text')
     expect((shuf.x, shuf.y, shuf.w, shuf.h) == (42, 164, 44, 44) and shuf.get('style:normal:icon') == 'ah_shuffle' and shuf.get('style:pressed:icon') == 'ah_shuffle_down'
            and (play.x, play.y, play.w, play.h) == (96, 164, 180, 44) and play.get('style:normal:icon') == 'ah_pill' and play.get('style:pressed:icon') == 'ah_pill_down',
@@ -1443,6 +1447,72 @@ def label_tests(ctx):
         expect(cost['varied'] - cost['none'] < 5000000 and cost['table'] - cost['none'] < 20000000, f'the table adds under 5M instructions to the open, 20M with shared prefixes ({cost})')
 
 
+LGLOG = '/mnt/mmc/.m1plus/listens.log'
+NOV12, NOV12_25, DEC3 = 1794484800, 1762948800, 1796299200   # 2026-11-12, 2025-11-12 12:00 UTC; the clock: 2026-12-03 12:00 UTC
+
+
+def heard_machine(times=(), label=None, kill=False, card=True):
+    """An album with the listening log's H lines at `times` (seconds) for it, the clock on 2026-12-03; a labels table when label; the kill switch; the card. Opened."""
+    m = album_machine()
+    data = ('#M1PLUS-LISTENS/1\n#SINCE\t1780000000\n' + ''.join(f'{t}\tH\tMusic/x\t{ALBUM.upper() if i % 2 else ALBUM}\t{ARTIST}\n' for i, t in enumerate(times))).encode()
+    m.fs[LGLOG] = data; m.db = {LGLOG: [DEC3 - 60, 0, len(data)]}
+    if label: m.fs[LBF] = sibling('labels').table([('/mnt/mmc/m/0.flac', 10, 1), ('/mnt/mmc/m/1.flac', 11, 1)], [label])
+    if kill: m.present.add('/mnt/mmc/m1plus-off')
+    m.card_mounted = card
+    m.wall = DEC3
+    r, calls = open_album(m)
+    assert r == 0
+    m.open_calls = calls
+    return m
+
+
+def heard_tests(ctx):
+    """The album page's heard line (patch/listens.c lg_view, docs/modules/album-page.md): "Heard 3 times · last Nov 12", "Heard once · …", the year in another year, "Not heard
+    yet"; grey, insensitive, under the year and count (under the label line when there is one); hidden and insensitive with no card, under the kill switch and on a source's page;
+    the view read once as the page opens, never in paint; held while the page is open."""
+    expect = ctx.expect
+    t = lambda m, n: utf(m.wtext.get(m.widgets[n], ''))
+    x, w, hh = O['AH_TEXT_X'], O['AH_TEXT_W'], O['AH_HEARD_H']
+    expect((O['AH_HEARD_Y'], hh) == (146, 14) and O['AH_HEARD_Y'] >= O['AH_META_Y'] + O['AH_META_H'] and O['AH_HEARD_Y'] + hh <= O['AH_BTN_Y'] - 4,
+           'the heard line: 14 px at y 146, under the count line and clear of the pills')
+    m = heard_machine((NOV12 - 86400 * 30, NOV12 - 86400, NOV12))
+    expect(t(m, 'ab_heard') == 'Heard 3 times · last Nov 12' and vis(m, 'ab_heard') == (1, 0), f'heard 3 times: shown, insensitive ({t(m, "ab_heard")!r}, {vis(m, "ab_heard")})')
+    expect(geo(m, 'ab_heard') == (x, O['AH_META_Y'], w, hh) and geo(m, 'ab_meta')[1] == O['AH_LABEL_Y'], f'no label: the count on the label\'s line, the heard line under it at y 128 ({geo(m, "ab_heard")})')
+    reads = [c for c in m.open_calls if c[0] in ('open', '__xstat') and c[1] == LGLOG]
+    expect(reads and any(c[0] == 'open' for c in reads), f'the log read as the page opened ({reads})')
+    paint(m)
+    expect(not [c for c in m.calls if len(c) > 1 and c[1] == LGLOG], 'a paint reads nothing of the log')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = heard_machine((NOV12,))
+    expect(t(m, 'ab_heard') == 'Heard once · last Nov 12', f'once ({t(m, "ab_heard")!r})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = heard_machine((NOV12_25 - 86400, NOV12_25))
+    expect(t(m, 'ab_heard') == 'Heard 2 times · last Nov 12, 2025', f'last heard in another year: its year ({t(m, "ab_heard")!r})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = heard_machine()
+    expect(t(m, 'ab_heard') == 'Not heard yet' and vis(m, 'ab_heard') == (1, 0), f'never heard ({t(m, "ab_heard")!r}, {vis(m, "ab_heard")})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = heard_machine((NOV12,), label='Kye Records')
+    expect(t(m, 'ab_label') == 'Kye Records' and geo(m, 'ab_meta')[1] == O['AH_META_Y'] and geo(m, 'ab_heard') == (x, O['AH_HEARD_Y'], w, hh) and vis(m, 'ab_heard') == (1, 0),
+           f'with a label line: the heard line at y 146 under the count ({geo(m, "ab_heard")})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    for why, kw in (('no card', dict(card=False)), ('the kill switch', dict(kill=True))):
+        m = heard_machine((NOV12,), **kw)
+        expect(vis(m, 'ab_heard') == (0, 0) and not [c for c in m.open_calls if c[0] == 'open' and c[1] == LGLOG], f'{why}: hidden and insensitive, the log not opened ({vis(m, "ab_heard")})')
+        m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = fake_machine(n=4)
+    m.call(PSYMS['album_open_src'], a0=m.src, a1=ALBUMS, a2=m.fake_row, count=900000000)
+    expect(vis(m, 'ab_heard') == (0, 0), f'a source\'s page: no heard line ({vis(m, "ab_heard")})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # held while open: a second page's open after the first closed reads the file again (the last release freed the view)
+    m = heard_machine((NOV12,))
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    r, calls = open_album(m)
+    expect(r == 0 and any(c[0] == 'open' and c[1] == LGLOG for c in calls) and t(m, 'ab_heard') == 'Heard once · last Nov 12',
+           'the page closed (the view freed) and opened again: read again')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+
+
 FAVF = '/mnt/data/m1plus/favourite-albums'
 
 
@@ -1505,4 +1575,4 @@ def fav_tests(ctx):
     m.call(PSYMS['ab_on_destroy'], count=4000000)
 
 
-SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, shufbtn_tests, label_tests, fav_tests]   # tools/check.py runs each as its own task
+SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, shufbtn_tests, label_tests, heard_tests, fav_tests]   # tools/check.py runs each as its own task

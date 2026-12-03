@@ -2,7 +2,8 @@
 """Previews of the album footer (docs/modules/album-page.md "Album length"): out/preview/album-footer.png is the page scrolled to its end in English, Chinese and Japanese (the count line), then the no-footer case
 (rows and footer at the payload's own numbers, patch/offsets.inc AH_* AB_*), out/preview/album-length.png the footer line in every language (a typical album, one track,
 the widest case: 999 tracks, 24 hours, 59 minutes) against the room it has, drawn with the built font and the tree's strings tables. out/preview/album-label.png is the
-header's text block with the record label on its own line (docs/modules/album-page.md "Layout"): Neutral, Teal, a long label cut, no label, Chinese, placed as
+header's text block with the record label on its own line and the heard line under the count (docs/modules/album-page.md "Layout"; "Not heard yet" in both forms, and the
+lowest ink row of any heard line printed against the pills' top): Neutral, Teal, a long label cut, no label, Chinese, placed as
 patch/albumpage.c ab_texts places them, then Light (Neutral, Teal) and riso schemes by day and night, coloured through tools/palette.py. Approximate, not AWTK; sample data.
 
   uv run python -I tools/preview/preview_albumlen.py WORKDIR [OUT.png]     (WORKDIR: a built tree, e.g. out/dev/<tag>/tree; default out/preview/album-length.png)
@@ -70,10 +71,20 @@ def label_colour(accent, bg='black', scheme='classic', day=True):
     return fill
 
 
-def header_text(s, album, artist, year, n, label, accent, bg='black', scheme='classic', day=True):
-    """The header's text block (y AH_TITLE_Y - 14 .. AH_BTN_Y + 4) as patch/albumpage.c lays it out: the title, the artist, the label (in the accent, cut with an ellipsis) and
-    "year . N tracks" left-aligned in AH_TEXT_W at the cover's right; with no label the count line takes the label's. Every colour goes through palette.map_colour (bg, scheme,
-    day); the page is the mapped black (the cover tone and the tint plate left out)."""
+HEARD_INK = [0]   # the lowest ink row of any heard line drawn (page y), against the pill's top
+
+
+def heard_text(s, times, when):
+    """patch/albumpage.c ab_heard_line: "Heard N times . last <when>", "Heard once . last <when>", or "Not heard yet" (times 0)."""
+    if not times: return s.strings['Not heard yet']
+    return s.strings['Heard once · last %s' if times == 1 else 'Heard %d times · last %s'].replace('%d', str(times)).replace('%s', when)
+
+
+def header_text(s, album, artist, year, n, label, accent, bg='black', scheme='classic', day=True, heard=(3, 'Nov 12')):
+    """The header's text block (y AH_TITLE_Y - 14 .. AH_BTN_Y + 4) as patch/albumpage.c lays it out: the title, the artist, the label (in the accent, cut with an ellipsis),
+    "year . N tracks" left-aligned in AH_TEXT_W at the cover's right, and the heard line under it (AH_HEARD_Y; heard: (times, when), None hides it); with no label the count
+    line takes the label's place and the heard line the count's (AH_META_Y). Every colour goes through palette.map_colour (bg, scheme, day); the page is the mapped black (the
+    cover tone and the tint plate left out)."""
     m = lambda c: PM.map_colour(c, bg, accent, True, scheme, day)
     grey, foot, rule = m(GREY), m(FOOT), m(RULE)
     x, w, top = O['AH_TEXT_X'], O['AH_TEXT_W'], O['AH_TITLE_Y'] - 14
@@ -87,6 +98,13 @@ def header_text(s, album, artist, year, n, label, accent, bg='black', scheme='cl
     line = f'{year} · {count}' if year else count
     if label: s.text(im, x, mid(O['AH_LABEL_Y'], O['AH_LABEL_H']), s.clip(label, 15, w), 15, m(label_colour(accent, bg, scheme, day)))
     s.text(im, x, mid(O['AH_META_Y'] if label else O['AH_LABEL_Y'], O['AH_META_H']), s.clip(line, 15, w), 15, grey)
+    if heard is not None:
+        hy = O['AH_HEARD_Y'] if label else O['AH_META_Y']
+        ink = Image.new('RGBA', im.size, (0, 0, 0, 0))
+        s.text(ink, x, mid(hy, O['AH_HEARD_H']), s.clip(heard_text(s, *heard), 14, w), 14, grey)
+        box = ink.getbbox()
+        if box: HEARD_INK[0] = max(HEARD_INK[0], box[3] + top)
+        im.alpha_composite(ink)
     d.rectangle((x, O['AH_BTN_Y'] - top, x + w - 1, O['AH_BTN_Y'] - top), fill=rule)   # where the pills begin: the band a tap on the label covers ends here
     return im
 
@@ -95,19 +113,23 @@ def label_sheet(tree, out):
     cases = [('en_US', 'Kind of Blue', 'Miles Davis', 1995, 9, 'Kye Records', 'neutral'), ('en_US', 'Kind of Blue', 'Miles Davis', 1995, 9, 'Kye Records', 'teal'),
              ('en_US', 'Selected Ambient Works 85-92', 'Aphex Twin', 1992, 13, 'Apollo / R&S Records International Distribution', 'orange'),
              ('en_US', 'Kind of Blue', 'Miles Davis', 1959, 8, '', 'teal'), ('zh_CN', 'Kind of Blue', 'Miles Davis', 1995, 1, 'Kye Records', 'green'),
-             ('en_US', 'Untitled', 'Grouper', 0, 12, 'Kranky', 'purple')]
+             ('en_US', 'Untitled', 'Grouper', 0, 12, 'Kranky', 'purple'), ('en_US', 'In a Silent Way', 'Miles Davis', 1969, 3, '', 'neutral'),
+             ('en_US', 'Bitches Brew', 'Miles Davis', 1970, 6, 'Columbia', 'neutral')]
+    heards = [(3, 'Nov 12'), (1, 'Nov 12'), (12, 'Nov 12, 2025'), (3, 'Nov 12'), (3, 'Nov 12'), (2, 'Sep 30'), (0, ''), (0, '')]   # the last two: "Not heard yet", no label and label
     kb = ('en_US', 'Kind of Blue', 'Miles Davis', 1995, 9, 'Kye Records')
+    heards += [(3, 'Nov 12')] * 6
     looks = [dict()] * len(cases) + [dict(bg='light'), dict(bg='light'), dict(scheme='purple-yellow'), dict(scheme='purple-yellow', day=False), dict(scheme='teal-sunflower'),
                                      dict(scheme='burgundy-mint')]
     cases += [kb + ('neutral',), kb + ('teal',)] + [kb + ('neutral',)] * 4
     rows = (len(cases) + 1) // 2
-    sheet = Image.new('RGBA', (2 * 330, rows * 100 + 6), (0x18, 0x18, 0x18, 255))
-    for j, ((loc, album, artist, year, n, label, accent), look) in enumerate(zip(cases, looks)):
+    pitch = O['AH_BTN_Y'] + 4 - (O['AH_TITLE_Y'] - 14) + 22   # a header block and its caption
+    sheet = Image.new('RGBA', (2 * 330, rows * pitch + 6), (0x18, 0x18, 0x18, 255))
+    for j, ((loc, album, artist, year, n, label, accent), look, heard) in enumerate(zip(cases, looks, heards)):
         s = PI.Side(tree, True, loc)
-        im = header_text(s, album, artist, year, n, label, accent, **look)
-        sheet.alpha_composite(im, ((j % 2) * 330 + 5, (j // 2) * 100 + 5))
+        im = header_text(s, album, artist, year, n, label, accent, heard=heard, **look)
+        sheet.alpha_composite(im, ((j % 2) * 330 + 5, (j // 2) * pitch + 5))
         what = f'{look["scheme"]} {"day" if look.get("day", True) else "night"}' if 'scheme' in look else f'{look.get("bg", "black")} {accent}'
-        s.text(sheet, (j % 2) * 330 + 5, (j // 2) * 100 + 5 + im.height + 8, f'{loc}  {what}  {"no label" if not label else ""}', 11, (0x60, 0x60, 0x60))
+        s.text(sheet, (j % 2) * 330 + 5, (j // 2) * pitch + 5 + im.height + 8, f'{loc}  {what}  {"no label" if not label else ""}', 11, (0x60, 0x60, 0x60))
     sheet = sheet.resize((sheet.width * 2, sheet.height * 2), Image.NEAREST)
     sheet.convert('RGB').save(out)
     return out
@@ -144,6 +166,7 @@ def main():
     print(pg)
     print(label_sheet(tree, os.path.join(os.path.dirname(out), 'album-label.png')))
     print(f'{out}: widest line {worst} px of {TEXT_W}')
+    print(f'heard line: ink ends at y {HEARD_INK[0]} (box to {O["AH_HEARD_Y"] + O["AH_HEARD_H"]}), the pills from {O["AH_BTN_Y"]}')
 
 
 if __name__ == '__main__': main()

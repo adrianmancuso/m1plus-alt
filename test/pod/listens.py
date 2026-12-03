@@ -426,4 +426,123 @@ def field_tests(ctx):
     expect(row[3] == 'Kind Of Blue' and row[2].encode()[-3:] == 'ア'.encode() and len(row[2].encode()) <= 255, f'the album as the library has it (case kept), a long CJK folder cut whole ({row[2][-3:]!r}, {len(row[2].encode())})')
 
 
-SECTIONS = [key_tests, rule_tests, unknown_tests, sitting_tests, ignore_tests, cost_tests, log_tests, clock_tests, field_tests]
+ONPU = '/mnt/mmc/.m1plus/listens-onpu'
+T = 1790000000   # the snapshot's mtime (2026-09-21)
+SINCE = 1780000000
+KOB = 'Music/x\tKind of Blue\tMiles Davis\t1700000000\t1750000000\t3\t\n'
+
+
+def files(m, log=None, onpu=None, mtimes=(T, T)):
+    """The card's two files: their texts in m.fs and their mtimes in m.mtime (None: no file)."""
+    m.mtime = {}
+    for p, data, mt in ((LOG, log, mtimes[0]), (ONPU, onpu, mtimes[1])):
+        m.fs.pop(p, None)
+        if data is None: continue
+        b = data.encode() if isinstance(data, str) else data
+        m.fs[p] = b; m.mtime[p] = mt
+
+
+def mlog(*lines, since=SINCE): return f'{HEADER}#SINCE\t{since}\n' + ''.join(lines)
+
+
+def view(m):
+    n = m.call(PSYMS['lg_view'], count=400000000)
+    m.log += m.calls
+    return n
+
+
+def found(m, title):
+    """lg_find(title) as a dict (None: NULL)."""
+    p = m.call(PSYMS['lg_find'], a0=m.cstr(title), count=4000000)
+    if not p: return None
+    key, first, last, times, mark_t = (m.word(p + 4 * i) for i in range(5))
+    mark = bytes(m.u.mem_read(p + 20, 1))[0]
+    return dict(key=key, first=first, last=last, times=times, mark_t=mark_t, mark=chr(mark) if mark else '')
+
+
+def opens(m, calls=None): return [c for c in (m.calls if calls is None else calls) if c[0] == 'open' and c[1] in (LOG, ONPU)]
+
+
+def view_tests(ctx):
+    """lg_view: both files into one table by album title (ASCII case aside); Onpu's count plus the M1 H lines after the snapshot's mtime (all of them without one); the latest mark
+    by time (Onpu's dated by the snapshot's mtime); malformed lines skipped; a second view with both files' size and mtime unchanged opens nothing; the kill switch or no card: 0,
+    nothing opened; a log past LG_READ_MAX: its newest LG_READ_MAX bytes, #SINCE still read."""
+    expect = ctx.expect
+    expect((L['LG_READ_MAX'], L['LG_TABLE_MAX']) == (1048576, 4096), '1 MiB read per file, 4096 albums in the view')
+    m = machine(); m.call(PSYMS['lg_acquire'])
+    files(m, mlog(f'{T - 10}\tH\tMusic/x\tKind Of Blue\tMiles Davis\n', f'{T + 10}\tH\tMusic/x\tKind Of Blue\tMiles Davis\n'), '#ONPU-LISTENS/1\n' + KOB)
+    expect(view(m) == 1, 'one album')
+    r = found(m, 'kind of blue')
+    expect(r is not None and r['times'] == 4 and r['last'] == T + 10 and r['first'] == 1700000000 and r['mark'] == '' and r['key'] == fnv_fold('kind of blue'),
+           f'Onpu\'s 3 and the one H line after its snapshot: 4 times, last the later line, first Onpu\'s ({r})')
+    expect(m.call(PSYMS['lg_since']) == SINCE, '#SINCE')
+    expect(found(m, 'Blue Train') is None, 'an album in neither file: NULL')
+    files(m, mlog(f'{T - 10}\tH\tMusic/x\tKind Of Blue\tMiles Davis\n', f'{T + 10}\tH\tMusic/x\tKind Of Blue\tMiles Davis\n', f'{T + 20}\tU\tMusic/x\tKind Of Blue\tMiles Davis\n'),
+          '#ONPU-LISTENS/1\n' + KOB.replace('\t3\t\n', '\t3\tH\n'))
+    view(m); r = found(m, 'Kind of Blue')
+    expect(r['mark'] == 'U' and r['mark_t'] == T + 20 and r['times'] == 4, f'an M1 U line after Onpu\'s H mark: unheard, at its time ({r})')
+    files(m, mlog(f'{T - 10}\tU\tMusic/x\tKind Of Blue\tMiles Davis\n'), '#ONPU-LISTENS/1\n' + KOB.replace('\t3\t\n', '\t3\tH\n'))
+    view(m); r = found(m, 'Kind of Blue')
+    expect(r['mark'] == 'H' and r['mark_t'] == T, f'Onpu\'s mark, dated by its snapshot, wins over an earlier U line ({r})')
+    files(m, mlog(f'{T + 5}\tM\tMusic/y\tBlue Train\tJohn Coltrane\n'))
+    view(m); r = found(m, 'Blue Train')
+    expect(r is not None and r['mark'] == 'H' and r['times'] == 0 and r['mark_t'] == T + 5, f'an M line alone: marked heard, never heard ({r})')
+    # no snapshot: every H line counts
+    files(m, mlog(f'{T - 10}\tH\tMusic/x\tKind Of Blue\tMiles Davis\n', f'{T + 10}\tH\tMusic/x\tKind Of Blue\tMiles Davis\n'))
+    view(m); r = found(m, 'Kind of Blue')
+    expect(r['times'] == 2 and r['first'] == T - 10 and r['last'] == T + 10, f'no snapshot: both H lines ({r})')
+    # malformed lines are skipped
+    bad = ['x\tH\tMusic/x\tKind of Blue\tA\n', f'{T}\tQ\tMusic/x\tKind of Blue\tA\n', f'{T}\tH\tMusic/x\n', '\n', f'{T}\tH\tMusic/x\t\tA\n', f'{T}H\tMusic/x\tKind of Blue\tA\n',
+           f'{T}\tHH\tMusic/x\tKind of Blue\tA\n']
+    files(m, mlog(*bad, f'{T + 30}\tH\tMusic/x\tKind of Blue\tA\n', f'{T + 40}\tH\tMusic/x\tKind of Blue'),
+          '#ONPU-LISTENS/1\nMusic/x\tKind of Blue\tA\tz\t1\t1\t\nMusic/x\tKind of Blue\n\nMusic/z\tSo What\tA\t1\t2\t5\tH\n')
+    n = view(m); r = found(m, 'Kind of Blue'); s = found(m, 'So What')
+    expect(n == 2 and r is not None and r['times'] == 1 and r['last'] == T + 30 and s is not None and s['times'] == 5 and s['mark'] == 'H',
+           f'malformed lines skipped, a last line without its newline dropped; the good lines read ({n}, {r}, {s})')
+    files(m, mlog(f'{T + 10}\tH\tMusic/x\tKind of Blue\tA\n'), 'NOT-ONPU\n' + KOB)
+    view(m); r = found(m, 'Kind of Blue')
+    expect(r['times'] == 1, f'a snapshot without its header is not read ({r})')
+    files(m, f'#SOMETHING\n{T + 10}\tH\tMusic/x\tKind of Blue\tA\n')
+    expect(view(m) == 0 and m.call(PSYMS['lg_since']) == 0, 'a log without its header is not read: no albums, #SINCE 0')
+    # unchanged: nothing opened
+    files(m, mlog(f'{T + 10}\tH\tMusic/x\tKind of Blue\tA\n'), '#ONPU-LISTENS/1\n' + KOB)
+    view(m)
+    expect(view(m) == 1 and not opens(m) and found(m, 'Kind of Blue')['times'] == 4, f'a second view, both files unchanged: nothing opened ({opens(m)})')
+    m.mtime[ONPU] += 1
+    expect(view(m) == 1 and opens(m), 'the snapshot\'s mtime moved: read again')
+    m.fs[LOG] += f'{T + 20}\tH\tMusic/x\tKind of Blue\tA\n'.encode()
+    view(m)
+    expect(opens(m) and found(m, 'Kind of Blue')['times'] == 5, 'the log grew: read again')
+    files(m, mlog(f'{T + 10}\tH\tMusic/x\tKind of Blue\tA\n'))
+    view(m)
+    expect(opens(m) and found(m, 'Kind of Blue')['times'] == 1, 'the snapshot gone: read again')
+    # the kill switch, no card
+    m.present.add(KILL)
+    expect(view(m) == 0 and not opens(m) and found(m, 'Kind of Blue') is None, f'the kill switch: 0 albums, nothing opened ({opens(m)})')
+    m.present.discard(KILL); m.card_mounted = False
+    expect(view(m) == 0 and not opens(m) and found(m, 'Kind of Blue') is None, 'no card: 0, nothing opened')
+    m.card_mounted = True
+    expect(view(m) == 1, 'the card back: read again')
+    m.call(PSYMS['lg_release'])
+    expect(found(m, 'Kind of Blue') is None, 'the last release frees the view')
+    # a 2 MiB log: its newest 1 MiB
+    m = machine(); m.call(PSYMS['lg_acquire'])
+    head = mlog().encode()
+    old = f'{T}\tH\tMusic/o\tOldest\tA\n'.encode() * 2000
+    mid = f'{T}\tH\tMusic/m\tMiddle\tA\n'.encode()
+    new = f'{T}\tH\tMusic/n\tNewest\tA\n'.encode()
+    fill = (2 * L['LG_READ_MAX'] - len(head) - len(old) - 600 * len(new)) // len(mid) + 1
+    data = head + old + mid * fill + new * 600
+    files(m, data)
+    n = view(m)
+    tail = data[-L['LG_READ_MAX']:]
+    tail = tail[tail.index(b'\n') + 1:] if data[-L['LG_READ_MAX'] - 1:-L['LG_READ_MAX']] != b'\n' else tail
+    want_mid = tail.count(mid)
+    rm, rn = found(m, 'Middle'), found(m, 'Newest')
+    expect(len(data) >= 2 * L['LG_READ_MAX'] and n == 2 and found(m, 'Oldest') is None and rn and rn['times'] == 600 and rm and rm['times'] == want_mid,
+           f'a {len(data):,}-byte log: only its newest 1 MiB read (Newest {rn and rn["times"]}, Middle {rm and rm["times"]} of {want_mid}, {n} albums)')
+    expect(m.call(PSYMS['lg_since']) == SINCE, '#SINCE still read from its head')
+    m.call(PSYMS['lg_release'])
+
+
+SECTIONS = [key_tests, rule_tests, unknown_tests, sitting_tests, ignore_tests, cost_tests, log_tests, clock_tests, field_tests, view_tests]

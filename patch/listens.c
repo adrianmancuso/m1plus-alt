@@ -286,3 +286,266 @@ void lg_poll(void *t, unsigned len) {
     for (i = 0; i < LG_SITTINGS; ++i) lg_judge(&lg.s[i]);
     lg_drain();
 }
+
+/* ---------------------------------------------------------------------------
+ * The view: listens.log and Onpu's snapshot in one table sorted by lg_key, read when a page needs it (lg_view) and again only when either file's size or mtime
+ * moved. Per album: Onpu's count plus the M1's H lines dated after the snapshot's mtime (all of them for an album the snapshot does not have, or with no
+ * snapshot), the first and last heard of both, the latest mark of both by time (Onpu's dated by the snapshot's mtime). Heap only, held while a page holds it.
+ */
+#define LV_SLOTS (2 * LG_TABLE_MAX) /* the parse's open-addressing index (a power of two, never full) */
+#define LV_HEAD 64 /* the log's head, read apart when only its tail is */
+
+static struct {
+    lg_rec_t *t; /* n entries by key */
+    unsigned n, users, since, have;
+    unsigned sig[4]; /* the log's size and mtime, the snapshot's (~0u: no file) */
+} lv __attribute__((section(".scratch")));
+
+static struct {
+    lg_rec_t *r; /* entries in the order met */
+    unsigned short *slot; /* LV_SLOTS: entry index + 1, 0 free */
+    unsigned char *snap; /* the entry has a snapshot row */
+    unsigned n;
+} lvb __attribute__((section(".scratch")));
+
+static void lv_free(void) {
+    free(lv.t);
+    lv.t = (lg_rec_t *)0, lv.n = 0, lv.since = 0, lv.have = 0;
+}
+
+void lg_acquire(void) { ++lv.users; }
+
+void lg_release(void) {
+    if (lv.users && --lv.users) return;
+    lv_free();
+}
+
+static int lv_stat(const char *path, unsigned *sig) {
+    unsigned st[40];
+    memset(st, 0, sizeof st);
+    if (__xstat(3, path, st) != 0) {
+        sig[0] = sig[1] = ~0u;
+        return 0;
+    }
+    sig[0] = st[0x30 / 4], sig[1] = st[0x40 / 4]; /* struct stat, MIPS o32: st_size, st_mtime */
+    return 1;
+}
+
+/* The entry of title in the parse (made when add and there is room); NULL none. */
+static lg_rec_t *lv_get(const char *title, int add) {
+    unsigned key = lg_key(title), h = key & (LV_SLOTS - 1), s;
+    lg_rec_t *r;
+    while ((s = lvb.slot[h]) != 0) {
+        if (lvb.r[s - 1].key == key) return &lvb.r[s - 1];
+        h = (h + 1) & (LV_SLOTS - 1);
+    }
+    if (!add || lvb.n >= LG_TABLE_MAX) return (lg_rec_t *)0;
+    r = &lvb.r[lvb.n++];
+    lvb.slot[h] = (unsigned short)lvb.n;
+    memset(r, 0, sizeof *r);
+    r->key = key;
+    return r;
+}
+
+/* A decimal field (empty: 0 when empty is allowed); 0 when it is not a number. */
+static int lv_num(const char *s, unsigned *v, int empty) {
+    unsigned n = 0, d = 0;
+    if (!*s) {
+        *v = 0;
+        return empty;
+    }
+    for (; *s; ++s, ++d) {
+        if ((unsigned)(*s - '0') > 9u || d >= 10) return 0;
+        n = n * 10 + (unsigned)(*s - '0');
+    }
+    *v = n;
+    return 1;
+}
+
+/* The line [l, e) split at its tabs into f (NULs written over them); the field count, or 0 when it has more than max. */
+static unsigned lv_fields(char *l, char *e, char **f, unsigned max) {
+    unsigned n = 1;
+    *e = 0;
+    f[0] = l;
+    for (; l < e; ++l)
+        if (*l == '\t') {
+            if (n == max) return 0;
+            *l = 0;
+            f[n++] = l + 1;
+        }
+    return n;
+}
+
+static void lv_heard(lg_rec_t *r, unsigned t) {
+    if (t && (!r->first || t < r->first)) r->first = t;
+    if (t > r->last) r->last = t;
+}
+
+/* A row of the snapshot: folder, album, artist, first, last, times, mark. */
+static void lv_snap_row(char *l, char *e, unsigned mtime) {
+    char *f[7];
+    unsigned first, last, times;
+    lg_rec_t *r;
+    if (lv_fields(l, e, f, 7) != 7 || !*f[1] || !lv_num(f[3], &first, 1) || !lv_num(f[4], &last, 1) ||
+        !lv_num(f[5], &times, 1))
+        return;
+    if (*f[6] && ((*f[6] != 'H' && *f[6] != 'U') || f[6][1])) return;
+    if (!(r = lv_get(f[1], 1))) return;
+    lvb.snap[r - lvb.r] = 1;
+    r->times += times;
+    lv_heard(r, first);
+    lv_heard(r, last);
+    if (*f[6] && mtime >= r->mark_t) r->mark = *f[6], r->mark_t = mtime;
+}
+
+/* A line of the log: time, kind (H, M or U), folder, album, artist. snap: the snapshot's mtime, 0 none. */
+static void lv_log_row(char *l, char *e, unsigned snap) {
+    char *f[5];
+    unsigned t;
+    lg_rec_t *r;
+    if (lv_fields(l, e, f, 5) != 5 || !lv_num(f[0], &t, 0) || !t || f[1][1] || !*f[3]) return;
+    if (*f[1] != 'H' && *f[1] != 'M' && *f[1] != 'U') return;
+    if (!(r = lv_get(f[3], 1))) return;
+    if (*f[1] == 'H') {
+        lv_heard(r, t);
+        if (!snap || t > snap || !lvb.snap[r - lvb.r])
+            ++r->times; /* earlier lines are Onpu's count already (Ruling 4) */
+    } else if (t > r->mark_t)
+        r->mark = *f[1] == 'M' ? 'H' : 'U', r->mark_t = t;
+}
+
+/* Up to want bytes of fd from off into buf; the count read. */
+static unsigned lv_load(int fd, unsigned off, char *buf, unsigned want) {
+    unsigned n = 0;
+    int r;
+    if (off && lseek(fd, (long)off, 0) != (long)off) return 0;
+    while (n < want && (r = read(fd, buf + n, want - n)) > 0) n += (unsigned)r;
+    return n;
+}
+
+/* Each whole line of buf[s, n) (one not ended by a newline is dropped; '#' lines skipped) to row. */
+static void lv_lines(char *buf, unsigned s, unsigned n, void (*row)(char *, char *, unsigned), unsigned arg) {
+    while (s < n) {
+        char *l = buf + s, *e = l;
+        while (e < buf + n && *e != '\n') ++e;
+        if (e == buf + n) break;
+        s = (unsigned)(e - buf) + 1;
+        if (*l != '#' && e > l) row(l, e, arg);
+    }
+}
+
+static int lv_starts(const char *s, unsigned n, const char *p) {
+    for (; *p; ++p, ++s, --n)
+        if (!n || *s != *p) return 0;
+    return 1;
+}
+
+/* The snapshot into the parse: its first LG_READ_MAX bytes, when it has its header. */
+static void lv_snap(char *buf, unsigned size, unsigned mtime) {
+    int fd = open(LG_ONPU, O_RDONLY, 0);
+    unsigned n;
+    if (fd < 0) return;
+    n = lv_load(fd, 0, buf, size < LG_READ_MAX ? size : LG_READ_MAX);
+    close(fd);
+    if (lv_starts(buf, n, "#ONPU-LISTENS/1\n")) lv_lines(buf, 0, n, lv_snap_row, mtime);
+}
+
+/* #SINCE from the log's head (its second line), when the head has the header; 0 none. */
+static unsigned lv_since(const char *h, unsigned n) {
+    unsigned k = sizeof LG_HEADER - 1, v = 0;
+    const char *p;
+    if (!lv_starts(h, n, LG_HEADER) || !lv_starts(h + k, n - k, "#SINCE\t")) return 0;
+    for (p = h + k + 7; p < h + n && (unsigned)(*p - '0') <= 9u; ++p) v = v * 10 + (unsigned)(*p - '0');
+    return p < h + n && *p == '\n' ? v : 0;
+}
+
+/* The log into the parse: all of it up to LG_READ_MAX bytes, else its head (for the header and #SINCE) and its newest LG_READ_MAX bytes from the first line that
+ * starts in them. snap: the snapshot's mtime, 0 none. */
+static void lv_log(char *buf, unsigned size, unsigned snap) {
+    char head[LV_HEAD];
+    int fd = open(LG_LOG, O_RDONLY, 0);
+    unsigned n, s = 0;
+    if (fd < 0) return;
+    if (size <= LG_READ_MAX) {
+        n = lv_load(fd, 0, buf, LG_READ_MAX);
+        lv.since = lv_since(buf, n);
+    } else {
+        lv.since = lv_since(head, lv_load(fd, 0, head, sizeof head));
+        n = lv.since ? lv_load(fd, size - LG_READ_MAX - 1, buf, LG_READ_MAX + 1)
+                     : 0; /* (the byte before: a line that starts at the cut is whole) */
+        while (s < n && buf[s++] != '\n') {
+        }
+    }
+    close(fd);
+    if (lv.since) lv_lines(buf, s, n, lv_log_row, snap);
+}
+
+static const lg_rec_t *lv_sorting __attribute__((section(".scratch")));
+
+static int lv_cmp(unsigned a, unsigned b) {
+    if (lv_sorting[a].key != lv_sorting[b].key) return lv_sorting[a].key < lv_sorting[b].key ? -1 : 1;
+    return a < b ? -1 : a > b;
+}
+
+/* Both files parsed into lv (which is empty). */
+static void lv_parse(const unsigned *sig) {
+    char *buf = calloc(LG_READ_MAX + 2, 1);
+    unsigned *ord = (unsigned *)0, i;
+    memset(&lvb, 0, sizeof lvb);
+    lvb.r = calloc(LG_TABLE_MAX, sizeof *lvb.r);
+    lvb.slot = calloc(LV_SLOTS, sizeof *lvb.slot);
+    lvb.snap = calloc(LG_TABLE_MAX, 1);
+    if (buf && lvb.r && lvb.slot && lvb.snap) {
+        if (sig[2] != ~0u) lv_snap(buf, sig[2], sig[3]);
+        if (sig[0] != ~0u) lv_log(buf, sig[0], sig[2] != ~0u ? sig[3] : 0);
+    }
+    free(buf);
+    if (lvb.n && (ord = calloc(lvb.n, sizeof *ord)) != (unsigned *)0 &&
+        (lv.t = calloc(lvb.n, sizeof *lv.t)) != (lg_rec_t *)0) {
+        for (i = 0; i < lvb.n; ++i) ord[i] = i;
+        lv_sorting = lvb.r;
+        cc_heapsort(ord, lvb.n, lv_cmp);
+        for (i = 0; i < lvb.n; ++i) lv.t[i] = lvb.r[ord[i]];
+        lv.n = lvb.n;
+    }
+    free(ord);
+    free(lvb.r), free(lvb.slot), free(lvb.snap);
+    memset(&lvb, 0, sizeof lvb);
+}
+
+int lg_view(void) {
+    unsigned sig[4];
+    if (home_off() || !m1_card_mounted()) {
+        lv_free();
+        return 0;
+    }
+    lv_stat(LG_LOG, sig);
+    lv_stat(LG_ONPU, sig + 2);
+    if (lv.have && sig[0] == lv.sig[0] && sig[1] == lv.sig[1] && sig[2] == lv.sig[2] && sig[3] == lv.sig[3])
+        return (int)lv.n;
+    lv_free();
+    lv_parse(sig);
+    memcpy(lv.sig, sig, sizeof sig);
+    lv.have = 1;
+    return (int)lv.n;
+}
+
+const lg_rec_t *lg_find(const char *title) {
+    unsigned key, lo = 0, hi = lv.n;
+    if (!title || !lv.n) return (const lg_rec_t *)0;
+    key = lg_key(title);
+    while (lo < hi) {
+        unsigned mid = (lo + hi) / 2;
+        if (lv.t[mid].key < key)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo < lv.n && lv.t[lo].key == key ? &lv.t[lo] : (const lg_rec_t *)0;
+}
+
+__attribute__((used, retain)) /* Unheard (Task 5) reads it; the tests call it */
+unsigned
+lg_since(void) {
+    return lv.since;
+}

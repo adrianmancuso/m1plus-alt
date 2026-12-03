@@ -1403,6 +1403,8 @@ def build_album_page(page):
         kids.append(lab)
     # the album's record label on its own line under the artist, in the accent (patch/albumpage.c ab_texts colours and shows it; the Neutral fill here): cut with an ellipsis, never scrolled
     kids.append(hidden(scroll_text('ab_label', o['AH_TEXT_X'], o['AH_LABEL_Y'], o['AH_TEXT_W'], o['AH_LABEL_H'], 15, '#EEEEEC', 'left')))
+    # the heard line under the count (patch/albumpage.c ab_heard_line places, fills and shows it; at AH_META_Y without a label line)
+    kids.append(hidden(scroll_text('ab_heard', o['AH_TEXT_X'], o['AH_HEARD_Y'], o['AH_TEXT_W'], o['AH_HEARD_H'], 14, '#9C9C9C', 'left')))
     kids.append(ab_button('btn_shuffle', o['AH_SHUF_X'], o['AH_SHUF_W'], 'ah_shuffle', 'ah_shuffle_down'))
     kids.append(ab_button('btn_play', o['AH_PLAY_X'], o['AH_PLAY_W'], 'ah_pill', 'ah_pill_down'))
     kids.append(hidden(ab_button('btn_fav', o['AH_FAV_X'], o['AH_SHUF_W'], 'ah_fav', 'ah_fav_down')))   # the Favourite Albums star: the payload moves the row and shows it on a library album (patch/albumpage.c)

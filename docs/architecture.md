@@ -80,6 +80,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Mono and Crossfeed](modules/stereo.md) | Stereo stage and hciplayer flag |
 | [Playback settings](modules/playset.md) | Grouped Playback Settings page |
 | [Scrobbling](modules/scrobble.md) | Card log, ListenBrainz and Last.fm upload |
+| [Listening](modules/listens.md) | Albums heard: card log, Onpu's snapshot, the album page's heard line |
 | [Virtual iPod](modules/ipod.md) | Touch wheel, navigation, playback |
 | [iPod Cover Flow](modules/ipod-coverflow.md) | Embedded carousel |
 

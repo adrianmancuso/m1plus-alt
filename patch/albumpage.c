@@ -41,6 +41,7 @@
 #include "viewsort.h"
 #include "entries.h"
 #include "labels.h"
+#include "listens.h"
 #include "albums.h"
 #include "utf8.h"
 #include "favalbums.h"
@@ -66,6 +67,11 @@ static struct {
     char lb[LB_MAX]; /* that label (the first track's, lb_path), "" for none: the line is today's, no tap */
     int lbheld; /* the labels table is acquired (the stock library's page) */
     int down_lb; /* a press began on the meta line while it names a label */
+    void *
+        hheard; /* ab_heard (optional): "Heard 3 times . last Nov 12" under the year and count (patch/listens.c's view) */
+    int lgheld,
+        lgon; /* the view is acquired (the stock library's page); lgon: it was read (the card mounted, the kill switch off) */
+    int heard_y; /* the heard line's y (under the label line or the count line) */
     m1_pill_t
         pill; /* the Play pill's glyph and its hidden text label (the text style and the translated text; the page paints it), patch/common.c */
     void *list; /* the stock list the page is of (*pdeq_showlist when valid) */
@@ -686,6 +692,56 @@ static int ab_label_line(const char *line) {
     return 1;
 }
 
+/* t as "Nov 12" (the translated month key), ", 2025" after it when that is not this year's (the local calendar, as pc_when's). */
+static void ab_when(char *out, unsigned size, unsigned t) {
+    static const char *const mon[12] = {"Jan %d", "Feb %d", "Mar %d", "Apr %d", "May %d", "Jun %d",
+                                        "Jul %d", "Aug %d", "Sep %d", "Oct %d", "Nov %d", "Dec %d"};
+    long lt = (long)t, ln = (long)time((long *)0);
+    const int *p = localtime(&ln);
+    int year_now = p ? p[5] + 1900 : 0, m, d, y;
+    unsigned o;
+    out[0] = 0;
+    if (!(p = localtime(&lt))) return;
+    m = p[4], d = p[3], y = p[5] + 1900;
+    m1_fmt(out, size, TR(mon[m < 0 || m > 11 ? 0 : m]), d);
+    if (y != year_now) {
+        o = strlen(out);
+        m1_fmt(out + o, size - o, TR(", %d"), y);
+    }
+}
+
+/* The heard line at y (patch/listens.c's view, read as the page opened): "Heard 3 times . last Nov 12", "Heard once . last Nov 12" or "Not heard yet"; grey, insensitive.
+ * Hidden (and insensitive) with no view: a source's page, no card, the kill switch, an asset without ab_heard. */
+static void ab_heard_line(int y) {
+    const lg_rec_t *r;
+    char when[48], f[96], text[160], *s;
+    if (!ab.hheard) return;
+    if (!ab.lgheld || !ab.lgon || ab.wait) {
+        m1_show(ab.hheard, 0);
+        return;
+    }
+    ab.heard_y = y;
+    r = lg_find((const char *)ab.ci + CLASSINFO_ALBUM);
+    if (!r || !r->times) {
+        snprintf(text, sizeof text, "%s", TR("Not heard yet"));
+    } else {
+        ab_when(when, sizeof when, r->last);
+        m1_fmt(f, sizeof f, TR(r->times == 1 ? "Heard once · last %s" : "Heard %d times · last %s"), (int)r->times);
+        for (s = f; *s && !(s[0] == '%' && s[1] == 's'); ++s) {
+        }
+        if (*s) {
+            *s = 0;
+            snprintf(text, sizeof text, "%s%s%s", f, when, s + 2);
+        } else
+            snprintf(text, sizeof text, "%s", f);
+    }
+    widget_set_text_utf8(ab.hheard, text);
+    widget_move(ab.hheard, AH_TEXT_X, y);
+    widget_resize(ab.hheard, AH_TEXT_W, AH_HEARD_H);
+    widget_set_visible(ab.hheard, 1, 0);
+    widget_set_sensitive(ab.hheard, 0); /* (a drag over it scrolls the list) */
+}
+
 static void ab_texts(void) {
     char line[96];
     if (ab.src) { /* the album row's own texts (the title is REC_ALBUM, else REC_TITLE) */
@@ -700,11 +756,15 @@ static void ab_texts(void) {
         line[0] = 0; /* (the count is not known yet: not "0 tracks") */
     else
         ab_meta(line, sizeof line);
-    if (ab_label_line(line)) return;
+    if (ab_label_line(line)) {
+        ab_heard_line(AH_HEARD_Y);
+        return;
+    }
     widget_set_text_utf8(ab.hmeta, line);
     widget_move(ab.hmeta, AH_TEXT_X, AH_LABEL_Y); /* (no label: the year and count take its line) */
     widget_resize(ab.hmeta, AH_TEXT_W, AH_META_H);
     if (ab.hlabel) m1_show(ab.hlabel, 0);
+    ab_heard_line(AH_META_Y); /* (and the heard line the count's) */
 }
 
 /* The Play pill's text over its picture (cut at the window's edges by the scroll_view's clip, as the picture); the pair is centred by m1_pill_place (patch/common.c). */
@@ -1097,6 +1157,11 @@ static int ab_on_fg(void *ctx, void *e) {
     ab_bar_apply();
     /* (another page may have changed the list) */
     if (ab.btn_fav) ab_fav_icon(favalbums_has((const char *)ab.ci + CLASSINFO_ALBUM));
+    if (ab.lgheld && ab.heard_y) { /* (a play since may have made it heard: read again only when a file moved) */
+        ab.lgon = !home_off() && m1_card_mounted();
+        if (ab.lgon) lg_view();
+        ab_heard_line(ab.heard_y);
+    }
     if (ab.picker) { /* back from the stock playlist picker: its title and class put back, the add done (it changed the records it added), select mode over */
         ab.picker = 0;
         *(int *)G_CLASS_TYPE = ab.cls;
@@ -1126,6 +1191,7 @@ static int ab_on_destroy(void *ctx, void *e) {
     ab_build_end();
     if (ab.lheld) dur_release();
     if (ab.lbheld) lb_release();
+    if (ab.lgheld) lg_release();
     na_page_close();
     ab_bar_black();
     grid_free(&ab.g);
@@ -1194,6 +1260,7 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
     ab.hartist = widget_lookup(ab.win, "ab_artist", 1);
     ab.hmeta = widget_lookup(ab.win, "ab_meta", 1);
     ab.hlabel = widget_lookup(ab.win, "ab_label", 1); /* (optional: without it the line is today's) */
+    ab.hheard = widget_lookup(ab.win, "ab_heard", 1); /* (optional: without it no heard line) */
     ab.foot = widget_lookup(ab.win, "ab_foot", 1);
     ab.spin = widget_lookup(ab.win, "ab_spin", 1); /* (optional) */
     ab.pill.glyph = widget_lookup(ab.win, "ab_glyph", 1);
@@ -1212,6 +1279,13 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
     if (!src && ab.hlabel) { /* the record labels' table for the meta line (released with the page) */
         lb_acquire();
         ab.lbheld = 1;
+    }
+    if (!src &&
+        ab.hheard) { /* the listening view for the heard line, read here (never in paint) and held with the page */
+        lg_acquire();
+        ab.lgheld = 1;
+        ab.lgon = !home_off() && m1_card_mounted();
+        if (ab.lgon) lg_view();
     }
     ab.barok = widget_on(ab.win, EVT_WINDOW_TO_FG, ab_on_fg, (void *)0) &&
                widget_on(ab.win, EVT_WINDOW_TO_BG, ab_on_bg, (void *)0);

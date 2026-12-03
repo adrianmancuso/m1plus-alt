@@ -68,7 +68,8 @@ polling rate does not matter. CUE tracks are told apart by `REC_CUE_START`.
 Entry points:
 
 - **`scrobble_note(track)`** — the poll, called by the Now Playing, mini bar, Podcasts and iPod
-  timers (lit and dark). Asks the player at most every `SC_POLL_MS` (500 ms).
+  timers (lit and dark). Asks the player at most every `SC_POLL_MS` (500 ms), whatever the
+  Scrobbling switch says ([listening](listens.md#scrobble-split)).
   With the kill switch on it returns before asking anything. The heard seconds are counted
   whatever the Scrobbling switch says (`sc_add`, also reported to `lg_heard`, `patch/listens.c`);
   the switch gates only the judging and the log line. It is also one of the automatic upload's

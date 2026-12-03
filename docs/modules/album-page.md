@@ -3,7 +3,7 @@
 **Sources:** `patch/albumpage.c`, `patch/songops.c`, `patch/covercache.c`, `patch/durations.c`,
 `tools/pod_ui.py` (`build_album_page`).
 **Tests:** `test/pod/albumpage.py`, `test/pod/durations.py`, `test/pod/shared.py`.
-**Preview:** `tools/ah_ink.py` measures header typography; `tools/preview/preview_albumlen.py` draws the scrolled page with its footer and the footer line in all languages.
+**Preview:** `tools/ah_ink.py` measures header typography; `tools/preview/preview_albumlen.py` draws the scrolled page with its footer, the footer line in all languages and the header with its heard line.
 
 Albums, Cover Flow, Recently Played and Look up album open `m1plus_album_page`
 (`ui/m1plus_album.bin`) through `cc_open_album`.
@@ -41,6 +41,7 @@ list so an enclosing view cannot intercept the whole navigation band.
 | Artist | 18 px grey at y 86 |
 | Label | `ab_label`, 15 px at y 108: the first track's record label ([labels](labels.md) `lb_path`) in the accent (`pal_fill()`; on a light page, Light or a riso scheme by day, a coloured fill at `AB_LABEL_DIM` 45 % of each channel, 4.7:1 or more on the paper). No label, a source's page or tracks still loading: hidden and insensitive, and the metadata line moves up to y 108 |
 | Metadata | `ab_meta`, 15 px `#9C9C9C` at y 128: year, track count and, once known, the short length (`1995 · 9 tracks · 46 min`, `dur_short`: `%d min`, `%d h`, `%d h %d min`) |
+| Heard | `ab_heard`, 14 px `#9C9C9C` at y 146 (y 128 with no label line), to y 160: `Heard 3 times · last Nov 12`, `Heard once · last Nov 12` or `Not heard yet` from the listening view, read on open and foreground ([listening](listens.md#album-page)). A source's page, no card, the kill switch or tracks still loading: hidden and insensitive. Always insensitive, so the label band's tap passes through |
 | Playback | Shuffle target 44 × 44 at x 42 with a 40 px disc (the pill's height); Play target 180 × 44 at x 96 (12 px after the disc); y 164, 12 px under the cover. With Shuffle Buttons off the disc is hidden and insensitive and Play is centred alone at x 70 (`AH_PLAY_SOLO_X`; [shuffle](shuffle.md) "Shuffle Buttons"). A library album other than Unknown Album adds the Favourite Albums star (`btn_fav`) after Play, and the row moves to make room ([favalbums](favalbums.md#album-page-star)). A playlist's page (the Songs page with its header) copies this group (`patch/common.c` `m1_pill_place` / `m1_pill_paint`; [Songs](songs.md)) |
 | Tracks | Number column (24 px, 34 from track 100) and white title at the list title size (21 px) in a 22 px line 20 px down the 64 px row (`AB_TEXT_Y`, centred over the hairline), 20% white press fill, 13% white hairline. The playing track keeps its white title; a 12 px wave (`ah_wave`, `#EEEEEC`, four round bars, the rows' `np_row_playing` scaled; static) replaces its number, right-aligned in the number column, 1 px above the centre of the title's line so it sits on the centre of the capitals (`AB_WAVE`, `AB_WAVE_Y`) |
 | Footer | `ab_foot` (`13 tracks, 49 minutes`): 15 px `#AAAAAA` left-aligned label at x 12 (`AB_NUM_X`, the number column's left edge), `AB_FOOT_GAP` 14 px under the last row, 20 px high; only when the duration is known (52 px of content), else none |

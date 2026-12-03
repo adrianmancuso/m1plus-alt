@@ -39,6 +39,10 @@ def run(ctx):
                       if k.rsplit(':', 1)[-1] in ('image', 'icon', 'bg_image', 'fg_image') and v and v not in have})
     expect(not missing, f'every image the m1plus_*.bin widgets name is in the built tree ({missing[:6]})')
 
+    # 25c. The album page's heard line (patch/albumpage.c, docs/modules/listens.md): ab_heard is in the built page, hidden and insensitive until the payload shows it.
+    heard = awtk_ui.parse(open(os.path.join(ui_dir, 'm1plus_album.bin'), 'rb').read()).find('ab_heard')
+    expect(heard is not None and heard.get('visible') == 'false' and heard.get('sensitive') == 'false', 'm1plus_album.bin has ab_heard, hidden and insensitive')
+
     # 39. The default lock screen wallpaper: screensaver_default.png (the resource name demo keeps as
     #     SCREENSAVERPATH when no custom picture is set) is the drawn bokeh field, a 320x480 PNG
     #     under 16 KB; the other files are left alone and no theme shadows it.

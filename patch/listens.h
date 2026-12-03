@@ -29,3 +29,19 @@ void lg_poll(void *t, unsigned len);
 int lg_log_open(void);
 /* the heard event fires once per sitting, at the poll the rule is met: its H line is queued here and written at that poll (or, with the clock unset, at the first
  * poll after it is set); Task 8 makes the offer */
+
+/* ---- The view: the log and Onpu's snapshot read into one table by album title (lg_key), for the pages that show it (patch/listens.c, docs/modules/listens.md) */
+#define LG_ONPU CARD_DIR "/listens-onpu" /* Onpu's snapshot: read here, never written */
+#define LG_READ_MAX 1048576 /* bytes read per file; listens.log: its newest 1 MiB (header read apart) */
+#define LG_TABLE_MAX 4096 /* albums in the view */
+
+typedef struct {
+    unsigned key, first, last, times, mark_t; /* first and last heard (0 never), times heard, the mark's time */
+    char mark; /* 'H', 'U' or 0 */
+} lg_rec_t;
+
+void lg_acquire(void); /* a page holds the view (refcount) */
+void lg_release(void); /* the last release frees it */
+int lg_view(void); /* re-read when either file's size or mtime moved; the entry count (0 when off / none) */
+const lg_rec_t *lg_find(const char *title); /* NULL: never heard nor marked */
+unsigned lg_since(void); /* #SINCE, 0 when no log */

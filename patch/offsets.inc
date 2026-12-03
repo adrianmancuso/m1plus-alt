@@ -281,7 +281,9 @@
 #define AH_LABEL_H 15
 #define AH_META_Y 128
 #define AH_META_H 15
-#define AH_BTN_Y 164            /* AH_ART_Y + AH_ART + 12 */
+#define AH_HEARD_Y 146          /* the heard line under the count (with a label line; without, at AH_META_Y) */
+#define AH_HEARD_H 14
+#define AH_BTN_Y 164           /* AH_ART_Y + AH_ART + 12 */
 #define AH_BTN_H 44
 #define AH_SHUF_X 42
 #define AH_SHUF_W 44
