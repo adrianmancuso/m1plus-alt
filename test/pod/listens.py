@@ -229,6 +229,23 @@ def sitting_tests(ctx):
     expect(len(queries(m, 'C')) == 1 and len(queries(m, 'B')) == 1, 'B went for A; C is still there')
     listen(m, al['B'][1], 300, end=20)
     expect(len(queries(m, 'B')) == 2, 'B again: a new sitting')
+    # a sitting's last second a few ms past the poll's clock (lg_track dates the play's seconds lg.now + pend s): no wrap, the sitting lives on and is heard
+    m = machine(); a = album(m, 'A', [300, 300])
+    direct(m, a[0], 0, 300)
+    lg(m, 'lg_heard', 250)
+    m.clock += 249_990   # (the poll 10 ms short of the seconds counted)
+    direct(m, a[1], 0, 300)
+    lg(m, 'lg_heard', 60); m.clock += 60_000
+    direct(m, a[0], 0, 300)
+    rows = [l.split('\t') for l in logged(m).split('\n') if '\tH\t' in l]
+    expect(events(m) == 1 and len(queries(m, 'A')) == 1 and [r[3] for r in rows] == ['A'], f'last heard 10 ms ahead of the poll: the same sitting, heard, its H line written ({events(m)}, {queries(m)}, {rows})')
+    # the least recently heard goes first, not one whose last second is just ahead of the clock
+    m = machine(); al = {n: album(m, n, [300, 300]) for n in 'ABCDE'}
+    for n in 'ABCD': direct(m, al[n][0], 0, 300); m.clock += 1000
+    lg(m, 'lg_heard', 5); m.clock += 3990   # (D's 5 s dated 10 ms past the next poll)
+    direct(m, al['E'][0], 0, 300)
+    direct(m, al['D'][1], 0, 300)
+    expect(len(queries(m, 'D')) == 1 and len(queries(m, 'E')) == 1, f'E took A\'s slot; D, just heard, is still a sitting ({queries(m)})')
 
 
 def ignore_tests(ctx):

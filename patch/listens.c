@@ -69,6 +69,9 @@ unsigned lg_key(const char *title) {
     return h | !h;
 }
 
+/* ms since last (a sitting's last second heard); 0 when last is ahead of now (lg_track dates the play's seconds lg.now + pend s, a few ms past the next poll). */
+static unsigned lg_quiet(unsigned now, unsigned last) { return (int)(now - last) < 0 ? 0 : now - last; }
+
 /* The play's pending seconds into its sitting, heard by `when`. */
 static void lg_flush(unsigned when) {
     lg_sitting *s;
@@ -171,7 +174,7 @@ static unsigned lg_sitting_of(void *t, unsigned now) {
             pick = i;
             break;
         }
-        if (now - lg.s[i].last_ms > now - lg.s[pick].last_ms) pick = i;
+        if (lg_quiet(now, lg.s[i].last_ms) > lg_quiet(now, lg.s[pick].last_ms)) pick = i;
     }
     s = &lg.s[pick];
     memset(s, 0, sizeof *s);
@@ -307,7 +310,7 @@ void lg_poll(void *t, unsigned len) {
     /* sittings over: LG_SITTING_MS since their last second heard (the play's pending seconds were heard just now) */
     for (i = 0; i < LG_SITTINGS; ++i) {
         lg_sitting *s = &lg.s[i];
-        unsigned quiet = now - s->last_ms;
+        unsigned quiet = lg_quiet(now, s->last_ms);
         if (!s->key) continue;
         if (lg.sit == i + 1) quiet = quiet > lg.pend * 1000u ? quiet - lg.pend * 1000u : 0;
         if (quiet < LG_SITTING_MS) continue;
