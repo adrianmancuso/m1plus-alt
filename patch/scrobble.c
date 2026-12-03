@@ -317,6 +317,11 @@ void scrobble_note(void *t) {
     path = cc_str(t, REC_PATH);
     now = time_now_ms();
     if (!*path || pc_is_path(path)) { /* a podcast (or a stream): not scrobbled, and the track before it is over */
+        if (!sc.key) return; /* no play is open: nothing to close, and no kill-switch check (a podcast ticks fast) */
+        if (home_off()) { /* nothing is counted or written */
+            sc.run = 0;
+            return;
+        }
         sc_leave(now);
         return;
     }

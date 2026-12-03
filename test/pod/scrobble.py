@@ -736,6 +736,13 @@ def split_tests(ctx):
     m = machine(on=False); r = song(m); note(m, r, 0, 300); m.calls = []
     for _ in range(15): note(m, r, dt=30)
     expect(m.calls == [], f'the fast ticks between two polls (30 ms) make no call, the kill switch\'s included ({sorted(set(m.names()))})')
+    m = machine(); r = song(m); note(m, r, 0, 300); play(m, r, 1, 149, 300)
+    before = lg_heard_total(m); m.present.add(KILL); m.calls = []
+    pod = song(m, path='/mnt/mmc/Podcasts/Show/ep.mp3'); note(m, pod, dt=5000)
+    expect(lg_heard_total(m) == before and LOG not in m.fs and LOG not in written(m), f'the kill switch appearing, then a podcast: the play is not closed, nothing counted or written ({before}, {lg_heard_total(m)})')
+    m = machine(); pod = song(m, path='/mnt/mmc/Podcasts/Show/ep.mp3'); note(m, pod, 0, 300); m.calls = []
+    for _ in range(15): note(m, pod, dt=30)
+    expect(m.calls == [], f'idle podcast ticks make no call, no kill-switch check ({sorted(set(m.names()))})')
     m = split_script(on=True, off_file=True)
     expect(lg_heard_total(m) == 0 and [n for n in m.names() if n != 'access'] == [], f'the kill switch: no player query, nothing heard ({lg_heard_total(m)}, {sorted(set(m.names()))})')
 
