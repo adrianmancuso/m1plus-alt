@@ -107,9 +107,11 @@ Playing and the mini player draws from `love_state` and taps `love_tap`.
 - **Offer:** made at the heard event when the sitting was fresh and `favalbums_has` says the album
   is not already a favourite. It keeps the sitting's album title and album artist (the first library
   row's `REC_ARTIST`). There is one offer at a time, and every heard event replaces it.
-- **Lifetime:** `k0` is the track current at the heard event (`mb_track_key`). The first other key
-  `love_state` is asked with becomes `k1`. A third key ends the offer for good. Key 0 (no track)
-  shows nothing and keeps the offer.
+- **Lifetime:** advanced by `lg_poll` at each play it binds, with the screen lit or dark. `k0` is
+  the play at the heard event (`mb_track_key`). The next play of another track becomes `k1`. A
+  third track ends the offer for good. The same track played again changes nothing.
+- **State:** `love_state(mb_track_key)` only reads. It returns `LOVE_OFFER` for `k0` or `k1` and
+  `LOVE_NONE` for any other key or 0, and it expires `LOVE_DONE`.
 - **Tap:** `love_tap` calls `favalbums_toggle(album, artist)` once and returns 1. The state is then
   `LOVE_DONE` for `LOVE_DONE_MS` (1500 ms, the monotonic ms clock), then `LOVE_NONE`. A tap with no
   live offer does nothing. A tap on an album that became a favourite meanwhile, or with the kill
@@ -123,7 +125,8 @@ Playing and the mini player draws from `love_state` and taps `love_tap`.
 
 `love_state` runs from the page timers. It is RAM only, makes no call while offering and reads no
 file, so it does not check the kill switch. No offer is made under the kill switch, because
-`lg_poll` does not run.
+`lg_poll` does not run. An offer made before the switch went on still reads `LOVE_OFFER`, so the
+pill's page timer must hide the pill. Its tap toggles nothing (`love_tap` checks `home_off()`).
 
 ## Unheard
 

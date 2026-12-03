@@ -610,9 +610,11 @@ def love_tests(ctx):
     expect(love(m, a[0]) == OFFER and not m.calls, f'unheard, heard for the first time: the offer, and love_state makes no call ({m.calls})')
     expect(len([c for c in m.log if c[0] == 'open' and c[1] == SEEN]) == 1, 'seen read once, at the sitting\'s start')
     expect(love(m, 0) == NONE and love(m, a[0]) == OFFER, 'no track current: nothing shown, the offer kept')
-    expect(love(m, a[1]) == OFFER and love(m, a[0]) == OFFER and love(m, a[1]) == OFFER, 'the next track: still offered (and the heard one again)')
-    b = album(m, 'B', [300, 300])
-    expect(love(m, b[0]) == NONE and love(m, a[0]) == NONE and love(m, a[1]) == NONE, 'a third track: gone, for good')
+    expect(love(m, a[1]) == NONE and love(m, a[0]) == OFFER, 'asked with a track that has not played: not shown, nothing advanced')
+    listen(m, a[1], 300, end=20)
+    expect(love(m, a[1]) == OFFER and love(m, a[0]) == OFFER and love(m, a[1]) == OFFER, 'the next track plays: still offered (and the heard one asked again)')
+    b = album(m, 'B', [300, 300]); listen(m, b[0], 300, end=20)
+    expect(love(m, b[0]) == NONE and love(m, a[0]) == NONE and love(m, a[1]) == NONE, 'a third track plays: gone, for good')
     expect(tap(m) == 0 and not toggles(m) and FAV not in m.fs, 'a tap after it: nothing')
     # through the poll: the next track plays, then a third
     m = love_machine(); a = heard_once(m)
@@ -679,6 +681,22 @@ def love_tests(ctx):
     m = love_machine(); a = heard_once(m)
     m.present.add(KILL); m.log = []
     expect(tap(m) == 0 and not toggles(m) and FAV not in m.fs, 'the kill switch on at the tap: nothing added')
+    m = love_machine(); a = heard_once(m)
+    m.present.add(KILL)
+    expect(love(m, a[0]) == OFFER and not m.calls, 'an offer made before the kill switch went on: love_state still says so, RAM only (the pill\'s tick hides it)')
+    m.log = []
+    expect(tap(m) == 0 and not toggles(m) and FAV not in m.fs, 'and its tap adds nothing')
+    # the lifetime follows the plays the poll binds, lit or dark, not the times the pill is asked
+    m = love_machine(); a = heard_once(m)
+    b = album(m, 'B', [300] * 4)
+    for r in b[:3]: listen(m, r, 300, end=20)
+    expect(love(m, b[2]) == NONE and love(m, a[0]) == NONE, 'heard with the screen dark, three more tracks played unasked: no offer on waking')
+    m = love_machine(); a = heard_once(m)
+    b = album(m, 'B', [300] * 4); listen(m, b[0], 300, end=20)
+    expect(love(m, b[0]) == OFFER, 'one more track played unasked: offered, on it')
+    m = love_machine(); a = heard_once(m)
+    b = album(m, 'B', [300] * 4); listen(m, b[0], 300, end=20); listen(m, b[1], 300, end=20)
+    expect(love(m, b[1]) == NONE and love(m, b[0]) == NONE, 'two more played unasked: gone')
 
 
 SECTIONS = [key_tests, rule_tests, unknown_tests, sitting_tests, ignore_tests, cost_tests, log_tests, clock_tests, field_tests, view_tests, love_tests]

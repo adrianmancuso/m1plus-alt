@@ -52,8 +52,9 @@ unsigned lg_since(void); /* #SINCE, 0 when no log */
 #define LOVE_OFFER 1
 #define LOVE_DONE 2
 #define LOVE_DONE_MS 1500u /* the filled heart shows this long, then the pill goes */
-/* The pill's state for the track now current (mb_track_key; 0 none: LOVE_NONE, the offer kept). The offer lives through k0 (the track current at the heard event) and
- * the first other key it is asked with (k1); a third key ends it for good. Makes no call while offering (no file, no kill-switch check). */
+/* The pill's state for the track now current (mb_track_key, the key the poll binds each play by; 0 none). The offer lives through k0 (the play at the heard event)
+ * and the next play the poll binds (k1), lit or dark; a third play ends it for good. love_state only reads: OFFER for k0 or k1, NONE for any other key; it expires
+ * LOVE_DONE. Makes no call while offering (no file, no kill-switch check). */
 int love_state(unsigned track_key);
 /* favalbums_toggle(album, album artist) once: 1 added (LOVE_DONE follows), 0 nothing (no offer, already a favourite, the kill switch, the write failed). */
 int love_tap(void);

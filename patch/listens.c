@@ -267,6 +267,15 @@ static void lg_offer(const lg_sitting *s) {
     lo.state = LOVE_OFFER;
 }
 
+/* The offer's lifetime, at each play the poll binds (lit or dark): k0's track again or the next one (k1) keep it, a third ends it for good. */
+static void lg_love_play(unsigned key) {
+    if (key == lo.k0 || key == lo.k1) return;
+    if (!lo.k1)
+        lo.k1 = key;
+    else
+        lo.state = LOVE_NONE;
+}
+
 /* Heard: twice the seconds heard reach the running time (the known, the learnt, the average of those for the rest). */
 static void lg_judge(lg_sitting *s) {
     unsigned k, nl = 0, lsum = 0, n, avg, running;
@@ -300,6 +309,7 @@ void lg_poll(void *t, unsigned len) {
         lg.bind = 0;
         lg.skip = !lg_applies(t);
         if (!lg.skip) lg.tkey = mb_track_key(t), lg.sit = lg_sitting_of(t, now);
+        if (lo.state == LOVE_OFFER && t) lg_love_play(lg.skip ? mb_track_key(t) : lg.tkey);
     } else if (!lg.sit && !lg.skip && lg.pend)
         lg.sit = lg_sitting_of(t, now); /* its sitting ended (a long pause): a new one, once something is heard again */
     if (len) {
@@ -604,14 +614,8 @@ __attribute__((used, retain)) /* Now Playing and the mini player call it; the te
 int love_state(unsigned track_key) {
     if (lo.state == LOVE_DONE && time_now_ms() - lo.done_ms >= LOVE_DONE_MS) lo.state = LOVE_NONE;
     if (lo.state != LOVE_OFFER) return lo.state;
-    if (!track_key) return LOVE_NONE; /* no track current: nothing shown, the offer kept */
-    if (track_key == lo.k0 || track_key == lo.k1) return LOVE_OFFER;
-    if (!lo.k1) {
-        lo.k1 = track_key; /* the next track to play */
-        return LOVE_OFFER;
-    }
-    lo.state = LOVE_NONE; /* a third track: over for good */
-    return LOVE_NONE;
+    /* shown only on the offer's tracks (no track, or one the poll has not bound yet: not shown); nothing advanced here */
+    return track_key && (track_key == lo.k0 || track_key == lo.k1) ? LOVE_OFFER : LOVE_NONE;
 }
 
 __attribute__((used, retain)) /* the pill's tap; the tests call it */
