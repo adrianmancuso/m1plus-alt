@@ -390,7 +390,7 @@ def auto_idle_tests(ctx):
     ref = auto_machine(auto=False, token=False); r = song(ref); look(ref, r, 0, 300, 1000); ref.log = []
     wait(ref, r, 1800, 1)
     base = lnames(ref)
-    expect(set(base) <= {'access', 'get_playtimeandlength'} and base.count('get_playtimeandlength') == 1800, f'(a look of a paused track checks the kill switch, asks the player its position and nothing else: {sorted(set(base))})')
+    expect(set(base) <= {'access', 'get_playtimeandlength'} and base.count('get_playtimeandlength') == 1800 and base.count('access') <= 2 * 1800, f'(a look of a paused track checks the kill switch (two access calls at most), asks the player its position and nothing else: {sorted(set(base))})')
     # Auto Upload on, an account, a log from an earlier boot, Wi-Fi: nothing waits from this boot, so the poll does nothing more than the reference (the old log is the status bar tick's)
     m = auto_machine(old=range(5)); r = song(m); look(m, r, 0, 300, 1000); m.log = []
     wait(m, r, 1800, 1)
@@ -419,14 +419,14 @@ def auto_idle_tests(ctx):
     m = auto_machine(on=False, old=range(5)); r = song(m); look(m, r, 0, 300, 1000); m.log = []   # (the first look reads the Scrobbling switch)
     for p in range(10, 301, 10): look(m, r, p, 300, 10000)
     wait(m, r, 1800)
-    expect(set(lnames(m)) <= {'access', 'get_playtimeandlength'} and sau(m, 'pending') == 0, f'Scrobbling off, Auto Upload on: the poll counts nothing, and makes no call but the kill switch\'s and the player\'s position ({sorted(set(lnames(m)))})')
+    expect(set(lnames(m)) <= {'access', 'get_playtimeandlength'} and lnames(m).count('access') <= 2 * lnames(m).count('get_playtimeandlength') and sau(m, 'pending') == 0, f'Scrobbling off, Auto Upload on: the poll counts nothing, and makes no call but the kill switch\'s and the player\'s position ({sorted(set(lnames(m)))})')
     t = until_bar(m, LONG)
     expect(t is not None and t <= EVAL + 1, f'Scrobbling off with a log on the card: Auto Upload still sends it, at the status bar\'s tick ({t} s)')
     # on, a listen waiting, the Wi-Fi down: one look at the conditions every ten seconds, each the Wi-Fi's state and nothing else
     m = auto_machine(); m.wifi = -1; r = hear(m); look(m, r, dt=1000); m.log = []   # (the first look after the listen reads the switch)
     wait(m, r, 600, 1)
     asked = lnames(m).count('get_wifisignal')
-    expect(59 <= asked <= 60 and set(lnames(m)) == {'access', 'get_playtimeandlength', 'get_wifisignal'} and threads(m) == 0, f'the conditions are looked at every ten seconds: {asked} Wi-Fi questions in ten minutes of looks a second, no file opened ({sorted(set(lnames(m)))})')
+    expect(59 <= asked <= 60 and set(lnames(m)) == {'access', 'get_playtimeandlength', 'get_wifisignal'} and lnames(m).count('access') <= 2 * lnames(m).count('get_playtimeandlength') and threads(m) == 0, f'the conditions are looked at every ten seconds: {asked} Wi-Fi questions in ten minutes of looks a second, no file opened ({sorted(set(lnames(m)))})')
     # the boot path (the tag reader's hook): the automatic upload is not there
     mp = '/mnt/mmc/Music/Boards of Canada/Music Has the Right to Children/03 - Roygbiv.flac'
     tags = dict(title='Roygbiv (Remastered 2013)', artist='Boards of Canada', album='Music Has the Right to Children')
@@ -692,7 +692,7 @@ def auto_owner_tests(ctx):
 
 # ---- the heard-time accounting, apart from the Scrobbling switch (patch/scrobble.c sc_add, patch/listens.c) ----
 
-EXPECTED_LOG = [line(title='A', track='1', stamp=WALL), line(title='C', track='3', ln=70, stamp=WALL + 286)]   # the scrobble log of split_script(on=True) before the split (the same, unchanged, after)
+EXPECTED_LOG = [line(title='A', track='1', stamp=WALL), line(title='C', track='3', ln=70, stamp=WALL + 286), line(title='D', track='4', stamp=WALL + 327)]   # the scrobble log of split_script(on=True) before the split (the same, unchanged, after)
 
 
 def written(m):
@@ -703,9 +703,9 @@ def written(m):
 def lg_heard_total(m): return m.word(PSYMS['lg_total'])
 
 
-def split_script(on=True, off_file=False):
+def split_script(on=True, off_file=False, toggle=True):
     """One machine through: song A played 0 to 200 s, a seek 60 s forward, a 30 s pause, on to its end; song B skipped at 10 s; song C restarted at 5 s (back
-    under SC_SLACK_S) and played 40 s; Scrobbling switched off and on during song D."""
+    under SC_SLACK_S) and played 40 s; song D played 200 s of 300 with Scrobbling switched off and on (toggle) during its first 40 s."""
     m = machine(on=on); m.calls = []
     if off_file: m.present.add(KILL)
     ra = song(m, path='/mnt/mmc/Music/x/a.flac', title='A', track=1); note(m, ra, 0, 300); play(m, ra, 1, 200, 300)
@@ -713,8 +713,10 @@ def split_script(on=True, off_file=False):
     rb = song(m, path='/mnt/mmc/Music/x/b.flac', title='B', track=2); note(m, rb, 0, 300); play(m, rb, 1, 10, 300)
     rc = song(m, path='/mnt/mmc/Music/x/c.flac', title='C', track=3); note(m, rc, 0, 70); play(m, rc, 1, 5, 70); play(m, rc, 1, 41, 70)
     rd = song(m, path='/mnt/mmc/Music/x/d.flac', title='D', track=4); note(m, rd, 0, 300); play(m, rd, 1, 20, 300)
-    m.call(PSYMS['scrobble_toggle'], count=3000000); play(m, rd, 21, 40, 300)
-    m.call(PSYMS['scrobble_toggle'], count=3000000); play(m, rd, 41, 100, 300)
+    if toggle: m.call(PSYMS['scrobble_toggle'], count=3000000)
+    play(m, rd, 21, 40, 300)
+    if toggle: m.call(PSYMS['scrobble_toggle'], count=3000000)
+    play(m, rd, 41, 200, 300)
     return m
 
 
@@ -725,10 +727,15 @@ def split_tests(ctx):
     expect(lines(m) == EXPECTED_LOG, f'the scrobble log of the script ({lines(m)})')
     heard = lg_heard_total(m)
     expect(heard > 0, f'the script is heard ({heard} s)')
-    m = split_script(on=False)
+    m = split_script(on=True, toggle=False); whole = lg_heard_total(m)
+    expect(0 <= whole - heard <= 2, f'a toggle of the switch during a play loses at most a step each way ({whole} without it, {heard} with it)')
+    m = split_script(on=False, toggle=False)
     expect(LOG not in written(m) and LOG not in m.fs, 'Scrobbling off: nothing logged')
     expect('get_playtimeandlength' in m.names(), '... but the poll asks the player')
-    expect(lg_heard_total(m) == heard, f'the same heard seconds either way ({lg_heard_total(m)} and {heard})')
+    expect(lg_heard_total(m) == whole, f'the same heard seconds either way ({lg_heard_total(m)} and {whole})')
+    m = machine(on=False); r = song(m); note(m, r, 0, 300); m.calls = []
+    for _ in range(15): note(m, r, dt=30)
+    expect(m.calls == [], f'the fast ticks between two polls (30 ms) make no call, the kill switch\'s included ({sorted(set(m.names()))})')
     m = split_script(on=True, off_file=True)
     expect(lg_heard_total(m) == 0 and [n for n in m.names() if n != 'access'] == [], f'the kill switch: no player query, nothing heard ({lg_heard_total(m)}, {sorted(set(m.names()))})')
 

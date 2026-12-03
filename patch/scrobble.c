@@ -310,11 +310,10 @@ void scrobble_note(void *t) {
     int pos = 0, len = 0, cue;
     if (sau.job || sau.pending)
         sa_tick(); /* the automatic upload: nothing but these two compares while no listen waits (the log of earlier boots is the status bar tick's to look at) */
-    if (!t || home_off()) { /* (for a moment between two tracks the player has none) */
+    if (!t) { /* (for a moment between two tracks the player has none) */
         sc.run = 0; /* nothing is playing as far as this look can tell */
         return;
     }
-    if (!sc.polled) sc.polled = 1, sc_on(); /* the setting is read once, here, never at boot */
     path = cc_str(t, REC_PATH);
     now = time_now_ms();
     if (!*path || pc_is_path(path)) { /* a podcast (or a stream): not scrobbled, and the track before it is over */
@@ -323,13 +322,19 @@ void scrobble_note(void *t) {
     }
     cue = I(t, REC_CUE_START);
     key = sc_key(path, cue);
+    if (key == sc.key && sc.pos >= 0 && now - sc.seen_ms < SC_POLL_MS)
+        return; /* looked a moment ago (before the kill switch: the tick is fast) */
+    if (home_off()) { /* nothing is read, written or asked; no state changes */
+        sc.run = 0;
+        return;
+    }
+    if (!sc.polled) sc.polled = 1, sc_on(); /* the setting is read once, here, never at boot */
     if (key !=
         sc.key) { /* a start the tag reader did not report (its cache, or a start before the payload looked): from the first look on */
         sc_leave(now);
         sc_begin(key, -1, now, t);
         if (sc_on()) sc_tags(sc_eq(info, path) && I(info, 0x400) == cue ? info : (const char *)0, t, path);
-    } else if (sc.pos >= 0 && now - sc.seen_ms < SC_POLL_MS)
-        return; /* looked a moment ago */
+    }
     if (sc.track < 0) sc.track = I(t, REC_TRACK);
     if (get_playtimeandlength(&pos, &len) != 1 || len <= 0 || pos < 0) {
         sc.run = 0; /* the player has no time (stopped) */
