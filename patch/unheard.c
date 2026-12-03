@@ -256,6 +256,13 @@ done:
     return n;
 }
 
+unsigned uh_key(const char *title) {
+    char norm[LG_FIELD];
+    if (!title) return 0;
+    uh_norm(norm, title);
+    return *norm ? lg_key(norm) : 0;
+}
+
 __attribute__((used, retain)) /* Love (Task 8) calls it; the tests call it */
 int uh_is(const char *title) {
     uh_seen s;

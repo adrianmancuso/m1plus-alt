@@ -20,4 +20,6 @@ int uh_update(void);
  * uh_free; the count. */
 unsigned uh_list(unsigned *keys, const char **titles, unsigned max);
 int uh_is(const char *title); /* 1: unheard */
+unsigned
+uh_key(const char *title); /* the key uh_list gives a library title (seen's normalising, then lg_key); 0 for none */
 void uh_free(void); /* the titles uh_list gave */

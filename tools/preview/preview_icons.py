@@ -578,9 +578,10 @@ def main():
     sections = [('Home page 1', lambda s: home(s, 0)), ('Home page 2', lambda s: home(s, 1)), ('Home page 3 (after: with the M1+ Music icon)', lambda s: home(s, 2)),
                 ('M1+ Music menu (opened from the grid icon)', lambda s: pod_page(s, 'm1plus_menu', 8)), ('M1+ Music > Extras page', lambda s: pod_page(s, 'm1plus_extras', 7)),
                 ('M1+ Music > Shuffle page', lambda s: pod_page(s, 'm1plus_shuffle', 3)),
+                ('M1+ Music > Extras page, the last rows (Labels, Shelves, Unheard)', lambda s: pod_page(s, 'm1plus_extras', 3, first=25)),
                 ('Settings icons (46)', settings), ('Pull-down', pulldown), ('List placeholders', lists)]
     pad = 14
-    heights = [330, 330, 330, 50 + 8 * 52, 50 + 4 * 52, 50 + 3 * 52, 7 * 45 + 6, 290, 70]
+    heights = [330, 330, 330, 50 + 8 * 52, 50 + 4 * 52, 50 + 3 * 52, 50 + 3 * 52, 7 * 45 + 6, 290, 70]
     sh = Image.new('RGBA', (2 * W + 3 * pad, 30 + sum(h + 26 for h in heights) + 3 * 78 // 3 + 96), (0x2A, 0x2A, 0x2A, 255))
     d = ImageDraw.Draw(sh)
     d.text((pad, 6), 'Icons before / after, 1:1 device pixels. Markers (after): blue C = custom Tabler-style SVG, orange K = stock image kept. Zoom strip: status icons at 3x.', fill=WHITE, font=ANN)

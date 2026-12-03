@@ -72,10 +72,10 @@ static void mn_defaults(void) { /* tools/pod_pages.py DEFAULT_MENU: Cover Flow .
     mn.off = 0;
 }
 
-/* The item id of a saved character ('0'..'8' the menu items, 'a'..'r' the Extras tiles, ids 9..26), or 255. */
+/* The item id of a saved character ('0'..'8' the menu items, 'a'..'s' the Extras tiles, ids 9..27), or 255. */
 static unsigned mn_id(unsigned c) {
     if (c - '0' < 9) return c - '0';
-    if (c - 'a' < 18) return 9 + c - 'a';
+    if (c - 'a' < 19) return 9 + c - 'a';
     return 255;
 }
 

@@ -371,6 +371,9 @@ TEXT = dict([
        'No shelves. Send a shelf from Onpu to this card.', 'No shelves. Send a shelf from Onpu to this card.', 'No shelves. Send a shelf from Onpu to this card.',
        'No shelves. Send a shelf from Onpu to this card.', 'No shelves. Send a shelf from Onpu to this card.', 'No shelves. Send a shelf from Onpu to this card.',
        'No shelves. Send a shelf from Onpu to this card.'),
+    # Unheard (patch/albums.c, patch/unheard.h): the menu item and page title, and the empty page. English copies.
+    _t('Unheard', *['Unheard'] * 12),
+    _t('Nothing unheard.', *['Nothing unheard.'] * 12),
     # a shelf's page (patch/albums.c): the count line's part for the shelf's albums with no files on the card. English copies.
     _t("1 album isn't on this card", *["1 album isn't on this card"] * 12),
     _t("%d albums aren't on this card", *["%d albums aren't on this card"] * 12),

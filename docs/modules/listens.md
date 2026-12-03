@@ -112,6 +112,9 @@ and LF become spaces and it is cut at `LG_FIELD - 1` bytes, so its key (`lg_key`
   seen, then title by `cc_nocase`). The titles stay valid until the next `uh_list` or `uh_free()`.
   **`uh_is(title)`** answers for one. Neither queries the database. Both read `seen` again and hold
   the view only while they run; a page that also calls `lg_find` holds it with `lg_acquire`.
+  **`uh_key(title)`** is the key `uh_list` gives a library album title (the same normalising).
+- **The Unheard page** is the Albums page's ([albums](albums.md)): the menu's Unheard row (id 27,
+  hidden by default) opens it. It lists the library albums that are unheard, waiting longest first.
 - **Caps:** `UH_MAX` (8192) titles and `UH_READ_MAX` (1 MiB) read. A `seen` at either cap is still
   listed, and nothing more is appended to it. A title twice in `seen` takes its first line.
 - Nothing is read or written with the kill switch on or no card.

@@ -96,6 +96,15 @@ views only. Play is `al_play_albums`, album by album. An album tap makes the she
 source. The page holds the shelves (`sh_acquire`) and finds the shelf again by name on every
 re-read.
 
+The Unheard page (`albums_open_unheard`, the menu's Unheard row, [listens](listens.md#unheard))
+uses the same page on the library rows whose album is unheard, waiting longest first whatever the
+saved sort, in the last-used view. Under the large title "Unheard": the count line, no pills, no
+Cover Flow, no A-Z rail; its "..." card offers the views only. None: "Nothing unheard." under the
+title. Each read (open, foreground, Back) runs `uh_update` then `uh_list` and keeps only the keys;
+a row matches by `uh_key` of its album, and an unheard title with no library row is left out (and
+not counted). The page holds the view (`lg_acquire`) while open and calls `uh_free` on close. The
+Back stack keeps the Unheard flag. With the kill switch the page opens empty and reads nothing.
+
 An album page's label tap calls `albums_show_label(name, album window)`. With our library page
 open (any view: all albums, an artist, another label) the single window swaps in place (`al_show`):
 the view shown is pushed, the label's albums are shown as `albums_open_label` shows them (title, no

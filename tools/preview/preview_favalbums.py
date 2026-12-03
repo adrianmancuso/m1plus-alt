@@ -4,6 +4,7 @@
   out/preview/favalbums-albumpage.png   the album page's playback row with the star (patch/albumpage.c, AH_FAV_*): Shuffle Buttons on and off, the star outlined and filled
   out/preview/favalbums-home.png        Home's whole list: Recently Played, then the Favorite Albums shelf (patch/favalbums.c, the Recently Played shelf's twin)
   out/preview/favalbums-albums.png      Albums: the "..." card with the Favorites row (vs_glass8), then the filtered grid and list
+  out/preview/favalbums-unheard.png     Unheard (patch/albums.c albums_open_unheard): two albums in the grid and the list, waiting longest first, the count line, no pills; then none
 
   uv run python -I tools/preview/preview_favalbums.py WORKDIR [OUTDIR]     (WORKDIR: a built tree; default OUTDIR out/preview)
 """
@@ -68,6 +69,44 @@ def home(s):
     return content
 
 
+UNHEARD = [('Mezzanine', 'Massive Attack', (110, 90, 130)), ('Dummy', 'Portishead', (150, 120, 70))]   # waiting longest first
+
+
+def unheard(s, albums, list_mode=False):
+    """The Unheard page as patch/albums.c lays it out: the large title "Unheard", the count line at AL_LB_META_Y (none when empty), no pills (al_top: the count line's end;
+    the list's first row GRID_ROW_GAP under it, the grid's first gap its own); the navbar Back | "..." | Now Playing (Cover Flow hidden). No albums: "Nothing unheard." centred
+    in the room under the title (al_empty)."""
+    from preview_sections import W, WIN, NAV, GREY
+    O = PI.offsets()
+    im = Image.new('RGBA', (W, WIN), (0, 0, 0, 255))
+    s.text(im, O['SG_TITLE_X'], NAV + O['SG_TITLE_H'] / 2, PS.fit(s, PS.tr(s, 'Unheard'), 32, O['SG_TITLE_W']), 32)
+    if albums:
+        one, many = '%d album', '%d albums'
+        line = s.strings.get(one if len(albums) == 1 else many, many).replace('%d', str(len(albums)))
+        s.text(im, O['SG_TITLE_X'], NAV + O['AL_LB_META_Y'] + O['AL_LB_META_H'] / 2, s.clip(line, 18, O['SG_TITLE_W']), 18, GREY)
+    else:
+        t = PS.tr(s, 'Nothing unheard.'); top = NAV + O['SG_TITLE_H']
+        s.text(im, (W - s.font.width(t, 20)) // 2, (top + WIN) / 2, t, 20, GREY)
+    end = NAV + O['AL_LB_META_Y'] + O['AL_LB_META_H']
+    if list_mode:
+        rh = O['LIST_ROW_H']; d = ImageDraw.Draw(im)
+        for r, (title, artist, rgb) in enumerate(albums):
+            y = end + O['GRID_ROW_GAP'] + r * rh
+            d.rectangle((0, y + rh - 1, W - 1, y + rh - 1), fill=(0x22, 0x22, 0x22))
+            im.alpha_composite(PI.rounded(PI.sample_cover(rgb, O['LIST_ART']), O['LIST_R']), (O['LIST_ART_X'], y + O['LIST_ART_Y']))
+            s.text(im, O['LIST_TEXT_X'], y + O['LIST_TITLE_Y'] + O['LIST_TITLE_H'] / 2, s.clip(title, 21, O['LIST_TEXT_W']), 21)
+            s.text(im, O['LIST_TEXT_X'], y + O['LIST_SUB_Y'] + O['LIST_SUB_H'] / 2, s.clip(artist, 18, O['LIST_TEXT_W']), 18, GREY)
+    else:
+        cover = O['GRID_COVER']
+        for a, (title, artist, rgb) in enumerate(albums):
+            x, top = O['GRID_MARGIN'] + (a % O['GRID_COLS']) * (cover + O['GRID_GAP']), end + O['GRID_ROW_GAP']
+            im.alpha_composite(PI.rounded(PI.sample_cover(rgb, cover), O['GRID_R']), (x, top))
+            sy = PI.grid_title2(s, im, x, top + cover + O['GRID_TITLE_GAP'], title, NAV, WIN)
+            s.text(im, x, sy + O['GRID_SUB_H'] / 2, s.clip(artist, 15, cover), 15, GREY)
+    PS.navbar(s, im, 0, None, PS.tr(s, 'Unheard'), False, False)   # Cover Flow hidden: the "..." and Now Playing
+    return im
+
+
 def label(im, text):
     out = Image.new('RGBA', (im.width, im.height + 24), (0x2A, 0x2A, 0x2A, 255)); out.alpha_composite(im, (0, 24))
     ImageDraw.Draw(out).text((6, 6), text, fill=(255, 255, 255))
@@ -98,7 +137,9 @@ def main():
     finally: PI.ALBUMS = orig
     sheet([label(card, 'The card: Favorites (off)'), label(card_on, 'The card: Favorites on'), label(grid, 'Favorites: grid'), label(lst, 'Favorites: list')]).save(
         os.path.join(a.outdir, 'favalbums-albums.png'))
-    print('wrote 3 PNGs to', a.outdir)
+    sheet([label(unheard(s, UNHEARD), 'Unheard: grid'), label(unheard(s, UNHEARD, True), 'Unheard: list'), label(unheard(s, []), 'Unheard: none')]).save(
+        os.path.join(a.outdir, 'favalbums-unheard.png'))
+    print('wrote 4 PNGs to', a.outdir)
 
 
 if __name__ == '__main__':

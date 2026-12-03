@@ -3746,7 +3746,98 @@ def shelf_open_tests(ctx):
            'the kill switch: the page opens empty, nothing read')
 
 
+# The Unheard page (albums_open_unheard; patch/unheard.h): the shelf tests' library (albums A, B, C, D, Kind of Blue), the listening log begun at UH_SINCE, seen holding every library album
+UH_SEEN, UH_LOG, UH_KILL = '/mnt/mmc/.m1plus/seen', '/mnt/mmc/.m1plus/listens.log', '/mnt/mmc/m1plus-off'
+UH_SINCE = 1700000000
+
+
+def uh_log(m, lines=''):
+    data = f'#M1PLUS-LISTENS/1\n#SINCE\t{UH_SINCE}\n{lines}'.encode()
+    m.fs[UH_LOG] = data; m.db[UH_LOG] = [UH_SINCE + len(data), 0, len(data)]
+
+
+def uh_machine(new, heard=(), extra=(), view=b'1\n'):
+    """new {album: seen time} the albums that came after the log began (the rest seen at UH_SINCE); heard the albums with an H line; extra seen lines for titles not in the library."""
+    m = sh_machine({}, view)
+    m.db = dict(m.db); m.dirs = set(m.dirs) | {'/mnt/mmc/.m1plus'}
+    titles = []
+    for a in m.class_lists[O['CLASS_ALBUMS']]:
+        t = m.read_cstr(m.word(a + O['REC_ALBUM']))
+        if t not in titles: titles.append(t)
+    seen = ''.join(f'{new.get(t, UH_SINCE)}\t{t}\n' for t in titles) + ''.join(f'{s}\t{t}\n' for t, s in extra)
+    m.fs[UH_SEEN] = seen.encode(); m.db[UH_SEEN] = [UH_SINCE + 1, 0, len(seen.encode())]
+    uh_log(m, ''.join(f'{UH_SINCE + 100}\tH\tMusic/{t}\t{t}\tArtist\n' for t in heard))
+    return m
+
+
+def uh_open(m, count=400000000):
+    m.calls = []
+    r = m.call(PSYMS['albums_open_unheard'], count=count)
+    m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+    return r if r < 1 << 31 else r - (1 << 32)
+
+
+def uh_card(m): return [c for c in m.calls if c[0] == 'toolsQueryDbTable' or (c[0] in ('open', '__xstat', 'mkdir') and c[1].startswith('/mnt/mmc/.m1plus'))]
+
+
+def unheard_tests(ctx):
+    """The Unheard page: the unheard albums, waiting longest first, "Unheard" as the title and the count line under it; no pills, no Cover Flow, the views alone; a seen title with no
+    library album is no tile and not counted; nothing unheard: "Nothing unheard." under the title; a label hop or an album comes Back to it; an album heard while away is gone in
+    the foreground; the kill switch: the empty page, nothing of the card read."""
+    expect = ctx.expect
+    for view in (b'1\n', b'0\n'):
+        m = uh_machine({'A': UH_SINCE + 9000, 'C': UH_SINCE + 5000, 'B': UH_SINCE + 7000}, heard=['B'], extra=[('Ghost', UH_SINCE + 1000)], view=view)
+        r = uh_open(m)
+        expect(r == 0 and ('window_open', 'm1plus_albums') in m.calls and page_mode(m) == (view == b'0\n'), f'{view!r}: the page opens in the view used last ({r}, {page_mode(m)})')
+        expect(sh_title(m) == ['Unheard'], f'{view!r}: "Unheard" is the title ({sh_title(m)})')
+        expect(sh_tiles(m) == ['C', 'A'], f'{view!r}: C then A, waiting longest first; B heard; Ghost not in the library ({sh_tiles(m)})')
+        expect([t for t, r_, s in sh_meta(m)] == ['2 albums'], f'{view!r}: the count line, the ghost not counted ({sh_meta(m)})')
+        expect(not [t for y, s, t, x in sect_flow(m) if s == 'label_hdr'], f'{view!r}: its own order: no section headers ({sect_flow(m)})')
+    expect(vis(m, 'btn_play') == (0, 0) and vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_coverflow') == (0, 0), 'no pills (hidden and insensitive), no Cover Flow')
+    m.click('btn_more')
+    rows = [vis(m, f'vs_item{i}') for i in range(8)]
+    expect(rows[4] == (1, 1) and rows[5] == (1, 1) and all(rows[i] == (0, 0) for i in (0, 1, 2, 3, 6, 7)), f'the "..." card: Grid and List only ({rows})')
+    m.click('vs_scrim')
+    # one album unheard: "1 album"
+    m = uh_machine({'D': UH_SINCE + 5000})
+    uh_open(m)
+    expect(sh_tiles(m) == ['D'] and [t for t, r_, s in sh_meta(m)] == ['1 album'], f'one: "1 album" ({sh_tiles(m)})')
+    # nothing unheard
+    m = uh_machine({})
+    r = uh_open(m)
+    expect(r == 0 and ('widget_set_tr_text', m.widgets['label_status'], 'Nothing unheard.') in m.calls and sh_title(m) == ['Unheard'],
+           f'nothing unheard: "Nothing unheard." under the title ({r}, {sh_title(m)})')
+    # a label hop, Back: Unheard again; an album tapped, its page closed: Unheard still
+    m = uh_machine({'A': UH_SINCE + 9000, 'C': UH_SINCE + 5000})
+    A = sibling('artists'); SH = sibling('shelves')
+    m.fs[A.LB_TABLE] = A.label_table([(f'{SH.DIR}/A/a2.flac', 1, 1)], ['Kye Records'])
+    uh_open(m)
+    over = m.alloc(0x80)
+    m.calls = []; m.call(PSYMS['albums_show_label'], a0=m.cstr('Kye Records'), a1=over, count=400000000)
+    expect(sh_title(m) == ['Kye Records'], f'a label hop: the label in place ({sh_title(m)})')
+    m.calls = []; m.click('btn_return', count=400000000)
+    expect(sh_title(m) == ['Unheard'] and sh_tiles(m) == ['C', 'A'] and vis(m, 'btn_play') == (0, 0) and [t for t, r_, s in sh_meta(m)] == ['2 albums'],
+           f'Back: Unheard again ({sh_title(m)}, {sh_tiles(m)})')
+    calls = sect_tap(m, 'A')
+    expect(sect_opens(calls, lib_row(m, 'A')), 'an album opens its library row')
+    m.calls = []; fired(m, 'al_on_fg', count=400000000)
+    expect(sh_tiles(m) == ['C', 'A'] and not any(c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['al_title'] and c[2] != 'Unheard' for c in m.calls),
+           f'back from the album: Unheard still ({sh_tiles(m)})')
+    # heard while away
+    uh_log(m, f'{UH_SINCE + 9500}\tH\tMusic/C\tC\tCid\n')
+    m.calls = []; fired(m, 'al_on_fg', count=400000000)
+    expect(sh_tiles(m) == ['A'] and [t for t, r_, s in sh_meta(m)] == ['1 album'], f'C heard while away: gone in the foreground ({sh_tiles(m)})')
+    uh_log(m, f'{UH_SINCE + 9500}\tH\tMusic/C\tC\tCid\n{UH_SINCE + 9600}\tH\tMusic/A\tA\tAnn\n')
+    m.calls = []; fired(m, 'al_on_fg', count=400000000)
+    expect(('widget_set_tr_text', m.widgets['label_status'], 'Nothing unheard.') in m.calls and vis(m, 'view_grid')[0] == 1, 'both heard: "Nothing unheard." under the title')
+    # the kill switch
+    m = uh_machine({'A': UH_SINCE + 9000})
+    m.present.add(UH_KILL)
+    r = uh_open(m)
+    expect(r == 0 and not uh_card(m) and ('widget_set_tr_text', m.widgets['label_status'], 'Nothing unheard.') in m.calls, f'the kill switch: the page opens empty, nothing of the card read ({uh_card(m)})')
+
+
 SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests,
             sections_grid_tests, sections_list_tests, sections_plain_tests, sections_tap_tests, sections_widgets_tests,
             sections_order_tests, sections_cover_tests, sections_nextalbum_tests, sections_members_only_tests, sections_cache_tests, label_hop_tests, label_catalogue_tests,
-            shelf_rows_tests, shelf_chrome_tests, shelf_play_tests, shelf_nextalbum_tests, shelf_fg_tests, shelf_open_tests]   # tools/check.py runs each as its own task
+            shelf_rows_tests, shelf_chrome_tests, shelf_play_tests, shelf_nextalbum_tests, shelf_fg_tests, shelf_open_tests, unheard_tests]   # tools/check.py runs each as its own task

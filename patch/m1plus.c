@@ -575,7 +575,8 @@ static int on_row(void *ctx, void *e) {
     else if (row->action == ACT_ARTISTS)
         artists_open(row->arg);
     else if (row->action == ACT_ALBUMS)
-        albums_open();
+        row->arg == AL_UNHEARD ? albums_open_unheard()
+                               : albums_open(); /* AL_UNHEARD: the Unheard page (patch/unheard.h) */
     else if (row->action == ACT_PLAYLISTS)
         row->arg == PL_SHELVES ? playlists_open_shelves()
                                : playlists_open(); /* PL_SHELVES: the Shelves page (patch/shelves.h) */
