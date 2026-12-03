@@ -30,6 +30,7 @@
 #include "stock.h"
 #include "scroll.h"
 #include "home.h"
+#include "scrolllog.h" /* DIAGNOSTIC */
 
 #define B(w, off) (*(unsigned char *)((char *)(w) + (off)))
 #define I(w, off) (*(int *)((char *)(w) + (off)))
@@ -91,11 +92,21 @@ __attribute__((noinline)) static void sc_move(void *w, void *e) {
     I(w, SC_SAVE_Y) += dy;
 }
 
+/* DIAGNOSTIC: the timing log's path (patch/scrolllog.c), taken by every DOWN and, while the log is on, every event */
+__attribute__((noinline)) static int sc_logged(void *w, void *e, unsigned type) {
+    if (type == EVT_POINTER_DOWN) sl_down(w);
+    if (sl_on) sl_pointer(w, e, type);
+    if (type == EVT_POINTER_DOWN) return sc_down(w, e);
+    if (type == EVT_POINTER_UP) return sc_up(w, e);
+    if (type == EVT_POINTER_MOVE && B(w, SC_PRESSED) && !B(w, SC_DRAGGED)) sc_move(w, e);
+    return RET_OK;
+}
+
 /* g_scroll_view_vtable.on_event_before_children (tools/pod.py patch_scroll): widget_on_event_before_children passes the
  * widget and the event, both non-null. Anything but a pointer DOWN, UP or the MOVE that starts a drag is stock. */
 int m1plus_scroll_event(void *w, void *e) {
     unsigned type = *(unsigned *)e & 0xffff;
-    if (type == EVT_POINTER_DOWN) return sc_down(w, e);
+    if (sl_on || type == EVT_POINTER_DOWN) return sc_logged(w, e, type); /* DIAGNOSTIC */
     if (type == EVT_POINTER_UP) return sc_up(w, e);
     if (type == EVT_POINTER_MOVE && B(w, SC_PRESSED) && !B(w, SC_DRAGGED)) sc_move(w, e);
     return RET_OK;

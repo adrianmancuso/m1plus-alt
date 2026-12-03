@@ -61,6 +61,7 @@ def machine(hooked, steps=(), **build):
     return m
 
 
+SL_FLAG = '/mnt/mmc/m1plus-scrolllog'   # DIAGNOSTIC: the timing log's flag (patch/scrolllog.c), read once at the first DOWN
 FLICK = [('d', 100, 300, 0), ('m', 100, 270), ('m', 100, 200), ('u', 100, 150)]   # a quick swipe up that leaves a fling running
 TAP = [('d', 100, 200, 0), ('u', 100, 200, 60)]
 
@@ -200,7 +201,7 @@ def run(ctx):
     def probe(steps):
         for s in steps:
             m.pointer(s[0], s[1], s[2], *s[3:])
-            seen.extend(c for c in m.calls if c[0] == 'access')
+            seen.extend(c for c in m.calls if c[0] == 'access' and c[1] != SL_FLAG)
     probe(TAP + [('d', 100, 200, 100)] + [('m', 100, 200 + i) for i in range(1, 8)] + [('u', 100, 207, 60)])
     expect(seen == [], 'taps and short touches: the kill switch is never read')
     probe([('d', 100, 200, 0), ('u', 100, 280, 40)])
@@ -209,12 +210,28 @@ def run(ctx):
     expect(len(seen) == 2, 'and never again, a drag included')
     m = SM(True); m.build(); seen.clear(); probe(SLOW)
     expect(seen == [('access', KILL_SD), ('access', KILL_FLASH)], f'or the first drag reads it, once: {seen}')
+    # DIAGNOSTIC: with its flag, the timing log binds the list's offset changes, records a flick with the paints and writes it at the next DOWN
+    m = SM(True); m.build(); m.present.add(SL_FLAG)
+    var = [0] * 40; var[0], var[1], var[25], var[26], var[27], var[28], var[29], var[30], var[31] = 320, 480, 40000, 10, 20, 4, 6, 2, 2
+    m.fb = {'var': var, 'fix': [0] * 17, 'mem': b''}
+    m.wm = m.alloc(0x100)
+    for off, v in ((0xac, 60), (0xb0, 7), (0xb8, 123456)): m.setword(m.wm + off, v)
+    m.play(FLICK)
+    bound = [c for c in m.calls_all if c[0] == 'widget_on' and c[1:3] == (m.sv, 0x152)]
+    if bound: ev = m.alloc(0x30); m.u.mem_write(ev, bytes(0x30)); m.call(bound[0][3], a0=bound[0][4], a1=ev, count=200000)
+    m.calls_all.clear(); m.play(TAP)
+    log = m.fs.get('/mnt/mmc/m1plus-scrolllog.txt', b'').decode()
+    print('  scroll log sample:', log[:300].replace('\n', ' | '))
+    kinds = [ln.split()[1] for ln in log.splitlines()]
+    expect(bound and kinds[:2] == ['V', 'W'] and {'D', 'M', 'U', 'S', 'P'} <= set(kinds) and ' P 123456 7 60 0' in log and ' V 320 480 40000 %d' % (32 << 16 | 12) in log,
+           f'the timing log writes the panel mode, the flick, its offset changes and the paints: {log[:300]!r}')
     # instructions of the hook itself (called directly, on a fresh list)
     c = SM(True).count(); c.build()
     e = c.alloc(0x30); c.u.mem_write(e, bytes(0x30))
     cost = {}
     for kind in ('m', 'd', 'u'):
         c.setword(e, POINTER_EVT[kind]); c.call(PSYMS['m1plus_scroll_event'], a0=c.sv, a1=e, count=1000); cost[kind] = c.icount
-        expect(c.calls == [], f'an idle {kind} event: the hook calls nothing')
-    expect(cost['m'] <= 20 and cost['d'] <= 40 and cost['u'] <= 20, f'hook cost per event, instructions: MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
+        expect([x for x in c.calls if x != ('access', SL_FLAG)] == [], f'an idle {kind} event: the hook calls nothing')
+    expect(cost['m'] <= 24 and cost['d'] <= 120 and cost['u'] <= 32,   # DIAGNOSTIC budgets: the timing log's check (and its one flag read)
+           f'hook cost per event, instructions: MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
     print(f'  hook cost per event (instructions, incl. call/return): MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
