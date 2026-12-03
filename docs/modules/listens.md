@@ -1,9 +1,9 @@
 # Listening
 
-**Sources:** `patch/listens.c`, `patch/listens.h`, the poll in `patch/scrobble.c`, the heard line in
+**Sources:** `patch/listens.c`, `patch/listens.h`, `patch/unheard.c`, `patch/unheard.h`, the poll in `patch/scrobble.c`, the heard line in
 `patch/albumpage.c` (`ab_heard_line`); `ab_heard` in `tools/pod_ui.py` (`build_album_page`);
 `AH_HEARD_*` in `offsets.inc`.
-**Tests:** `test/pod/listens.py`, `test/pod/scrobble.py`, `test/pod/albumpage.py` (`heard_tests`).
+**Tests:** `test/pod/listens.py`, `test/pod/unheard.py`, `test/pod/scrobble.py`, `test/pod/albumpage.py` (`heard_tests`).
 **Preview:** `tools/preview/preview_albumlen.py` (`album-label.png`: the heard line in both header forms).
 
 The M1 notes each album it hears in full in a card log that Onpu, on a computer, reads. It also reads Onpu's snapshot of its own counts and marks, so the album page can
@@ -93,6 +93,27 @@ the album has no label line. It ends at y 160, above the pills at 164.
   on, while tracks load, for an album marked heard with no count, or with an asset that lacks
   `ab_heard`. The line is in the label tap band
   and stays insensitive, so a tap there still opens the label.
+
+## Unheard
+
+`patch/unheard.c` keeps `seen` and answers which albums are unheard. A title is the log's: tabs, CR
+and LF become spaces and it is cut at `LG_FIELD - 1` bytes, so its key (`lg_key`) is the view's.
+
+- **`uh_update()`** reads `seen`, makes `listens.log` when there is none (`lg_log_open`, so
+  `#SINCE`), asks the library's album list once (as `na_end` does) and appends each title `seen`
+  lacks in one write. The time is now; the first time (`seen` holds nothing) it is `#SINCE`, so the
+  library that was there is never unheard. It returns 1 when done and 0, appending nothing, with the
+  kill switch, no card, an unset clock (before `SC_CLOCK_MIN`), no `#SINCE` or no album list. With
+  nothing new there is no write. A last line cut short by a power loss gets its newline first.
+- **Unheard:** first seen after `#SINCE`, and the view has no record of the album, or it was never
+  heard and not marked heard, or it is marked unheard after the last time heard.
+- **`uh_list(keys, titles, max)`** returns the unheard albums, waiting longest first (time first
+  seen, then title by `cc_nocase`). The titles stay valid until the next `uh_list` or `uh_free()`.
+  **`uh_is(title)`** answers for one. Neither queries the database. Both read `seen` again and hold
+  the view only while they run; a page that also calls `lg_find` holds it with `lg_acquire`.
+- **Caps:** `UH_MAX` (8192) titles and `UH_READ_MAX` (1 MiB) read. A `seen` at either cap is still
+  listed, and nothing more is appended to it. A title twice in `seen` takes its first line.
+- Nothing is read or written with the kill switch on or no card.
 
 ## Constraints
 
