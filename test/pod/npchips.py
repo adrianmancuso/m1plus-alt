@@ -209,9 +209,12 @@ def love_tests(ctx, NP, measure):
 
     # an offer and no playlists: the row shows for the pill alone, the cover small
     m = machine(NP, lists=[], cls=Love); m.love = OFFER; m.init()
-    expect(shown(m) and up(m) and small(m) and m.props.get((L(m), 'x'), mn.CHIP_X0) == mn.CHIP_X0, 'an offer with no playlists: the row and the pill at the start, the cover small')
-    expect(all(m.props.get((m.widgets[n], 'visible'), 0) == 0 and m.props.get((m.widgets[n], 'sensitive'), 0) == 0 for n in CHIPS),
-           'no playlists: no chip and no +, hidden and insensitive')
+    page = live_tree(m, os.path.join(WORK, 'rootfs', 'release/assets/default/raw', 'ui', 'playing_page.bin'))   # (the built page, with what the payload's calls left)
+    pill = node(page, 'np_love')
+    expect(shown(m) and up(m) and small(m) and pill.x == mn.CHIP_X0 and pill.flags & F_VISIBLE and pill.flags & F_SENSITIVE,
+           f'an offer with no playlists: the row and the pill at the start, the cover small ({pill.x}, {pill.flags:#x})')
+    hid = [(m.props.get((m.widgets[n], 'visible')), m.props.get((m.widgets[n], 'sensitive'))) for n in CHIPS]
+    expect(all(h == (0, 0) for h in hid), f'no playlists: no chip and no +, each hidden and made insensitive (written, not left unset) ({hid})')
     expect(style(m, 'np_love_t', 'normal:bg_color') == [O['NC_OFF_BG']] and style(m, 'np_love_t', 'normal:text_color') == [O['NC_INK']] and img(m) == ['np_heart'],
            'the offer: the outline heart on the off colours')
     expect(m.love_keys and len(set(m.love_keys)) == 1 and m.love_keys[0] != 0, 'love_state is asked about the playing track\'s key')
