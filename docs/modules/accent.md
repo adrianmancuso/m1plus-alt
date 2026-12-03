@@ -259,9 +259,9 @@ at the three places the painter gets them instead of editing assets.
 - **`style_get_color`** (hook 10) maps every style colour. Only the outermost call maps, because the
   flip is not idempotent. `selected_text_color` is never mapped. **`style_get_gradient`** maps the
   gradient stops. **`image_manager_add`** (hook 12) maps a decoded theme image: `KEEP` names stay;
-  `WHOLE` names (settings cards, sheets, the mini player's glass, fades) flip every neutral pixel;
-  any other image flips whole if it has no colour and is mostly glyph, so white marks turn dark and
-  a grey disc keeps its white glyph.
+  `WHOLE` names (settings cards, sheets, glass cards and menus, the mini player's glass, fades) flip
+  every neutral pixel; any other image flips whole if it has no colour and is mostly glyph, so white
+  marks turn dark and a grey disc keeps its white glyph.
 - The payload's own drawing goes through `ui_ink`; the Cover Flow shelf is composited over paper.
   Album art, covers, wallpapers, photos and videos never change.
 - **Cover-tinted pages have no tint in Light:** the tone becomes the page's neutral colour, which
