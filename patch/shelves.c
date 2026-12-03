@@ -296,7 +296,7 @@ static int sh_parse(char *buf, unsigned len, const char *file, char **kept, sh_s
 static int sh_candidate(const char *ent) {
     const char *name = ent + 11; /* struct dirent: d_type at 10, d_name at 11 */
     unsigned n = strlen(name);
-    return ent[10] == 8 && name[0] != '.' && n > 5 && !strcasecmp(name + n - 5, ".m3u8");
+    return ent[10] == 8 && !(name[0] == '.' && name[1] == '_') && n > 5 && !strcasecmp(name + n - 5, ".m3u8");
 }
 
 /* A file's state (struct stat, MIPS o32: st_size at +0x30, st_mtime at +0x40); 0 when it cannot be read. */

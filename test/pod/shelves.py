@@ -64,6 +64,12 @@ def scan_tests(ctx):
            and fn(m, 'sh_key', 0, 0) == 0 and fn(m, 'sh_has', 9, m.cstr('x')) == -1, 'out of range: "", 0, -1')
     fn(m, 'sh_release')
 
+    m = machine({'.hack.m3u8': shelf('hack'), '._Rainy.m3u8': shelf('Rainy')})
+    fn(m, 'sh_acquire')
+    n = fn(m, 'sh_read')
+    expect(n == 1 and names(m) == ['hack'] and f'{DIR}/._Rainy.m3u8' not in shelf_opens(m), f'a leading-dot shelf is listed, an AppleDouble ._ file is not ({n}, {names(m)})')
+    fn(m, 'sh_release')
+
     m = machine({f's{i:02d}.m3u8': shelf(f'Shelf {i:02d}') for i in range(65)})
     fn(m, 'sh_acquire')
     n = fn(m, 'sh_read')

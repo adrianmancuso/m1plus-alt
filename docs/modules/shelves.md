@@ -3,7 +3,6 @@
 **Sources:** `patch/shelves.c`, `patch/shelves.h` (prefix `sh_`), the Shelves mode of
 `patch/playlists.c` (`playlists_open_shelves`), the shelf page in `patch/albums.c`
 (`albums_open_shelf`), `tools/pod_pages.py` (`PL_SHELVES`), `tools/pod_i18n.py`.
-**Tests:** `test/pod/shelves.py`, `playlists.py`, `albums.py`, `menu.py`.
 
 A shelf is a list of albums made in Onpu and sent to the card as an `*.m3u8` file. The Shelves page
 lists them; a shelf opens as an Albums page of its albums, in the shelf's order. Read only: nothing is
@@ -11,8 +10,8 @@ written.
 
 ## Reader
 
-- **Source:** `*.m3u8` (any case) directly in `/mnt/mmc/Music` (`SH_DIR`), not recursive. Dot-files
-  are skipped. A file is a shelf when its first 4096 bytes (`SH_HEAD`) hold `#ONPU-SHELF:`. Files over
+- **Source:** `*.m3u8` (any case) directly in `/mnt/mmc/Music` (`SH_DIR`), not recursive. AppleDouble
+  (`._`) files are skipped. A file is a shelf when its first 4096 bytes (`SH_HEAD`) hold `#ONPU-SHELF:`. Files over
   262144 bytes (`SH_FILE_MAX`) are skipped. At most 64 shelves (`SH_MAX`), kept in name order
   (case-insensitive, then bytes); at most 512 albums (`SH_ALBUMS_MAX`) per shelf.
 - **Name:** the `#PLAYLIST:` line, else the file name without the extension.
@@ -40,8 +39,8 @@ default ([menu](menu.md)). Its row runs `ACT_PLAYLISTS` with `PL_SHELVES`. Icon 
 The Playlists page in `pl.shelves` mode ([playlists](playlists.md#shelves-mode)): large title
 "Shelves", a row or tile per shelf with its name and "N albums" and a mosaic of its first albums'
 covers. Grid or List is the Playlists page's saved view (one shared file). The "..." card offers
-the views only; the shelves stay in name order. No list-plus button, select mode or Now Playing
-capsule. Empty: "No shelves. Send a shelf from Onpu to this card." A tap opens the shelf page.
+the views only; the shelves stay in name order. No list-plus button or select mode; the Now Playing
+capsule stays. Empty: "No shelves. Send a shelf from Onpu to this card." A tap opens the shelf page.
 
 ## Shelf page
 
