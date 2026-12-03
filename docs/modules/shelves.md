@@ -53,4 +53,4 @@ capsule. Empty: "No shelves. Send a shelf from Onpu to this card." A tap opens t
 - Play queues the whole shelf album by album in the shelf's order. No Shuffle, no Cover Flow, no A-Z
   rail; the "..." card offers the views only.
 - Opening an album from the shelf makes the shelf the Next Albums source ([nextalbum](nextalbum.md)).
-- The shelf is found again by name after every `sh_read`; a shelf that is gone closes the page.
+- The shelf is found again by name after every `sh_read`; a shelf that is gone leaves the page open with no albums (count line "0 albums").
