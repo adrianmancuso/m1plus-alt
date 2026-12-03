@@ -54,7 +54,6 @@ Other hook sites (call-site words and two-word stubs):
 | Display page Lock Screen row | `0x4a5ca8` (row handler `0x4a5c10`) | resumes `0x4a5c88` or `0x4a5c94` |
 | Equalizer row | `0x4a0210` | resumes epilogue `0x4a0070` |
 | Empty `scroll_view` event slot | `0x97a330` | data word |
-| `scroll_view` fling call | `0x610a94` | `jal` |
 
 hciplayer (`$gp` `0xb16750`, payload `0xe10000`): equalizer `af_info` `0x893808` (open slot
 `0x89381c`), rate gates `0x42ce34` / `0x42fa78`, `mcl-seteq` flag parse `0x42cd1c`, gains

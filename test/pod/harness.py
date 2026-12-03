@@ -1690,7 +1690,7 @@ class StockEventMachine(Machine):
     def __init__(self):
         super().__init__()
         for a, n in {**self.LEAVES, **STOCK_LIBC}.items(): self.handlers[a] = n
-        for n in ('widget_grab', 'widget_ungrab', 'widget_dispatch', 'widget_dispatch_event_to_target_recursive', 'scroll_view_scroll_to', 'easing_get') + tuple(self.REAL):
+        for n in ('widget_grab', 'widget_ungrab', 'widget_dispatch', 'widget_dispatch_event_to_target_recursive') + tuple(self.REAL):
             if n in pod.FUNCTIONS: self.handlers.pop(pod.FUNCTIONS[n][2], None)        # stock's own, run for real
         self.u.reg_write(_STATUS, self.u.reg_read(_STATUS) | 1 << 29 | 1 << 26)   # CU1 and FR: the velocity code is floating point (-mfp64)
         self.setword(pod.GP - 0xd98, self.alloc(8))   # the GOT slot of `stdout` (the dynamic loader fills it): the debug fflush(stdout) reads through it
@@ -1757,9 +1757,9 @@ class StockEventMachine(Machine):
             s64 = lambda lo, hi: struct.unpack('<q', struct.pack('<II', lo, hi))[0]
             x, y = s64(a0, a1), s64(a2, a3); return 0 if x < y else 1 if x == y else 2
         elif name == 'log_get_log_level': return 5
-        elif name == 'anim_create':   # widget_animator_scroll_create(w, duration, delay, easing): a new animator, not started; the
-            an = self.alloc(0x80); self.u.mem_write(an, bytes(0x80))   # duration and the easing function where widget_animator_init stores them
-            self.setword(an + 4, a0); self.setword(an + 0x28, 2); self.setword(an + 0x24, a1); self.setword(an + 0x44, self.easing(a3))
+        elif name == 'anim_create':   # widget_animator_scroll_create: a new animator, not started
+            an = self.alloc(0x80); self.u.mem_write(an, bytes(0x80))
+            self.setword(an + 4, a0); self.setword(an + 0x28, 2)
             self.anims[an] = {'dur': a1}; return an
         elif name == 'anim_set_params': self.anims[a0].update(x0=a1, y0=a2, x1=a3, y1=self.word(sp + 16))
         elif name == 'anim_on': self.end[a0] = (a2, a3)
@@ -1767,10 +1767,6 @@ class StockEventMachine(Machine):
         elif name == 'widget_animator_destroy':   # stock queues the free on an idle; the animator is out of the manager and not running
             self.log.append(('anim_destroy', a0)); self.setword(a0 + 0x28, 0); self.setword(a0 + 0x48, 0)
         return 0
-
-    def easing(self, i):
-        """Stock easing_get(i) (0x6f4108): the i-th function of its table (GOT[-0x3f4c] + 0x4f2c); 2 is quad-out, 8 sin-out."""
-        return self.word(self.word(pod.GP - 0x3f4c) + 0x4f2c + 4 * i)
 
     # ---- the widget tree: x/y/w/h, flags (enable, visible, sensitive), parent, vtable; an emitter gets the listener object
     def widget(self, vt, x, y, w, h, parent=0, emitter=False):

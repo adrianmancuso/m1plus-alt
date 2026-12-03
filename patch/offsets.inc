@@ -840,24 +840,6 @@
 #define SC_AN_RUNNING 1
 #define SC_DRAG_PX 10           /* scroll_view_is_dragged's threshold: slti .., 0xa @0x6106e0 (kept) */
 #define SC_YOFF 0x84            /* scroll_view_t yoffset (int): the setter 0x60ff08 stores it `sw s1, 0x84(s0)` @0x60ff78, the list_view layouter clamps it @0x60b250..0x60b278 (xoffset 0x80, virtual_h 0x7c) */
-/* The fling (m1plus_fling, the UP handler's call of scroll_view_scroll_to @0x610a94 redirected): the velocity tracker at 0xc0 (velocity_update
- * @0x663d28, called by UP @0x6108f0) keeps the last y at +0x18 and the smoothed y speed in px/s at +0x1c (floats, @0x663e20, @0x663e10; UP reads 0xdc
- * @0x610924). widget_animator_init stores the duration in ms at +0x24 and the easing function at +0x44 (@0x673508, @0x673548); time_elapse reads both
- * every frame (@0x673750, @0x6737b0). easing_get(2) is quad-out, t(2 - t): its start speed is twice the mean. */
-#define SC_XOFF 0x80
-#define SC_VH 0x7c              /* scroll_view_t virtual_h */
-#define SC_VEL_Y 0xd8           /* the tracker's last y (float) */
-#define SC_VEL_VY 0xdc          /* its y speed, px/s (float) */
-#define SC_TARGET_X 0xa4        /* the UP handler's targets (ints), which it passes to scroll_view_scroll_to */
-#define SC_TARGET_Y 0xa8
-#define SC_AN_DUR 0x24
-#define SC_AN_EASING 0x44
-#define FL_EASE_QUAD_OUT 2
-#define FL_DECEL 1200           /* px/s^2: the fling slows at this rate ... */
-#define FL_T_MIN 250            /* ... and lasts this long at least (ms) ... */
-#define FL_T_MAX 2000           /* ... and at most */
-#define FL_EDGE_T_MIN 60        /* a fling cut short by the list's end */
-#define FL_V_MIN 150            /* px/s: slower releases are stock's */
 #define EVT_SCROLL_END 0x151    /* widget_dispatch_simple_event(scroll_view, 0x151), the last thing the scroll animation's end handler 0x6101b8 does (@0x610238..0x610248; 0x14f before it) */
 
 /* libc constants (MIPS Linux) the payload passes to the stock libc stubs */

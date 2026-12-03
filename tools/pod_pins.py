@@ -952,7 +952,6 @@ PICKER_PINS = (
 # m1plus_scroll_event into that one data word. The stock functions and fields the payload relies on are pinned below.
 SCROLL_VTABLE = 0x97a298            # g_scroll_view_vtable (.dynsym)
 SCROLL_SLOT = SCROLL_VTABLE + 0x98  # on_event_before_children: 0 in stock
-FLING_SITE = 0x610a94              # scroll_view_on_event UP: bal scroll_view_scroll_to; becomes jal m1plus_fling (same arguments)
 # (address, stock word, what it proves). Vtable words are data, the rest instructions.
 SCROLL_PINS = (
     (SCROLL_VTABLE, 0x118, 'scroll_view_t size'), (SCROLL_VTABLE + 0x14, 0x97c0d8, 'parent vtable (widget)'),
@@ -981,16 +980,6 @@ SCROLL_PINS = (
     (0x673114, 0x8e020028, 'widget_animator_start: lw state'), (0x673118, 0x24030001, 'widget_animator_start: 1 = running'),
     (0x673258, 0x8e040004, 'widget_animator_stop: lw widget (@4)'),
     (0x6735d0, 0x8c830048, 'widget_animator_destroy: lw destroy flag (@0x48)'),
-    # the fling (m1plus_fling): the UP handler's scroll_view_scroll_to call, its arguments, the speed it reads and the animator it gets
-    (0x610340, 0x3c1c003f, 'scroll_view_scroll_to prologue'), (0x610344, 0x279c3b90, 'scroll_view_scroll_to prologue'), (0x610348, 0x0399e021, 'scroll_view_scroll_to prologue'),
-    (0x610524, 0x24070008, 'scroll_view_scroll_to: easing 8 (sin-out)'), (0x61052c, 0x240500c8, 'scroll_view_scroll_to: 200 ms'),
-    (0x6108f0, 0x260400c0, 'on_event UP: velocity_update(0xc0, ...)'), (0x610924, 0xc60000dc, 'on_event UP: lwc1 the y speed (0xdc)'),
-    (0x610a88, 0x240700c8, 'on_event UP: a3 = 200 ms'), (0x610a8c, 0x8e0500a4, 'on_event UP: a1 = target x'), (0x610a90, 0x02002025, 'on_event UP: a0 = the scroll_view'),
-    (FLING_SITE, 0x0411fe2a, 'on_event UP: bal scroll_view_scroll_to'), (0x610a98, 0x8e0600a8, 'its delay slot: a2 = target y'),
-    (0x663e10, 0xe604001c, 'velocity_update: swc1 y speed (+0x1c)'), (0x663e20, 0xe6140018, 'velocity_update: swc1 y (+0x18)'),
-    (0x673508, 0xae060024, 'widget_animator_init: sw duration (@0x24)'), (0x673548, 0xae120044, 'widget_animator_init: sw easing (@0x44)'),
-    (0x673750, 0x8e060024, 'widget_animator_time_elapse: lw duration'), (0x6737b0, 0x8e190044, 'widget_animator_time_elapse: lw easing'),
-    (0x6f4114, 0x2c820018, 'easing_get: 24 easings'), (0x6f4120, 0x8f82c0b4, 'easing_get: the table (GOT)'), (0x6f4124, 0x24424f2c, 'easing_get: the table'),
 )
 FOLDER_PINS = (   # (address, stock word, what it proves)
     (0x4db978, 0x3c1c0053, 'folder_enter prologue'), (0x4db97c, 0x279c8558, 'folder_enter prologue'), (0x4db980, 0x0399e021, 'folder_enter prologue'),
