@@ -30,6 +30,7 @@
 #include "stock.h"
 #include "scroll.h"
 #include "home.h"
+#include "scrolllog.h" /* DIAGNOSTIC */
 
 #define B(w, off) (*(unsigned char *)((char *)(w) + (off)))
 #define I(w, off) (*(int *)((char *)(w) + (off)))
@@ -72,11 +73,20 @@ __attribute__((noinline)) static int sc_up(void *w, void *e) {
     return RET_OK;
 }
 
+/* DIAGNOSTIC: the timing log's path (patch/scrolllog.c), taken by every DOWN and, while the log is on, every event */
+__attribute__((noinline)) static int sc_logged(void *w, void *e, unsigned type) {
+    if (type == EVT_POINTER_DOWN) sl_down(w);
+    if (sl_on) sl_pointer(w, e, type);
+    if (type == EVT_POINTER_DOWN) return sc_down(w, e);
+    if (type == EVT_POINTER_UP) return sc_up(w, e);
+    return RET_OK;
+}
+
 /* g_scroll_view_vtable.on_event_before_children (tools/pod.py patch_scroll): widget_on_event_before_children passes the
  * widget and the event, both non-null. Anything but a pointer DOWN or UP is stock. */
 int m1plus_scroll_event(void *w, void *e) {
     unsigned type = *(unsigned *)e & 0xffff;
-    if (type == EVT_POINTER_DOWN) return sc_down(w, e);
+    if (sl_on || type == EVT_POINTER_DOWN) return sc_logged(w, e, type); /* DIAGNOSTIC */
     if (type == EVT_POINTER_UP) return sc_up(w, e);
     return RET_OK;
 }
@@ -94,6 +104,7 @@ int m1plus_fling(void *w, int x, int y, int dur) {
     int v, a, t, d, y0, max, tgt, ret;
     float f;
     void *wa;
+    if (sl_on) sl_rec('f', y, (int)*(float *)((char *)w + SC_VEL_VY), dur); /* DIAGNOSTIC */
     if (P(w, SC_WA) || !B(w, SC_YSLIDE) || B(w, SC_XSLIDE) || B(w, SC_SNAP)) return scroll_view_scroll_to(w, x, y, dur);
     f = *(float *)((char *)w + SC_VEL_VY);
     v = (int)(f < 0 ? f - 0.5f : f + 0.5f); /* to the nearest px/s */
@@ -118,6 +129,7 @@ int m1plus_fling(void *w, int x, int y, int dur) {
         t = 2000 * d / a;
         if (t < FL_EDGE_T_MIN) t = FL_EDGE_T_MIN;
     }
+    if (sl_on) sl_rec('F', tgt, v, t); /* DIAGNOSTIC */
     x = I(w, SC_XOFF);
     I(w, SC_TARGET_X) = x;
     I(w, SC_TARGET_Y) = tgt;

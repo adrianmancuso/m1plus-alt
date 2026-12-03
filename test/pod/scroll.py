@@ -72,6 +72,7 @@ def machine(hooked, steps=(), **build):
     return m
 
 
+SL_FLAG = '/mnt/mmc/m1plus-scrolllog'   # DIAGNOSTIC: the timing log's flag (patch/scrolllog.c), read once at the first DOWN
 FLICK = [('d', 100, 300, 0), ('m', 100, 270), ('m', 100, 200), ('u', 100, 150)]   # a quick swipe up that leaves a fling running
 TAP = [('d', 100, 200, 0), ('u', 100, 200, 60)]
 
@@ -246,19 +247,26 @@ def run(ctx):
     def probe(steps):
         for s in steps:
             m.pointer(s[0], s[1], s[2], *s[3:])
-            seen.extend(c for c in m.calls if c[0] == 'access')
+            seen.extend(c for c in m.calls if c[0] == 'access' and c[1] != SL_FLAG)
     probe(TAP + [('d', 100, 200, 100)] + [('m', 100, 200 + i) for i in range(1, 8)] + [('u', 100, 207, 60)] + SLOW)
     expect(seen == [], 'taps, short touches and a normal drag: the kill switch is never read')
     probe([('d', 100, 200, 0), ('u', 100, 280, 40)])
     expect(seen == [('access', KILL_SD), ('access', KILL_FLASH)], f'the first late-drag release reads the kill switch, both files, once: {seen}')
     probe([('d', 100, 200, 0), ('u', 100, 280, 40)] + [('d', 100, 200, 100), ('u', 100, 270, 40)])
     expect(len(seen) == 2, 'and never again')
+    # DIAGNOSTIC: with its flag, the timing log binds the list's offset changes, records a flick and writes it at the next DOWN
+    m = SM(True); m.build(rows=200); m.present.add(SL_FLAG); m.play(FLICK); bound = [c for c in m.calls_all if c[0] == 'widget_on']; m.calls_all.clear(); m.play(TAP)
+    wrote = b''.join(c[2] for c in m.calls_all if c[0] == 'write')
+    print('  scroll log sample:', wrote.decode()[:400].replace('\n', ' | '))
+    expect(any(c[:2] == ('open', '/mnt/mmc/m1plus-scrolllog.txt') for c in m.calls_all) and b' D ' in wrote and b' F ' in wrote and b' U ' in wrote and any(c[1:3] == (m.sv, 0x152) for c in bound),
+           f'the timing log writes the flick: {[c[:2] for c in m.calls_all]}')
     # instructions of the hook itself (called directly, on a fresh list)
     c = SM(True).count(); c.build()
     e = c.alloc(0x30); c.u.mem_write(e, bytes(0x30))
     cost = {}
     for kind in ('m', 'd', 'u'):
         c.setword(e, POINTER_EVT[kind]); c.call(PSYMS['m1plus_scroll_event'], a0=c.sv, a1=e, count=1000); cost[kind] = c.icount
-        expect(c.calls == [], f'an idle {kind} event: the hook calls nothing')
-    expect(cost['m'] <= 16 and cost['d'] <= 40 and cost['u'] <= 20, f'hook cost per event, instructions: MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
+        expect([x for x in c.calls if x != ('access', SL_FLAG)] == [], f'an idle {kind} event: the hook calls nothing')
+    expect(cost['m'] <= 20 and cost['d'] <= 120 and cost['u'] <= 30,   # DIAGNOSTIC budgets: the timing log's check (and its one flag read)
+           f'hook cost per event, instructions: MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
     print(f'  hook cost per event (instructions, incl. call/return): MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
