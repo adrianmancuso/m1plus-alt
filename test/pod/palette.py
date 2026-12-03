@@ -1505,8 +1505,8 @@ def scheme_image_tests(ctx):
     g = glyph_image()
     lo, hi = L.scheme_ends('navy-coral', True)
     expect(sch_lm(b'1\n').image('np_play', 16, 16, g) == [hi + (255,) if p[3] else p for p in g], 'by day a white glyph becomes the ink')
-    # the glass cards (view/sort, Playlists, PEQ, band keypad) turn to the paper by day like the sheets, so their ink text reads
-    for nm in ('vs_glass4', 'pl_glass', 'pq_glass', 'bk_glass'):
+    # the glass cards (view/sort, Playlists, PEQ, band keypad, the message and confirm dialogs: Power Off, Reset ...) turn to the paper by day like the sheets, so their ink text reads
+    for nm in ('vs_glass4', 'pl_glass', 'pq_glass', 'bk_glass', 'msginfo_bg', 'confirminfo_bg'):
         im = Image.open(os.path.join(d, nm + '.png')).convert('RGBA')
         px = [p for p in L.render_image(nm, im, scheme='navy-coral', day=True).getdata() if p[3] > 128]
         mean = sum(sum(p[:3]) for p in px) / (3 * max(1, len(px)))

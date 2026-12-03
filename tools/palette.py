@@ -42,10 +42,10 @@ PRESS_SURFACES = {ROLE_PRESS_ROW: (0, 0, 0), ROLE_PRESS_PILL: PILL, ROLE_PRESS_Q
 # the lock screen's card and the Daily Mix's Add disc put over a photo or art (their text stays white there). Every other image follows the rule below.
 KEEP = ('tape_', 'ipod_', 'np_shadow', 'lk_card', 'dm_disc', 'pod_sw')
 # Images of ours that are plates, cards and gradients rather than glyphs, flipped whole (every neutral pixel): the Settings cards, the bottom sheets, the mini player's glass pane, the
-# glass cards (the view/sort cards, the Playlists menu, the PEQ dialog, the band keypad), and the
+# glass cards (the view/sort cards, the Playlists menu, the PEQ dialog, the band keypad, the message and confirm dialogs), and the
 # black fades over a page (the navbar's, the tint under Now Playing / the album page, the lyrics scrim), which become paper fades.
 # The glass cards keep their glass on the Tinted background (as before); only Light and the schemes flip them.
-GLASS_CARDS = ('vs_glass', 'pl_glass', 'pq_glass', 'bk_glass')
+GLASS_CARDS = ('vs_glass', 'pl_glass', 'pq_glass', 'bk_glass', 'msginfo_bg', 'confirminfo_bg')
 WHOLE = ('pod_cd_', 'pod_cdl_', 'pc_sheet', 'mb_glass') + GLASS_CARDS + ('nb_fade', 'np_tint', 'np_scrim', 'ah_tint')
 # The fades over a cover-tinted page (Now Playing, the album page): they stay black on the Tinted background, as the pages' cover tones do. The other WHOLE images are surfaces the Tinted background tints.
 COVER_FADES = ('np_tint', 'np_scrim', 'ah_tint')
