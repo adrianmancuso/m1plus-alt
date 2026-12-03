@@ -355,8 +355,9 @@ static int lv_num(const char *s, unsigned *v, int empty) {
         return empty;
     }
     for (; *s; ++s, ++d) {
-        if ((unsigned)(*s - '0') > 9u || d >= 10) return 0;
-        n = n * 10 + (unsigned)(*s - '0');
+        unsigned c = (unsigned)(*s - '0');
+        if (c > 9u || d >= 10 || n > (0xFFFFFFFFu - c) / 10) return 0; /* (past 32 bits: malformed, never wrapped) */
+        n = n * 10 + c;
     }
     *v = n;
     return 1;
@@ -487,30 +488,38 @@ static int lv_cmp(unsigned a, unsigned b) {
     return a < b ? -1 : a > b;
 }
 
-/* Both files parsed into lv (which is empty). */
-static void lv_parse(const unsigned *sig) {
+/* Both files parsed into lv (which is empty); 0 when memory ran out (lv left empty, so the next view tries again). */
+static int lv_parse(const unsigned *sig) {
     char *buf = calloc(LG_READ_MAX + 2, 1);
     unsigned *ord = (unsigned *)0, i;
+    int ok;
     memset(&lvb, 0, sizeof lvb);
     lvb.r = calloc(LG_TABLE_MAX, sizeof *lvb.r);
     lvb.slot = calloc(LV_SLOTS, sizeof *lvb.slot);
     lvb.snap = calloc(LG_TABLE_MAX, 1);
-    if (buf && lvb.r && lvb.slot && lvb.snap) {
+    ok = buf && lvb.r && lvb.slot && lvb.snap;
+    if (ok) {
         if (sig[2] != ~0u) lv_snap(buf, sig[2], sig[3]);
         if (sig[0] != ~0u) lv_log(buf, sig[0], sig[2] != ~0u ? sig[3] : 0);
     }
     free(buf);
-    if (lvb.n && (ord = calloc(lvb.n, sizeof *ord)) != (unsigned *)0 &&
-        (lv.t = calloc(lvb.n, sizeof *lv.t)) != (lg_rec_t *)0) {
-        for (i = 0; i < lvb.n; ++i) ord[i] = i;
-        lv_sorting = lvb.r;
-        cc_heapsort(ord, lvb.n, lv_cmp);
-        for (i = 0; i < lvb.n; ++i) lv.t[i] = lvb.r[ord[i]];
-        lv.n = lvb.n;
+    if (ok && lvb.n) {
+        ord = calloc(lvb.n, sizeof *ord);
+        lv.t = ord ? calloc(lvb.n, sizeof *lv.t) : (lg_rec_t *)0;
+        if (lv.t) {
+            for (i = 0; i < lvb.n; ++i) ord[i] = i;
+            lv_sorting = lvb.r;
+            cc_heapsort(ord, lvb.n, lv_cmp);
+            for (i = 0; i < lvb.n; ++i) lv.t[i] = lvb.r[ord[i]];
+            lv.n = lvb.n;
+        } else
+            ok = 0;
     }
     free(ord);
     free(lvb.r), free(lvb.slot), free(lvb.snap);
     memset(&lvb, 0, sizeof lvb);
+    if (!ok) lv.since = 0;
+    return ok;
 }
 
 int lg_view(void) {
@@ -524,7 +533,7 @@ int lg_view(void) {
     if (lv.have && sig[0] == lv.sig[0] && sig[1] == lv.sig[1] && sig[2] == lv.sig[2] && sig[3] == lv.sig[3])
         return (int)lv.n;
     lv_free();
-    lv_parse(sig);
+    if (!lv_parse(sig)) return 0; /* (no signature kept: the next view tries again) */
     memcpy(lv.sig, sig, sizeof sig);
     lv.have = 1;
     return (int)lv.n;

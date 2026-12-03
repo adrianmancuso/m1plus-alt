@@ -710,18 +710,19 @@ static void ab_when(char *out, unsigned size, unsigned t) {
     }
 }
 
-/* The heard line at y (patch/listens.c's view, read as the page opened): "Heard 3 times . last Nov 12", "Heard once . last Nov 12" or "Not heard yet"; grey, insensitive.
- * Hidden (and insensitive) with no view: a source's page, no card, the kill switch, an asset without ab_heard. */
+/* The heard line at y (patch/listens.c's view, read as the page opened and on each foreground): "Heard 3 times . last Nov 12", "Heard once . last Nov 12" or "Not heard
+ * yet"; grey, insensitive. Hidden (and insensitive) with no view (a source's page, no card, the kill switch, an asset without ab_heard) and for an album marked heard
+ * with no count (Onpu's mark: neither a count nor "not heard" to show). y is kept whatever is shown, so a foreground can show it once the view is there. */
 static void ab_heard_line(int y) {
     const lg_rec_t *r;
     char when[48], f[96], text[160], *s;
     if (!ab.hheard) return;
-    if (!ab.lgheld || !ab.lgon || ab.wait) {
+    ab.heard_y = y;
+    r = ab.lgheld && ab.lgon && !ab.wait ? lg_find((const char *)ab.ci + CLASSINFO_ALBUM) : (const lg_rec_t *)0;
+    if (!ab.lgheld || !ab.lgon || ab.wait || (r && !r->times && r->mark == 'H')) {
         m1_show(ab.hheard, 0);
         return;
     }
-    ab.heard_y = y;
-    r = lg_find((const char *)ab.ci + CLASSINFO_ALBUM);
     if (!r || !r->times) {
         snprintf(text, sizeof text, "%s", TR("Not heard yet"));
     } else {
@@ -1157,10 +1158,10 @@ static int ab_on_fg(void *ctx, void *e) {
     ab_bar_apply();
     /* (another page may have changed the list) */
     if (ab.btn_fav) ab_fav_icon(favalbums_has((const char *)ab.ci + CLASSINFO_ALBUM));
-    if (ab.lgheld && ab.heard_y) { /* (a play since may have made it heard: read again only when a file moved) */
+    if (ab.lgheld) { /* (a play since may have made it heard, the card may be back: read again only when a file moved) */
         ab.lgon = !home_off() && m1_card_mounted();
         if (ab.lgon) lg_view();
-        ab_heard_line(ab.heard_y);
+        if (ab.heard_y) ab_heard_line(ab.heard_y);
     }
     if (ab.picker) { /* back from the stock playlist picker: its title and class put back, the add done (it changed the records it added), select mode over */
         ab.picker = 0;

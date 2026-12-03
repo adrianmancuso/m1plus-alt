@@ -499,6 +499,17 @@ def view_tests(ctx):
     n = view(m); r = found(m, 'Kind of Blue'); s = found(m, 'So What')
     expect(n == 2 and r is not None and r['times'] == 1 and r['last'] == T + 30 and s is not None and s['times'] == 5 and s['mark'] == 'H',
            f'malformed lines skipped, a last line without its newline dropped; the good lines read ({n}, {r}, {s})')
+    files(m, mlog('4294967296\tH\tMusic/x\tKind of Blue\tA\n', f'{T + 10}\tH\tMusic/x\tKind of Blue\tA\n'),
+          '#ONPU-LISTENS/1\nMusic/x\tKind of Blue\tA\t1\t2\t4294967297\t\nMusic/z\tSo What\tA\t1\t2\t4294967295\t\n')
+    view(m); r = found(m, 'Kind of Blue'); s = found(m, 'So What')
+    expect(r is not None and r['times'] == 1 and r['first'] == T + 10 and s is not None and s['times'] == 0xFFFFFFFF,
+           f'a number past 32 bits is malformed, not wrapped (the line skipped); 4294967295 itself is read ({r}, {s})')
+    # no memory for the parse: nothing kept, and the next view tries again though neither file moved
+    files(m, mlog(f'{T + 10}\tH\tMusic/x\tKind of Blue\tA\n'))
+    m.calloc_fail = True
+    expect(view(m) == 0 and found(m, 'Kind of Blue') is None, 'no memory: an empty view')
+    m.calloc_fail = False
+    expect(view(m) == 1 and opens(m) and found(m, 'Kind of Blue')['times'] == 1, f'memory again, nothing moved: read again ({opens(m)})')
     files(m, mlog(f'{T + 10}\tH\tMusic/x\tKind of Blue\tA\n'), 'NOT-ONPU\n' + KOB)
     view(m); r = found(m, 'Kind of Blue')
     expect(r['times'] == 1, f'a snapshot without its header is not read ({r})')

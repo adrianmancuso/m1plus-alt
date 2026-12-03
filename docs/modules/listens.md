@@ -70,8 +70,9 @@ the table is reused and nothing is opened.
 - **Caps:** `LG_READ_MAX` (1 MiB) per file. A longer log is read from its newest 1 MiB, starting at
   the first whole line, and its header is read apart. `LG_TABLE_MAX` (4096) albums; later albums are
   dropped.
-- **Malformed lines** are skipped: a wrong field count, a non-numeric time or count, an unknown
-  kind or mark, an empty album, or a last line without a newline.
+- **Malformed lines** are skipped: a wrong field count, a non-numeric time or count (or one past
+  32 bits), an unknown kind or mark, an empty album, or a last line without a newline.
+- **No memory:** the view is empty and keeps no signature, so the next `lg_view` reads again.
 - **Missing header:** a log without `#M1PLUS-LISTENS/1` and `#SINCE` contributes nothing, and
   `lg_since()` is 0. A snapshot without `#ONPU-LISTENS/1` is ignored.
 - **Kill switch or no card:** `lg_view` frees the table, opens nothing and returns 0.
@@ -84,11 +85,13 @@ the album has no label line. It ends at y 160, above the pills at 164.
 
 - **Text:** `Heard 3 times · last Nov 12` or `Heard once · last Nov 12`. In another year the date
   reads `Nov 12, 2025` (the month keys and `, %d`, as `pc_when`). An album with no heard count
-  reads `Not heard yet`.
+  and no `H` mark reads `Not heard yet`.
 - **Read:** the view is read when the page opens and again when it returns to the foreground,
-  never in paint.
+  never in paint. A page opened with no card or under the kill switch shows its line at the first
+  foreground after the card returns.
 - **Hidden** (and insensitive, as always): on a source's page, with no card, with the kill switch
-  on, while tracks load, or with an asset that lacks `ab_heard`. The line is in the label tap band
+  on, while tracks load, for an album marked heard with no count, or with an asset that lacks
+  `ab_heard`. The line is in the label tap band
   and stays insensitive, so a tap there still opens the label.
 
 ## Constraints
