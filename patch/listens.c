@@ -8,6 +8,11 @@
  * here, never written to the table), and the average of those for the rest. The album is heard once twice the seconds heard reach the running time; a play counts
  * at most its length (repeat one, a seek back). Podcasts, audiobooks, a station, DLNA, a stream and a Subsonic track are never a sitting.
  *
+ * The heard event is one H line of listens.log (folder, album, album artist; tabs, CR and LF in a field become spaces), appended as sc_line appends: one open
+ * (O_APPEND), write, fsync, close, the header and #SINCE with the first line of an empty file. No lock: the poll timers all run on the UI thread, and the upload's
+ * lock guards a file it never touches. While the clock is before SC_CLOCK_MIN the line waits in RAM (LG_PENDING of them, the oldest drops) and is dated by the time
+ * it has waited once the clock is set; no card or the kill switch drops it.
+ *
  * lg_track and lg_heard make no call; lg_poll is the only entry that may (the clock, and a new sitting's query), and the poll calls it only with the kill switch off.
  */
 #include "offsets.inc"
@@ -18,7 +23,11 @@
 #include "minibar.h"
 #include "npchips.h"
 #include "fnv.h"
+#include "home.h"
+#include "scrobble.h"
 #include "listens.h"
+
+#define LG_LINE (3 * LG_FIELD + 8) /* folder, album, artist, their tabs and newline: the queued line without its time */
 
 typedef struct {
     unsigned key; /* lg_key of the album; 0 a free slot */
@@ -42,6 +51,11 @@ static struct {
     unsigned play_heard, play_len;
     unsigned pend; /* seconds heard not yet added to the sitting */
     unsigned now; /* the clock at the last poll */
+    unsigned npend; /* queue[] in use: H lines waiting, the oldest first */
+    struct {
+        unsigned ms; /* the clock (ms) at the event */
+        char text[LG_LINE]; /* "<folder>\t<album>\t<artist>\n", sanitised */
+    } queue[LG_PENDING];
     unsigned char bind, skip; /* bind: a new play, bound at the next poll; skip: it is never a sitting */
 } lg __attribute__((section(".scratch")));
 
@@ -156,6 +170,67 @@ static unsigned lg_sitting_of(void *t, unsigned now) {
     return pick + 1;
 }
 
+/* A field into the line at d, a tab, CR or LF a space; the end of d. */
+static char *lg_put(char *d, const char *s) {
+    for (; *s; ++s) *d++ = *s == '\t' || *s == '\r' || *s == '\n' ? ' ' : *s;
+    return d;
+}
+
+/* The heard event of s: its line queued (the oldest drops when LG_PENDING wait). */
+static void lg_event(const lg_sitting *s) {
+    char *d;
+    if (lg.npend == LG_PENDING) {
+        memmove(&lg.queue[0], &lg.queue[1], sizeof lg.queue[0] * (LG_PENDING - 1));
+        --lg.npend;
+    }
+    lg.queue[lg.npend].ms = lg.now;
+    d = lg_put(lg.queue[lg.npend].text, s->folder);
+    *d++ = '\t';
+    d = lg_put(d, s->album);
+    *d++ = '\t';
+    d = lg_put(d, s->artist);
+    *d++ = '\n';
+    *d = 0;
+    ++lg.npend;
+}
+
+/* Appends `line` (queued at ms; NULL: only the file's header, as lg_log_open); 1 when it is on the card, 0 when it cannot be (no card, the kill switch, the clock
+ * unset, a short write that is not repeated), -1 to try again at the next poll (the file not opened). */
+static int lg_write(const char *line, unsigned ms) {
+    char buf[LG_LINE + 64];
+    unsigned now = (unsigned)time((long *)0), n = 0;
+    int fd, w, fresh;
+    if (now < SC_CLOCK_MIN || !m1_card_mounted() || home_off()) return 0;
+    mkdir(CARD_DIR, 0755);
+    fd = open(LG_LOG, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0) return -1;
+    fresh = lseek(fd, 0, 2) == 0;
+    if (fresh) n = (unsigned)snprintf(buf, sizeof buf, "%s#SINCE\t%u\n", LG_HEADER, now);
+    if (line) n += (unsigned)snprintf(buf + n, sizeof buf - n, "%u\tH\t%s", now - (lg.now - ms) / 1000, line);
+    w = n && n < sizeof buf ? write(fd, buf, n) : (int)n; /* (nothing to write is done) */
+    if (n) fsync(fd);
+    close(fd);
+    return w > 0 || !n;
+}
+
+__attribute__((used, retain)) /* the pages that need the log call it; the tests call it */
+int lg_log_open(void) {
+    return lg_write((const char *)0, 0);
+}
+
+/* The waiting lines, oldest first, as far as they can be written now. */
+static void lg_drain(void) {
+    unsigned i = 0;
+    if (!lg.npend) return;
+    if ((unsigned)time((long *)0) < SC_CLOCK_MIN) return; /* the clock is not set: they wait */
+    if (!m1_card_mounted() || home_off()) i = lg.npend; /* no card, the kill switch: dropped */
+    while (i < lg.npend && lg_write(lg.queue[i].text, lg.queue[i].ms) != -1) ++i;
+    if (i) {
+        lg.npend -= i;
+        memmove(&lg.queue[0], &lg.queue[i], sizeof lg.queue[0] * lg.npend);
+    }
+}
+
 /* Heard: twice the seconds heard reach the running time (the known, the learnt, the average of those for the rest). */
 static void lg_judge(lg_sitting *s) {
     unsigned k, nl = 0, lsum = 0, n, avg, running;
@@ -167,7 +242,8 @@ static void lg_judge(lg_sitting *s) {
     running = s->known + lsum + (s->nunknown - nl) * avg;
     if (!running || 2u * s->heard < running) return;
     s->done = 1;
-    ++lg_events; /* the heard event: Task 3 writes the line, Task 8 makes the offer */
+    ++lg_events; /* the heard event: its line is written by lg_drain, Task 8 makes the offer */
+    lg_event(s);
 }
 
 void lg_poll(void *t, unsigned len) {
@@ -208,4 +284,5 @@ void lg_poll(void *t, unsigned len) {
     }
     lg_flush(now);
     for (i = 0; i < LG_SITTINGS; ++i) lg_judge(&lg.s[i]);
+    lg_drain();
 }

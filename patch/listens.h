@@ -4,10 +4,16 @@
  */
 #pragma once
 
+#include "covercache.h" /* CARD_DIR */
+
 #define LG_SITTINGS 4 /* sittings kept; the least recently heard goes first */
 #define LG_SITTING_MS 1800000u /* 30 min */
 #define LG_TRACKS 64 /* lengths learnt per sitting (track key + seconds) */
 #define LG_FIELD 256 /* bytes kept of folder, album, artist */
+
+#define LG_LOG CARD_DIR "/listens.log"
+#define LG_HEADER "#M1PLUS-LISTENS/1\n"
+#define LG_PENDING 4 /* H lines waiting for a set clock */
 
 unsigned lg_key(const char *title); /* FNV-1a of the ASCII-lowercased title, never 0 */
 
@@ -18,4 +24,8 @@ void lg_heard(unsigned s);
 /* once per poll that reached the player, after accounting, with the length the player reports (0 none yet); the only lg_* entry that may do I/O, and only with
  * the kill switch off (the poll checked it). A new album's sitting costs one getMusicByAlbum and one durations read here. */
 void lg_poll(void *t, unsigned len);
-/* the heard event fires once per sitting, at the poll the rule is met: Task 3 writes the line, Task 8 makes the offer */
+/* the log exists with its header (#M1PLUS-LISTENS/1 and #SINCE <now>; made now, and only with the card mounted, the kill switch off and a set clock); 1 when it is there, 0 not.
+ * The heard event's line is written by lg_poll (its own open, write, fsync, close; the header with the first line of an empty file). */
+int lg_log_open(void);
+/* the heard event fires once per sitting, at the poll the rule is met: its H line is queued here and written at that poll (or, with the clock unset, at the first
+ * poll after it is set); Task 8 makes the offer */

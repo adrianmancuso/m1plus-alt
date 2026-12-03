@@ -9,6 +9,8 @@ scrobble, podcasts, durations = sibling('scrobble'), sibling('podcasts'), siblin
 L = cdefs.defines(os.path.join(ROOT, 'patch', 'listens.h'))
 KILL = '/mnt/mmc/m1plus-off'
 SIZE = 20_000_000
+WALL_NOW = 1796256000   # 2026-12-03 00:00 UTC
+WALL = scrobble.WALL
 
 
 class LM(podcasts.PM):
@@ -39,11 +41,11 @@ def machine():
 RID = [100]
 
 
-def album(m, name, secs, known=None, artist='Artist'):
-    """The album's song rows (track i: /mnt/mmc/Music/<name>/<i+1>.flac, secs[i] seconds long); `known` the indexes in the durations table (all when None)."""
+def album(m, name, secs, known=None, artist='Artist', folder=None):
+    """The album's song rows (track i: /mnt/mmc/<folder>/<i+1>.flac, folder Music/<name> unless given, secs[i] seconds long); `known` the indexes in the durations table (all when None)."""
     rows = []
     for i, s in enumerate(secs):
-        p = f'/mnt/mmc/Music/{name}/{i + 1:02d}.flac'
+        p = f'/mnt/mmc/{folder or "Music/" + name}/{i + 1:02d}.flac'
         RID[0] += 1
         r = m.record(album=name, artist=artist, path=p, title=f'{name} {i + 1}', name=p.rsplit('/', 1)[1], rid=RID[0])
         m.setword(r + O['REC_TRACK'], i + 1)
@@ -305,4 +307,123 @@ def key_tests(ctx):
         expect(got == want, f'lg_key({t!r}) = {got:#x}, want {want:#x}')
 
 
-SECTIONS = [key_tests, rule_tests, unknown_tests, sitting_tests, ignore_tests, cost_tests]
+LOG = '/mnt/mmc/.m1plus/listens.log'
+HEADER = '#M1PLUS-LISTENS/1\n'
+O_APPEND = 8
+
+
+def logged(m): return m.fs.get(LOG, b'').decode('utf-8')
+
+
+def heard_once(m, name='async', folder='Music/坂本龍一/Async', artist='Ryuichi Sakamoto', secs=(300, 300)):
+    """A new album of two tracks, its first played through: the heard event fires at the last poll."""
+    a = album(m, name, list(secs), artist=artist, folder=folder)
+    listen(m, a[0], secs[0])
+    return a
+
+
+def log_tests(ctx):
+    """The first heard event on an empty card makes the log with its header and #SINCE; a second appends one line; each write is one open (append), write, fsync, close;
+    no card drops the event; the kill switch reads and writes nothing; lg_log_open makes the header alone."""
+    expect = ctx.expect
+    expect(L['LG_PENDING'] == 4, 'four lines wait for a clock')
+    m = machine(); heard_once(m)
+    now = m.wall
+    expect(logged(m) == f'{HEADER}#SINCE\t{now}\n{now}\tH\tMusic/坂本龍一/Async\tasync\tRyuichi Sakamoto\n', f'the first event: header, #SINCE, the line ({logged(m)!r})')
+    mine = [c for c in m.log if c[0] != 'lseek' and len(c) > 1 and c[1] == LOG]
+    expect([c[0] for c in mine] == ['open', 'write', 'fsync', 'close'] and mine[0][2] & O_APPEND, f'one open (O_APPEND), one write, fsync, close ({mine})')
+    expect(len([c for c in mine if c[0] == 'write']) == 1, 'header and line in one write')
+    m.log = []
+    b = album(m, 'B', [300, 300], artist='Bee')
+    listen(m, b[0], 300)
+    expect(logged(m).count('\n') == 4 and logged(m).endswith(f'{m.wall}\tH\tMusic/B\tB\tBee\n') and logged(m).count('#SINCE') == 1,
+           f'a second event: one line appended, no second header ({logged(m)!r})')
+    mine = [c[0] for c in m.log if c[0] != 'lseek' and len(c) > 1 and c[1] == LOG]
+    expect(mine == ['open', 'write', 'fsync', 'close'], f'again one open, write, fsync, close ({mine})')
+    # events() counts the heard events whether or not a line is written
+    expect(events(m) == 2, 'two events')
+    # no card: the event is dropped, not kept
+    m = machine(); m.card_mounted = False; heard_once(m)
+    expect(LOG not in m.fs and not [c for c in m.log if c[0] in ('open', 'write') and len(c) > 1 and c[1] == LOG] and events(m) == 1, 'no card: nothing written')
+    m.card_mounted = True
+    note(m, m.album_songs['async'][0], 300, 300, 1000)
+    expect(LOG not in m.fs, 'the card back: the dropped event is not written later')
+    # the kill switch
+    m = machine(); m.present.add(KILL); heard_once(m)
+    expect(LOG not in m.fs and not any(c[0] in ('open', 'write', 'fopen') for c in m.log), 'the kill switch: nothing read or written')
+    expect(m.call(PSYMS['lg_log_open'], count=400000) == 0 and LOG not in m.fs, 'lg_log_open under the kill switch: 0, nothing made')
+    # lg_log_open
+    m = machine()
+    expect(m.call(PSYMS['lg_log_open'], count=400000) == 1 and logged(m) == f'{HEADER}#SINCE\t{m.wall}\n', f'lg_log_open: the header and #SINCE ({logged(m)!r})')
+    m.calls = []; m.wall += 500
+    expect(m.call(PSYMS['lg_log_open'], count=400000) == 1 and logged(m) == f'{HEADER}#SINCE\t{m.wall - 500}\n' and not [c for c in m.calls if c[0] == 'write'], 'the log is there: 1, nothing written')
+    m = machine(); m.card_mounted = False
+    expect(m.call(PSYMS['lg_log_open'], count=400000) == 0 and LOG not in m.fs, 'lg_log_open with no card: 0')
+    m = machine(); m.wall = 100
+    expect(m.call(PSYMS['lg_log_open'], count=400000) == 0 and LOG not in m.fs, 'lg_log_open with the clock unset: 0, nothing made')
+    m = machine(); m.fail.add(('write', LOG)); heard_once(m)
+    expect(events(m) == 1, 'a failed write does not stop the poll')
+
+
+def clock_tests(ctx):
+    """A clock never set (before SC_CLOCK_MIN): the line waits in RAM and is dated by the time it has waited once the clock is set; power-off first, no line; four wait,
+    the fifth drops the oldest."""
+    expect = ctx.expect
+    m = machine(); m.wall = 100
+    a = heard_once(m)
+    expect(events(m) == 1 and LOG not in m.fs, 'wall clock 1970 + 100 s: the event waits, nothing written (no header either)')
+    m.clock += 600_000; m.wall = WALL_NOW
+    note(m, a[0], 300, 300, 0)
+    expect(logged(m) == f'{HEADER}#SINCE\t{WALL_NOW}\n{WALL_NOW - 600}\tH\tMusic/坂本龍一/Async\tasync\tRyuichi Sakamoto\n', f'the clock set 600 s later: dated now - 600 ({logged(m)!r})')
+    m.log = []; note(m, a[0], 300, 300, 1000)
+    expect(not [c for c in m.log if len(c) > 1 and c[1] == LOG], 'written once')
+    # power off before the clock is set: the machine is gone, the waiting line with it
+    m = machine(); m.wall = 100; heard_once(m)
+    fresh = machine(); b = album(fresh, 'async', [300, 300]); fresh.wall = WALL_NOW
+    note(fresh, b[0], 0, 300, 1000)
+    expect(LOG not in fresh.fs, 'power-off before the clock was set: no line')
+    # two waiting; four, then a fifth drops the oldest
+    m = machine(); m.wall = 100
+    names = 'ABCDE'
+    al = {n: album(m, n, [300, 300], artist=n) for n in names}
+    for n in names[:2]: listen(m, al[n][0], 300)
+    expect(events(m) == 2 and LOG not in m.fs, 'a second event with the clock unset: both wait')
+    m.clock += 100_000; m.wall = WALL_NOW
+    note(m, al['B'][0], 300, 300, 0)
+    expect([l.split('\t')[3] for l in logged(m).split('\n') if '\tH\t' in l] == ['A', 'B'], f'both written, oldest first ({logged(m)!r})')
+    ts = [int(l.split('\t')[0]) for l in logged(m).split('\n') if '\tH\t' in l]
+    expect(ts[1] - ts[0] == 301 and ts[1] == WALL_NOW - 100, f'each dated by its own wait (B heard 301 s of play after A: its first look and 300 s) ({ts})')
+    m = machine(); m.wall = 100
+    al = {n: album(m, n, [300, 300], artist=n) for n in names}
+    for n in names: listen(m, al[n][0], 300)
+    m.clock += 10_000; m.wall = WALL_NOW
+    note(m, al['E'][0], 300, 300, 0)
+    got = [l.split('\t')[3] for l in logged(m).split('\n') if '\tH\t' in l]
+    expect(got == ['B', 'C', 'D', 'E'], f'five waiting: the oldest dropped, four written ({got})')
+    # the card gone when the clock is set: they are dropped
+    m = machine(); m.wall = 100; a = heard_once(m)
+    m.clock += 10_000; m.wall = WALL_NOW; m.card_mounted = False
+    note(m, a[0], 300, 300, 0)
+    m.card_mounted = True; note(m, a[0], 300, 300, 1000)
+    expect(LOG not in m.fs, 'the card out when the clock came: the line is dropped')
+
+
+def field_tests(ctx):
+    """A tab, CR or LF in a field is a space; a field is cut at LG_FIELD - 1 bytes on a UTF-8 boundary; CJK passes whole."""
+    expect = ctx.expect
+    m = machine(); heard_once(m, name='A\tB\nC\rD', folder='Music/x\ty', artist='Q\tR')
+    rows = [l.split('\t') for l in logged(m).split('\n') if '\tH\t' in l]
+    expect(rows == [[str(m.wall), 'H', 'Music/x y', 'A B C D', 'Q R']], f'tabs, CR and LF become spaces ({rows})')
+    m = machine(); heard_once(m, artist='あ' * 100)
+    row = [l for l in logged(m).split('\n') if '\tH\t' in l][0].split('\t')
+    want = 'あ' * 85
+    expect(row[4] == want and len(row[4].encode()) == 255 and len(row) == 5, f'a 300-byte artist: 255 bytes, whole characters ({len(row[4].encode())} bytes, {len(row)} fields)')
+    m = machine(); heard_once(m, artist='a' * 300)
+    row = [l for l in logged(m).split('\n') if '\tH\t' in l][0].split('\t')
+    expect(len(row[4]) == L['LG_FIELD'] - 1, f'ASCII: cut at LG_FIELD - 1 bytes ({len(row[4])})')
+    m = machine(); heard_once(m, name='Kind Of Blue', folder='Music/' + 'ア' * 100)
+    row = [l for l in logged(m).split('\n') if '\tH\t' in l][0].split('\t')
+    expect(row[3] == 'Kind Of Blue' and row[2].encode()[-3:] == 'ア'.encode() and len(row[2].encode()) <= 255, f'the album as the library has it (case kept), a long CJK folder cut whole ({row[2][-3:]!r}, {len(row[2].encode())})')
+
+
+SECTIONS = [key_tests, rule_tests, unknown_tests, sitting_tests, ignore_tests, cost_tests, log_tests, clock_tests, field_tests]
