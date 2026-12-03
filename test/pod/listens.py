@@ -697,6 +697,19 @@ def love_tests(ctx):
     m = love_machine(); a = heard_once(m)
     b = album(m, 'B', [300] * 4); listen(m, b[0], 300, end=20); listen(m, b[1], 300, end=20)
     expect(love(m, b[1]) == NONE and love(m, b[0]) == NONE, 'two more played unasked: gone')
+    # heard by the last seconds of a track, counted at the poll that finds the next one playing: the heard track is k0, the new one k1
+    for what, y in (('the next track', None), ('a loose file with no album next (never a sitting)', '/mnt/mmc/Music/loose.flac')):
+        m = love_machine()
+        a = album(m, 'async', [300, 300], artist='Ryuichi Sakamoto', folder='Music/坂本龍一/Async')
+        b = album(m, 'B', [300] * 3)
+        listen(m, a[0], 300, end=290)
+        ev = events(m)
+        nxt = m.record(album='', artist='Loose', path=y, title='Loose', name='loose.flac') if y else b[0]
+        m.play([nxt], 0); note(m, nxt, 0, 300, 10000)
+        expect(ev == 0 and events(m) == 1, f'{what}: heard at the poll that binds it ({ev}, {events(m)})')
+        expect(love(m, nxt) == OFFER and love(m, a[0]) == OFFER, f'{what}: offered on it and on the heard track')
+        listen(m, b[1], 300, end=20)
+        expect(love(m, b[1]) == NONE and love(m, nxt) == NONE and love(m, a[0]) == NONE, f'{what}, then another: gone')
 
 
 SECTIONS = [key_tests, rule_tests, unknown_tests, sitting_tests, ignore_tests, cost_tests, log_tests, clock_tests, field_tests, view_tests, love_tests]

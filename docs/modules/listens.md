@@ -108,8 +108,10 @@ Playing and the mini player draws from `love_state` and taps `love_tap`.
   is not already a favourite. It keeps the sitting's album title and album artist (the first library
   row's `REC_ARTIST`). There is one offer at a time, and every heard event replaces it.
 - **Lifetime:** advanced by `lg_poll` at each play it binds, with the screen lit or dark. `k0` is
-  the play at the heard event (`mb_track_key`). The next play of another track becomes `k1`. A
-  third track ends the offer for good. The same track played again changes nothing.
+  the play whose seconds made the album heard (`mb_track_key`). Its last seconds are counted at the
+  poll that finds the next play, and that poll judges them before it binds the new play. The next
+  play of another track becomes `k1`, whether or not it is an album's. A third track ends the offer
+  for good. The same track played again changes nothing. Podcasts do not bind, so they do not count.
 - **State:** `love_state(mb_track_key)` only reads. It returns `LOVE_OFFER` for `k0` or `k1` and
   `LOVE_NONE` for any other key or 0, and it expires `LOVE_DONE`.
 - **Tap:** `love_tap` calls `favalbums_toggle(album, artist)` once and returns 1. The state is then

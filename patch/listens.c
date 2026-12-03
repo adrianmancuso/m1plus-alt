@@ -305,6 +305,10 @@ void lg_poll(void *t, unsigned len) {
         if (lg.sit == i + 1) lg.sit = 0;
     }
     lg.now = now;
+    /* the play before was flushed into its sitting (lg_track): judged before this one binds, so a heard event its last seconds made takes its key as k0, and this play,
+     * a sitting's or not, is the next */
+    if (lg.bind)
+        for (i = 0; i < LG_SITTINGS; ++i) lg_judge(&lg.s[i]);
     if (lg.bind) { /* a new play: its sitting now */
         lg.bind = 0;
         lg.skip = !lg_applies(t);
