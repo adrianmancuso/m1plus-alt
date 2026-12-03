@@ -1,4 +1,4 @@
-"""The seen record and the Unheard list (patch/unheard.c, docs/modules/listens.md): the first update on a card (the log made, every album stamped with #SINCE, nothing unheard),
+"""The seen record and the Unheard list (patch/unheard.c, docs/modules/unheard.md): the first update on a card (the log made, every album stamped with #SINCE, nothing unheard),
 a later album appended with the time now, the rule (heard, marked heard, marked unheard after the last time heard), the order (waiting longest first, then the title), a clock that is
 not set, nothing written when nothing is new, what an update costs (one album-list query, one append) and the kill switch. The compiled payload runs under Unicorn through the
 listening tests' machine."""

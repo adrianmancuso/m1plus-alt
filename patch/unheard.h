@@ -1,4 +1,4 @@
-/* Unheard (patch/unheard.c, docs/modules/listens.md): the card's record of when each album was first seen, and the albums that came after the listening log began and
+/* Unheard (patch/unheard.c, docs/modules/unheard.md): the card's record of when each album was first seen, and the albums that came after the listening log began and
  * have not been heard.
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).

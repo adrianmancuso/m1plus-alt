@@ -92,7 +92,7 @@ enum {
     ACT_LOCKINFO =
         87, /* Settings > Lock Screen > Custom Wallpaper: the instructions page (patch/relnotes.c lockinfo_open) */
     ACT_NEXTALBUM = 90, /* Settings > Playback: Continue Playing, a value row opening its picker */
-    ACT_NASET = 91, /* the Continue Playing picker's rows (arg = NA_OFF or NA_ALBUMS) */
+    ACT_NASET = 91, /* the Continue Playing picker's rows (arg = NA_OFF, NA_ALBUMS or NA_UNHEARD) */
     ACT_LIGHT = 97, /* Settings > Display: Screen Timeout, a value row opening its picker */
     ACT_LIGHTSET = 98, /* the Screen Timeout picker's rows (arg = stock's backlight time index, 0 .. 4) */
     ACT_LED = 99, /* Settings > Display: LED Light, a value row opening its picker */
@@ -846,8 +846,9 @@ static void value_text(void *label, int kind) {
         key = lk_layout() == 1 ? "Mini Player" : "Large Cover";
     } else if (
         kind ==
-        VK_NA) { /* Off, Albums (the picker says Next Albums: the full text does not fit beside the label in English) */
-        key = na_setting() == NA_ALBUMS ? "Albums" : "Off";
+        VK_NA) { /* Off, Albums or Unheard (the picker says Next Albums: the full text does not fit beside the label in English) */
+        int m = na_setting();
+        key = m == NA_ALBUMS ? "Albums" : m == NA_UNHEARD ? "Unheard" : "Off";
     } else if (kind == VK_LIGHT) { /* Never, or stock's own plain texts (the same in every language) */
         static const char *const light[] = {"Never", "15s", "30s", "1min", "5min"};
         int v = disp_light();

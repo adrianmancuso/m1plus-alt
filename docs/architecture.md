@@ -73,7 +73,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Find Cover](modules/onlineart.md) | Online cover lookup |
 | [Queue page](modules/queue.md) | Playing track, Up Next, edit |
 | [Shuffle](modules/shuffle.md) | Song, album and folder queues |
-| [Continue Playing](modules/nextalbum.md) | Next Albums after the queue ends |
+| [Continue Playing](modules/nextalbum.md) | Next Albums or Unheard after the queue ends |
 | [Mini player](modules/minibar.md) | Home overlay, controls, blur |
 | [Lock screen](modules/lockscreen.md) | Own lock page, wallpaper, date |
 | [Parametric EQ](modules/peq.md) | Engine, presets, Equalizer page |
@@ -81,6 +81,7 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Playback settings](modules/playset.md) | Grouped Playback Settings page |
 | [Scrobbling](modules/scrobble.md) | Card log, ListenBrainz and Last.fm upload |
 | [Listening](modules/listens.md) | Albums heard: card log, Onpu's snapshot, the album page's heard line |
+| [Unheard](modules/unheard.md) | Albums not heard since they came: seen record, page, Continue Playing |
 | [Virtual iPod](modules/ipod.md) | Touch wheel, navigation, playback |
 | [iPod Cover Flow](modules/ipod-coverflow.md) | Embedded carousel |
 

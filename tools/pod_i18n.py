@@ -695,6 +695,7 @@ TEXT = dict([
        'Reproduce el siguiente álbum en el orden de Álbumes, del artista o de Cover Flow', 'Riproduce l’album successivo nell’ordine di Album, artista o Cover Flow',
        'เล่นอัลบั้มถัดไปตามลำดับของอัลบั้ม ศิลปิน หรือ Cover Flow', 'Odtwarza następny album w kolejności Albumów, wykonawcy lub Cover Flow',
        'Играет следующий альбом в порядке списка, исполнителя или Cover Flow', 'Грає наступний альбом у порядку списку, виконавця або Cover Flow'),
+    _t('Plays the album that has waited longest', *['Plays the album that has waited longest'] * 12),   # Unheard's hint (docs/modules/unheard.md): English copies
     # Charge Limit (patch/charging.c, docs/modules/charging.md): Settings > Battery
     _t('Battery', '电池', '電池', 'バッテリー', '배터리', 'Batterie', 'Batterie',
        'Batería', 'Batteria', 'แบตเตอรี่', 'Bateria', 'Аккумулятор', 'Акумулятор'),

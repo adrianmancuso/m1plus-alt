@@ -118,8 +118,8 @@ ACT_SCROBPAGE = 139 # value row (Settings > Library): Scrobbling, On or Off as t
 ACT_LOCKWP = 84     # link row (Settings > Lock Screen): Wallpaper, our own picker page (patch/lockscreen.c lkwp_open).
 ACT_LOCKSTYLE = 85  # value row (Settings > Lock Screen): Player Style, the saved layout (Large Cover / Mini Player); opens its picker page (arg = the page index; patch/lockscreen.c lk_layout)
 ACT_LOCKINFO = 87   # link row (Settings > Lock Screen): Custom Wallpaper, the instructions on a Release Notes page of our own (patch/relnotes.c lockinfo_open)
-ACT_NEXTALBUM = 90  # value row (Settings > Playback): Continue Playing, Off (the default) or Next Albums; opens its picker page (arg = the page index; patch/nextalbum.c na_setting). Next Albums plays the next album of the list an album was opened from when its queue ends (/mnt/data/m1plus/playback-next-album)
-ACT_NASET = 91      # picker row (Continue Playing): choose the mode (arg = 0 Off, 1 Next Albums; 2 Auto Mix is planned); a check shows on the chosen row (patch/nextalbum.c na_set)
+ACT_NEXTALBUM = 90  # value row (Settings > Playback): Continue Playing, Off (the default), Next Albums or Unheard; opens its picker page (arg = the page index; patch/nextalbum.c na_setting). Next Albums plays the next album of the list an album was opened from when its queue ends (/mnt/data/m1plus/playback-next-album); Unheard goes on into the album that has waited longest (patch/unheard.h)
+ACT_NASET = 91      # picker row (Continue Playing): choose the mode (arg = 0 Off, 1 Next Albums, 3 Unheard; 2 Auto Mix is planned); a check shows on the chosen row (patch/nextalbum.c na_set)
 ACT_LOCKTIME = 86   # switch row (Settings > Lock Screen): Show Time, stock's lock screen clock switch, the byte screensaver_timeshow saved as [SYSSET] SSAVERTIMESHOW (patch/lockscreen.c lk_time_toggle)
 ACT_SCROBBLE = 96   # switch row (Settings > Library): the scrobble log, off by default; on, listens go to /mnt/mmc/.scrobbler.log (patch/scrobble.c scrobble_toggle, /mnt/data/m1plus/scrobbling)
 ACT_LIGHT = 97      # value row (Settings > Display): Screen Timeout, stock's backlight time (Never, 15s, 30s, 1min, 5min: the word lighttime_index saved as [SYSSET] LIGHTTIME); opens its picker page (arg = the page index; patch/display.c disp_light)
@@ -590,7 +590,7 @@ ITEMS = [   # item id = index; the default order, essentials first (iPod classic
     Row('Labels', ACT_ARTISTS, AR_LABELS),
     # Shelves (patch/shelves.h): Onpu's shelves on the card, and a shelf's albums; an item like the rest, hidden from the menu by default (on Extras, in Library, after Labels).
     Row('Shelves', ACT_PLAYLISTS, PL_SHELVES),
-    # Unheard (docs/modules/listens.md): the albums that came after the listening log began and have not been heard, waiting longest first; an item like the rest, hidden from the menu by default (on Extras, in Library, after Shelves).
+    # Unheard (docs/modules/unheard.md): the albums that came after the listening log began and have not been heard, waiting longest first; an item like the rest, hidden from the menu by default (on Extras, in Library, after Shelves).
     Row('Unheard', ACT_ALBUMS, AL_UNHEARD),
 ]
 SETTINGS_ID = 18
@@ -1156,7 +1156,8 @@ PCSET_PAGE = Page('m1plus_podcastsettings', 'm1plus_podcastsettings_page', 'Podc
 # Settings > Library > Podcasts > Podcast Directory (patch/podcasts.c pcdir_setting, docs/modules/podcasts.md "Podcast Directory"): Apple Podcasts or Podcast Index, a check on the chosen one; the names are the same in every language.
 PCDIR_PAGE = Page('m1plus_podcastdirectory', 'm1plus_podcastdirectory_page', 'Podcast Directory', layout=[Row('Apple Podcasts', ACT_PCDIRSET, 0), Row('Podcast Index', ACT_PCDIRSET, 1)])
 NEXTALBUM_PAGE = Page('m1plus_nextalbum', 'm1plus_nextalbum_page', 'Continue Playing', layout=[Row('Off', ACT_NASET, 0), Row('Next Albums', ACT_NASET, 1),
-                                                                                        Note('Plays the next album in the order of Albums, the artist or Cover Flow', lines=2)])
+                                                                                        Note('Plays the next album in the order of Albums, the artist or Cover Flow', lines=2),
+                                                                                        Row('Unheard', ACT_NASET, 3), Note('Plays the album that has waited longest', lines=2)])
 
 # The keyboard page (patch/keyboard.c, docs/modules/keyboard.md): the navbar, a search field and our own QWERTY pad; opened by keyboard_open (the Developer row, later podcast search), no menu row.
 KEYBOARD = Page('m1plus_keyboard', 'm1plus_keyboard_page', 'Keyboard', kind='keyboard')

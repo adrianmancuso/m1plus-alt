@@ -1,4 +1,4 @@
-/* Unheard: the seen record and the list (patch/unheard.h, docs/modules/listens.md).
+/* Unheard: the seen record and the list (patch/unheard.h, docs/modules/unheard.md).
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *

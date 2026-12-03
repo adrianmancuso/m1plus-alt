@@ -33,7 +33,7 @@ items, but Settings, are hidden by default and live in Extras:
 | 24 | `p` | Audiobooks ([audiobooks](audiobooks.md); Library group after Podcasts) |
 | 25 | `q` | Labels ([labels](labels.md#labels-page); Library group after Composers) |
 | 26 | `r` | Shelves ([shelves](shelves.md); Library group after Labels; hidden by default) |
-| 27 | `s` | Unheard ([listens](listens.md#unheard); `ACT_ALBUMS` with `AL_UNHEARD`; Library group after Shelves; hidden by default) |
+| 27 | `s` | Unheard ([unheard](unheard.md); `ACT_ALBUMS` with `AL_UNHEARD`; Library group after Shelves; hidden by default) |
 
 Their actions and pages are defined once in `pod_pages.py`.
 

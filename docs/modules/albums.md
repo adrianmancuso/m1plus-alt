@@ -96,7 +96,7 @@ views only. Play is `al_play_albums`, album by album. An album tap makes the she
 source. The page holds the shelves (`sh_acquire`) and finds the shelf again by name on every
 re-read.
 
-The Unheard page (`albums_open_unheard`, the menu's Unheard row, [listens](listens.md#unheard))
+The Unheard page (`albums_open_unheard`, the menu's Unheard row, [unheard](unheard.md))
 uses the same page on the library rows whose album is unheard, waiting longest first whatever the
 saved sort, in the last-used view. Under the large title "Unheard": the count line, no pills, no
 Cover Flow, no A-Z rail; its "..." card offers the views only. None: "Nothing unheard." under the

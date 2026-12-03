@@ -29,7 +29,7 @@ def src(m, p):
 
 def state(m):
     """The module's state (struct na: loaded, on, armed, then the four slots)."""
-    b = PSYMS['na.0']   # (the linker keeps a struct's members apart: na.0 is the first byte, the rest follow in the layout)
+    b = PSYMS['na.0'] if 'na.0' in PSYMS else PSYMS['na']   # (the struct's first byte: the linker may keep its members apart as na.0, na.1 ..., which follow in the layout)
     return dict(on=m.u.mem_read(b + 1, 1)[0], armed=m.u.mem_read(b + 2, 1)[0], pending=src(m, u32(m, b + 4)), page=src(m, u32(m, b + 8)), active=src(m, u32(m, b + 12)), prev=src(m, u32(m, b + 16)))
 
 
@@ -279,63 +279,68 @@ def row_tests(ctx):
            'the Playback card of Playback Settings: Play Mode, Gapless, Memory Playback, Folder Skip, Continue Playing')
     expect((P.ACT_NEXTALBUM, P.ACT_NASET) == (90, 91) and S.rows[i].action == 90 and S.rows[i].arg == P.NEXTALBUM_PAGE_INDEX and P.PAGES[P.NEXTALBUM_PAGE_INDEX] is P.NEXTALBUM_PAGE and 90 in P.VALUE_ACTIONS and 90 not in P.SWITCH_ACTIONS
            and P.row_kind(S.rows[i]) == 'value' and P.VALUE_INIT[90] == 'Off', 'ACT_NEXTALBUM 90, a value row opening the Continue Playing picker; ACT_NASET 91')
-    expect(P.PAGES[P.NEXTALBUM_PAGE_INDEX] is N and N.title == 'Continue Playing' and [(r.label, r.action, r.arg) for r in N.rows] == [('Off', 91, DEFS['NA_OFF']), ('Next Albums', 91, DEFS['NA_ALBUMS'])]
-           and all(P.row_kind(r) == 'check' for r in N.rows) and 91 in P.CHECK_ACTIONS and N.layout[-1].text.startswith('Plays the next album'), 'the picker: Off, Next Albums, a check each, the hint under them')
+    expect(P.PAGES[P.NEXTALBUM_PAGE_INDEX] is N and N.title == 'Continue Playing' and [(r.label, r.action, r.arg) for r in N.rows][:2] == [('Off', 91, DEFS['NA_OFF']), ('Next Albums', 91, DEFS['NA_ALBUMS'])]
+           and all(P.row_kind(r) == 'check' for r in N.rows) and 91 in P.CHECK_ACTIONS and N.layout[2].text.startswith('Plays the next album'), 'the picker: Off, Next Albums, a check each, the hint under Next Albums')
     expect(P.SETTING_FILES.index('playback-next-album') == P.SETTING_FILES.index('playback-eq') + 1 and FILE == '/mnt/data/m1plus/playback-next-album', 'the setting file follows playback-eq in Settings Files')
     expect(len(P.SETTING_FILES) == 48 and P.INFO_SFOLD - P.INFO_SF == 53 and P.INFO_DUR == P.INFO_SFOLD + 1 == 69, 'Settings Files: 48 setting files (playback-shuffle-pills, library-artist-split, artists-rebuild, scrobbling, scrobble-auto, podcast-directory, sample-rate-rgb, playback-mono, playback-crossfeed, battery-history, appearance-scheme, albums-show and favourite-albums too), INFO_SFOLD = INFO_SF + 53, INFO_DUR 69')
     for loc in pod_i18n.LOCALES:
-        expect(all(pod_i18n.TEXT[k][pod_i18n.table_for(loc)] for k in ('Continue Playing', 'Next Albums', 'Albums', 'Off', N.layout[-1].text)), f'the texts have a translation in {loc}')
-
-    def open_page(row_p, saved, names):
-        m = Machine()
-        m.widgets = {n: 0x30000000 + 0x100 * k for k, n in enumerate(['btn_return', 'btn_backtoplayer'] + names)}
-        if saved is not None: m.fs[FILE] = saved
-        m.call(PSYMS['on_row'], a0=row_p, count=6000000)
-        return m
-
-    def open_settings(saved=None):   # the Playback Settings page, opened as its Settings row does
-        m = Machine()
-        row = m.alloc(12)
-        m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_PAGE); m.setword(row + 8, P.PLAYSET_PAGE_INDEX)
-        m.widgets = {n: 0x30000000 + 0x100 * k for k, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_{k}{n}' for k in ('row', 'value', 'switch', 'label') for n in range(len(S.rows))])}
-        if saved is not None: m.fs[FILE] = saved
-        m.call(PSYMS['on_row'], a0=row, count=6000000)
-        return m
-
-    def open_picker(saved=None):
-        m = Machine()
-        row = m.alloc(12)
-        m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_PAGE); m.setword(row + 8, P.NEXTALBUM_PAGE_INDEX)
-        m.widgets = {n: 0x30000000 + 0x100 * k for k, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_{k}{n}' for k in ('row', 'check', 'label') for n in range(2)])}
-        if saved is not None: m.fs[FILE] = saved
-        m.call(PSYMS['on_row'], a0=row, count=6000000)
-        return m
-
-    def shown(m): return [c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets[f'pod_value{i}']]
-
-    def checks(m):
-        out = []
-        for k in range(2):
-            v = [c[2] for c in m.calls if c[0] == 'widget_set_visible' and c[1] == m.widgets[f'pod_check{k}']]
-            out.append(v[-1] if v else None)
-        return out
+        expect(all(pod_i18n.TEXT[k][pod_i18n.table_for(loc)] for k in ('Continue Playing', 'Next Albums', 'Albums', 'Off', N.layout[2].text)), f'the texts have a translation in {loc}')
     for saved, want in ((None, 'Off'), (b'1\n', 'Albums'), (b'0\n', 'Off'), (b'2\n', 'Off'), (b'', 'Off')):
         m = open_settings(saved)
         expect(('window_open', S.key) in m.calls and shown(m) == [want], f'saved {saved!r}: the Continue Playing row shows {shown(m)}')
     m = open_settings()
     m.click(f'pod_row{i}')
     expect(('window_open', N.key) in m.calls, 'a tap on the row opens the picker')
-    for saved, want in ((None, [1, 0]), (b'1\n', [0, 1]), (b'0\n', [1, 0]), (b'2\n', [1, 0])):
+    for saved, want in ((None, [1, 0, 0]), (b'1\n', [0, 1, 0]), (b'0\n', [1, 0, 0]), (b'2\n', [1, 0, 0])):
         m = open_picker(saved)
         expect(('window_open', N.key) in m.calls and checks(m) == want and (saved is not None or FILE not in m.fs), f'saved {saved!r}: the picker\'s check {checks(m)}')
     m = open_picker()
     m.click('pod_row1')
-    expect(m.fs.get(FILE) == b'1\n' and ('rename', TMP, FILE) in m.calls and checks(m) == [0, 1], 'a tap on Next Albums: saved atomically, the check follows')
+    expect(m.fs.get(FILE) == b'1\n' and ('rename', TMP, FILE) in m.calls and checks(m) == [0, 1, 0], 'a tap on Next Albums: saved atomically, the check follows')
     m.click('pod_row0')
-    expect(m.fs.get(FILE) == b'0\n' and checks(m) == [1, 0], 'and Off again')
+    expect(m.fs.get(FILE) == b'0\n' and checks(m) == [1, 0, 0], 'and Off again')
     m = open_picker(b'1\n'); m.fail.add(('write', TMP)); m.calls = []
     m.click('pod_row0')
     expect(m.fs.get(FILE) == b'1\n' and not any(c[0] == 'widget_set_visible' for c in m.calls), 'a failed save changes neither the file nor the check')
+
+
+# The Continue Playing pages as Settings opens them (row_tests, unheard_setting_tests)
+def S_ROW(): return [r.label for r in pod_pages.PLAYSET_PAGE.rows].index('Continue Playing')
+
+
+def open_settings(saved=None):
+    """The Playback Settings page, opened as its Settings row does."""
+    P, S = pod_pages, pod_pages.PLAYSET_PAGE
+    m = Machine()
+    row = m.alloc(12)
+    m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_PAGE); m.setword(row + 8, P.PLAYSET_PAGE_INDEX)
+    m.widgets = {n: 0x30000000 + 0x100 * k for k, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_{k}{n}' for k in ('row', 'value', 'switch', 'label') for n in range(len(S.rows))])}
+    if saved is not None: m.fs[FILE] = saved
+    m.call(PSYMS['on_row'], a0=row, count=6000000)
+    return m
+
+
+def open_picker(saved=None):
+    """The Continue Playing picker, opened as its value row does."""
+    P = pod_pages
+    m = Machine()
+    row = m.alloc(12)
+    m.setword(row, m.cstr('pod_row0')); m.setword(row + 4, P.ACT_PAGE); m.setword(row + 8, P.NEXTALBUM_PAGE_INDEX)
+    m.widgets = {n: 0x30000000 + 0x100 * k for k, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_{k}{n}' for k in ('row', 'check', 'label') for n in range(len(P.NEXTALBUM_PAGE.rows))])}
+    if saved is not None: m.fs[FILE] = saved
+    m.call(PSYMS['on_row'], a0=row, count=6000000)
+    return m
+
+
+def shown(m): return [c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets[f'pod_value{S_ROW()}']]
+
+
+def checks(m):
+    out = []
+    for k in range(len(pod_pages.NEXTALBUM_PAGE.rows)):
+        v = [c[2] for c in m.calls if c[0] == 'widget_set_visible' and c[1] == m.widgets[f'pod_check{k}']]
+        out.append(v[-1] if v else None)
+    return out
 
 
 def load_tests(ctx):
@@ -468,9 +473,9 @@ CLASSES = {'artist': O['CLASS_ARTISTS'], 'composer': O['CLASS_COMPOSERS']}
 
 
 def play(m, album, n=3, mode=0, gapless=1, sock=5):
-    """The queue holds spec[album]'s n tracks (copies of the page's rows, stamped 0xff10), the last one playing."""
+    """The queue holds spec[album]'s n tracks (copies of the page's rows, stamped 0xff10), the last one playing; album a SPEC index or a title."""
     rows = []
-    for r in tracks_of(m, SPEC[album][0], n):
+    for r in tracks_of(m, SPEC[album][0] if isinstance(album, int) else album, n):
         cp = m.alloc(REC_SIZE); m.u.mem_write(cp, bytes(m.u.mem_read(r, REC_SIZE))); m.setword(cp + O['REC_CLASS'], ALBUM_CLS); rows.append(cp)
     m.present.update(m.read_cstr(m.word(r + O['REC_PATH'])) for r in rows)
     m.play(rows, n - 1)
@@ -748,4 +753,164 @@ def pin_tests(ctx):
            {'getAlbumByAlbumArtist', 'getAlbumByArtist', 'getAlbumByComposer', 'getMusicByAlbum', 'getMusicByAlbumAndAlbumSonger', 'getMusicByAlbumAndSonger', 'getMusicByAlbumAndComposer'}, 'every stock getter na_end calls has its prologue pinned')
 
 
-SECTIONS = [setting_tests, row_tests, note_tests, page_tests, arm_tests, next_tests, load_tests, end_tests, chain_tests, scoped_tests, sections_tests, refusal_tests, folder_tests, gapless_tests, pin_tests]
+# ======================= Continue Playing: Unheard =======================
+UH_SEEN, UH_LOG, UH_SINCE = '/mnt/mmc/.m1plus/seen', '/mnt/mmc/.m1plus/listens.log', 1700000000
+UNHEARD = [('Aster', 3000), ('Birch', 5000), ('Cedar', 7000)]   # first seen after the log began: Aster has waited longest
+UNHEARD_NOTE = 'Plays the album that has waited longest'
+
+
+class CardStat(dict):
+    """__xstat over a card the payload writes: the files under the card's .m1plus directory answer from m.fs (the time now, their size), the rest as given."""
+
+    def __init__(self, m, base):
+        super().__init__(base); self.m = m
+
+    def _card(self, p): return p.startswith('/mnt/mmc/.m1plus/') and p in self.m.fs
+
+    def __contains__(self, p): return dict.__contains__(self, p) or self._card(p)
+
+    def __getitem__(self, p): return dict.__getitem__(self, p) if dict.__contains__(self, p) else [self.m.wall, 0, len(self.m.fs[p])]
+
+
+def uh_world(start='Alpha', ghosts=(), mode=0, setting=b'3\n', card=True):
+    """Continue Playing: Unheard. The library is SPEC (seen when the log began) and the three unheard albums; ghosts are seen titles (older than Aster) with no library album.
+    The queue is start's three tracks, the last playing, loaded by an album page's Play that had no note (na_arm with no order). card False: no seen record and no log."""
+    m = EM()
+    m.fs[FILE] = setting
+    lib = SPEC + [(a, 'Artist') for a, _ in UNHEARD]
+    m.class_lists[O['CLASS_ALBUMS']] = [m.record(album=a, artist=r, path=f'/mnt/mmc/m/{i}.flac', rid=i + 1) for i, (a, r) in enumerate(lib)]
+    for a, _ in lib:
+        m.tracks[('getMusicByAlbum', a, None)] = tracks_of(m, a)
+        m.present.update(m.read_cstr(m.word(r + O['REC_PATH'])) for r in m.tracks[('getMusicByAlbum', a, None)])
+    seen = ''.join(f'{UH_SINCE}\t{a}\n' for a, _ in SPEC) + ''.join(f'{UH_SINCE + 10 + k}\t{g}\n' for k, g in enumerate(ghosts)) + ''.join(f'{UH_SINCE + t}\t{a}\n' for a, t in UNHEARD)
+    log = f'#M1PLUS-LISTENS/1\n#SINCE\t{UH_SINCE}\n'.encode()
+    m.db = CardStat(m, m.db); m.dirs = set(m.dirs) | {'/mnt/mmc/.m1plus'}
+    if card:
+        m.fs[UH_SEEN] = seen.encode(); m.db[UH_SEEN] = [UH_SINCE + 1, 0, len(seen.encode())]
+        m.fs[UH_LOG] = log; m.db[UH_LOG] = [UH_SINCE, 0, len(log)]
+    c(m, 'na_page_open', a0=album_key('Artist', start)); c(m, 'na_arm'); c(m, 'na_on_load')
+    play(m, start, 3, mode)
+    return m
+
+
+def at_last(m):
+    """The last track of the queue plays (the album just appended has played to its end)."""
+    m.setword(POSW, len(queue(m)) - 1); m.play_pos = len(queue(m)) - 1
+
+
+def unheard_setting_tests(ctx):
+    """Unheard, the third mode: the file "3"; "2" stays Auto Mix's (reserved: Off); the picker's third row writes "3" and the value row says Unheard; changing the mode drops the
+    chain; the kill switch: na_end answers 0 with no file read."""
+    expect = ctx.expect
+    N = pod_pages.NEXTALBUM_PAGE
+    expect(DEFS['NA_UNHEARD'] == 3 and DEFS['NA_CHAIN'] == 32, 'NA_UNHEARD 3 (the file "3"), NA_CHAIN 32')
+    for data, want in ((b'3\n', 3), (b'3', 3), (b'2\n', 0), (b'2', 0), (b'33', 0), (b'1\n', 1)):
+        m = machine(False); m.fs[FILE] = data
+        expect(c(m, 'na_setting') == want, f'file {data!r}: {want}')
+    m = machine(False)
+    expect(c(m, 'na_set', a0=3) == 3 and m.fs[FILE] == b'3\n' and ('rename', TMP, FILE) in m.calls and c(m, 'na_setting') == 3, 'Unheard: written atomically')
+    expect(c(m, 'na_set', a0=2) == 0xffffffff and m.fs[FILE] == b'3\n', 'Auto Mix (2) is still not a mode: -1, nothing written')
+    expect([(r.label, r.action, r.arg) for r in N.rows] == [('Off', 91, 0), ('Next Albums', 91, 1), ('Unheard', 91, 3)], f'the picker: Off, Next Albums, Unheard ({[(r.label, r.arg) for r in N.rows]})')
+    kinds = [(type(x).__name__, getattr(x, 'label', None) or getattr(x, 'text', None)) for x in N.layout]
+    expect(kinds == [('Row', 'Off'), ('Row', 'Next Albums'), ('Note', N.layout[2].text), ('Row', 'Unheard'), ('Note', UNHEARD_NOTE)] and N.layout[4].lines == 2,
+           f'each mode\'s hint under its row; Unheard\'s in two lines ({kinds})')
+    for loc in pod_i18n.LOCALES:
+        expect(all(pod_i18n.TEXT[k][pod_i18n.table_for(loc)] for k in ('Unheard', UNHEARD_NOTE)), f'Unheard and its hint have a text in {loc}')
+    m = open_picker(b'3\n')
+    expect(checks(m) == [0, 0, 1], f'saved "3": the check on Unheard ({checks(m)})')
+    m = open_picker()
+    m.click('pod_row2')
+    expect(m.fs.get(FILE) == b'3\n' and ('rename', TMP, FILE) in m.calls and checks(m) == [0, 0, 1], 'a tap on Unheard: "3" saved atomically, the check follows')
+    m = open_settings(b'3\n')
+    expect(shown(m) == ['Unheard'], f'the Continue Playing row says Unheard ({shown(m)})')
+    # the chain: set by the armed load, dropped by any other load and by a change of mode
+    m = uh_world()
+    expect(c(m, 'na_end') == 1, 'an armed load from a page with no note: the chain continues')
+    for label, prep in (('an unarmed load', lambda m: c(m, 'na_on_load')), ('na_set', lambda m: c(m, 'na_set', a0=3))):
+        m = uh_world(); prep(m); n = len(queue(m))
+        expect(c(m, 'na_end') == 0 and len(queue(m)) == n, f'{label}: no chain, stock\'s end')
+    # the kill switch: nothing read
+    m = uh_world(); m.present.add(KILL); m.calls = []
+    expect(c(m, 'na_end') == 0, 'kill switch: na_end answers 0')
+    expect(not [x for x in m.calls if x[0] in ('open', '__xstat', 'toolsQueryDbTable', 'getter', 'calloc')], f'kill switch: no file read, no query ({[x for x in m.calls if x[0] in ("open", "__xstat")]})')
+
+
+def unheard_chain_tests(ctx):
+    """At the end of a queue an album page loaded (any page, with or without a note), the album that has waited longest is appended, then the next, each once; an album played
+    from a page is not appended again; titles no longer in the library are passed over; every unheard album appended: stock's end. Every refusal leaves the queue as it was."""
+    expect = ctx.expect
+    A, B, C = (f'/mnt/mmc/{a}/1.flac' for a, _ in UNHEARD)
+    m = uh_world('Alpha')
+    before = untouched(m)
+    got = advance(m)
+    expect(got == [('mclStartPlayer', 3, A)] and queue(m)[3:] == [f'/mnt/mmc/Aster/{k}.flac' for k in (1, 2, 3)], f'Alpha (no note) ends: Aster, the longest waiting, follows ({got})')
+    expect(untouched(m) == before and not m.deques.get(m.word(pod.DATA['PDEQ_TOOLS_TMP'][0])), 'the show list and browsing record untouched, the scratch deque cleared')
+    expect(m.getcalls == [('getMusicByAlbum', 'Aster', None, 0)] and len([x for x in m.calls if x[0] == 'toolsQueryDbTable']) == 1, f'one album-list query (seen brought up to date), one track getter ({m.getcalls})')
+    expect(len([x for x in m.calls if x[0] == 'open' and x[1] == UH_LOG and not x[2]]) == 1, f'the listening log read once for the update and the list ({[x for x in m.calls if x[0] == "open"]})')
+    at_last(m)
+    got = advance(m)
+    expect(got == [('mclStartPlayer', 6, B)], f'Aster ends: Birch ({got})')
+    at_last(m)
+    got = advance(m)
+    expect(got == [('mclStartPlayer', 9, C)], f'Birch ends: Cedar ({got})')
+    at_last(m)
+    got = advance(m)
+    expect(got == [('mclStop',), ('send', ORDERSTOP)] and len(queue(m)) == 12, f'all three appended: stock\'s end, nothing loops back ({got})')
+    # Aster played from its own page (the Unheard page, or any other): Birch follows, Aster is not appended again
+    m = uh_world('Aster')
+    got = advance(m)
+    expect(got == [('mclStartPlayer', 3, B)], f'a page Play of Aster: at its end Birch ({got})')
+    at_last(m)
+    expect(advance(m) == [('mclStartPlayer', 6, C)], 'then Cedar')
+    at_last(m)
+    expect(advance(m) == [('mclStop',), ('send', ORDERSTOP)], 'then stock\'s end')
+    # a new Play starts a new chain
+    c(m, 'na_page_open', a0=album_key('Artist', 'Beta')); c(m, 'na_arm'); c(m, 'na_on_load'); play(m, 'Beta')
+    expect(advance(m) == [('mclStartPlayer', 3, A)], 'a new Play: a new chain, Aster first again')
+    # a card with no log and no seen record: the first update makes both and stamps the library with #SINCE, so nothing is unheard
+    m = uh_world(card=False)
+    expect(c(m, 'na_end') == 0 and UH_LOG in m.fs and UH_SEEN in m.fs, 'no log, no seen: both made (Ruling 8), nothing unheard, stock\'s end')
+    # titles that are no longer in the library are passed over
+    m = uh_world('Alpha', ghosts=['Gone', 'Renamed'])
+    got = advance(m)
+    expect(got == [('mclStartPlayer', 3, A)] and [g[1] for g in m.getcalls] == ['Gone', 'Renamed', 'Aster'], f'two seen titles with no album: tried, passed over, Aster follows ({m.getcalls})')
+    at_last(m)
+    got = advance(m)
+    expect(got == [('mclStartPlayer', 6, B)] and [g[1] for g in m.getcalls] == ['Birch'], f'and not tried again in this chain ({m.getcalls})')
+    m = uh_world('Alpha', ghosts=[f'Gone {k}' for k in range(40)])
+    got = advance(m)
+    expect(got == [('mclStop',), ('send', ORDERSTOP)] and len(m.getcalls) == DEFS['NA_CHAIN'] - 1 and len(queue(m)) == 3,
+           f'40 such titles ahead: at most NA_CHAIN keys in the chain (Alpha and 31 tries), then stock\'s end ({len(m.getcalls)} tries)')
+    # the album fails to append (a track file missing): stock's end, the album not marked as passed
+    m = uh_world('Alpha'); m.present.discard('/mnt/mmc/Aster/2.flac')
+    expect(advance(m) == [('mclStop',), ('send', ORDERSTOP)] and len(queue(m)) == 3, 'Aster cannot be appended: stock\'s end, the queue as it was')
+    m.present.add('/mnt/mmc/Aster/2.flac')
+    expect(advance(m) == [('mclStartPlayer', 3, A)], 'and at the next end it is tried again')
+
+    # refusals: exactly stock's end, nothing changed, nothing of the card read
+    def refused(label, prep, mode=0, auto=1, read=False):
+        m = uh_world(mode=mode); prep(m)
+        before, q = untouched(m), snap_q(m)
+        got = advance(m, auto)
+        b = uh_world(mode=mode, setting=b'0\n'); prep(b)
+        want = advance(b, auto)
+        expect(got == want and snap_q(m) == snap_q(b) and m.word(POSW) == b.word(POSW), f'{label}: stock\'s end ({got} vs {want})')
+        expect(untouched(m) == before and snap_q(m) == q, f'{label}: nothing changed')
+        expect(read or not [x for x in m.calls if x[0] in ('toolsQueryDbTable', 'getter') or (x[0] == 'open' and x[1].startswith('/mnt/mmc/.m1plus'))], f'{label}: nothing read')
+    for auto in (1, 0):
+        refused(f'Shuffle on (auto {auto})', lambda m: m.fs.__setitem__(SHM.FLAG_FILE, b'1\n'), auto=auto)
+        refused(f'DLNA running (auto {auto})', lambda m: m.setword(pod.DATA['DMR_SERVERFLAG'][0], 1), auto=auto)
+        refused(f'the position is not the last (auto {auto})', lambda m: m.__dict__.update(play_pos=1), auto=auto)
+        refused(f'a queue loaded elsewhere (auto {auto})', lambda m: c(m, 'na_on_load'), auto=auto)
+        refused(f'Off (auto {auto})', lambda m: m.fs.__setitem__(FILE, b'0\n'), auto=auto)
+    for mode in (1, 3):
+        refused(f'repeat mode {mode}', lambda m: None, mode=mode)
+        m = uh_world(mode=mode); n = len(queue(m)); m.calls = []
+        expect(c(m, 'na_end') == 0 and len(queue(m)) == n and not [x for x in m.calls if x[0] in ('toolsQueryDbTable', 'getter') or (x[0] == 'open' and x[1].startswith('/mnt/mmc/.m1plus'))], f'na_end with the repeat mode {mode}: refused before any card read')
+    # Next Albums is unchanged by the chain: a page with a note in Next Albums mode follows the page's order
+    m, d, ks = world()
+    expect(advance(m) == [('mclStartPlayer', 3, '/mnt/mmc/Beta/1.flac')], 'Next Albums: the page\'s next album as before')
+
+
+SECTIONS = [setting_tests, row_tests, note_tests, page_tests, arm_tests, next_tests, load_tests, end_tests, chain_tests, scoped_tests, sections_tests, refusal_tests, folder_tests, gapless_tests, pin_tests,
+            unheard_setting_tests, unheard_chain_tests]
