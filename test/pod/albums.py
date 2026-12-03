@@ -3548,6 +3548,205 @@ def label_catalogue_tests(ctx):
     expect(first - TY - hh == O['AL_LB_META_Y'] + O['AL_LB_META_H'] + RGAP, f'no pills: the rows under the count line ({first - TY - hh})')
 
 
+# A shelf's page (albums_open_shelf; patch/shelves.h): a library of albums A, B, C, D and Kind of Blue (one song's album field reads "Kind Of Blue"), each album in its own folder
+# under the shelves' folder (a shelf groups its entries by folder); (artist, album, title, folder, disc, track)
+SH_SONGS = [('Ann', 'A', 'a2', 'A', 1, 2), ('Ann', 'A', 'a1', 'A', 1, 1), ('Ann', 'A', 'a3', 'A', 2, 1), ('Bob', 'B', 'b1', 'B', 1, 1), ('Cid', 'C', 'c2', 'C', 1, 2),
+            ('Cid', 'C', 'c1', 'C', 1, 1), ('Dee', 'D', 'd1', 'D', 1, 1), ('Eve', 'Kind of Blue', 'k1', 'KB1', 1, 1), ('Eve', 'Kind Of Blue', 'k2', 'KB2', 1, 2)]
+SH_TRACKS = {'A': ['a1', 'a2', 'a3'], 'B': ['b1'], 'C': ['c1', 'c2']}
+
+
+def sh_entry(folder): return f'{folder}/{next(s[2] for s in SH_SONGS if s[3] == folder)}.flac'
+
+
+def sh_put(m, files, mtime=500):
+    """The shelves' folder as files {name: bytes} (stat entries with mtime; the folder's own mtime moves with every change)."""
+    SH = sibling('shelves')
+    old = [n for n, _ in m.listing.get(SH.DIR, [])]
+    for n in old:
+        m.fs.pop(f'{SH.DIR}/{n}', None); m.db.pop(f'{SH.DIR}/{n}', None)
+    m.db[SH.DIR] = [1000 + mtime, 0, 0]
+    m.listing[SH.DIR] = [(n, 8) for n in files]
+    for n, data in files.items():
+        m.fs[f'{SH.DIR}/{n}'] = data; m.db[f'{SH.DIR}/{n}'] = [mtime, 0, len(data)]
+
+
+def sh_machine(files, view=b'1\n'):
+    """The library above (test/pod/artists.py sect_machine, the songs moved into their folders) with the Play and Shuffle pills, the shelves' folder holding files."""
+    A, SH = sibling('artists'), sibling('shelves')
+    m = A.sect_machine([s[:3] for s in SH_SONGS])
+    for r, (ar, al, t, folder, d, k) in zip(m.class_lists[0xf001], SH_SONGS):
+        m.setword(r + O['REC_PATH'], m.cstr(f'{SH.DIR}/{folder}/{t}.flac')); m.setword(r + O['REC_DISC'], d); m.setword(r + O['REC_TRACK'], k); m.present.add(f'{SH.DIR}/{folder}/{t}.flac')
+    for w in ('btn_play', 'btn_shuffle', 'al_name'): Machine.widget(m, w)
+    sh_put(m, files)
+    m.fs[ALBUMS_FILE] = view
+    m.strings = {'local_allsong': 'All Songs'}; page_tree(m)
+    return m
+
+
+def sh_open(m, name, count=400000000):
+    m.calls = []
+    r = m.call(PSYMS['albums_open_shelf'], a0=m.cstr(name) if name is not None else 0, count=count)
+    m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+    return r if r < 1 << 31 else r - (1 << 32)
+
+
+def sh_tiles(m):
+    sty = 'label_row_title' if page_mode(m) else 'label_grid_title'
+    return [t for y, s, t, x in sect_flow(m) if s == sty]
+
+
+def sh_title(m): return [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['al_title']][-1:]
+
+
+def sh_meta(m):
+    scroll_to(m, 0); paint(m)
+    return [(t, r, s) for (t, r), s in zip(m.texts, m.text_styles) if r[1] == O['AL_LB_META_Y']]
+
+
+def shelf_rows_tests(ctx):
+    """A shelf's page: the library's albums the shelf names, in the shelf's order (a title in another case is the same album), the shelf's name as the title, the count line under it
+    ("3 albums", and how many of the shelf's albums are not on the card), in the view used last."""
+    expect = ctx.expect
+    SH = sibling('shelves')
+    for view in (b'1\n', b'0\n'):
+        m = sh_machine({'s.m3u8': SH.shelf('Autumn', [sh_entry('C'), sh_entry('A'), sh_entry('B')])}, view)
+        r = sh_open(m, 'Autumn')
+        expect(r == 0 and ('window_open', 'm1plus_albums') in m.calls and page_mode(m) == (view == b'0\n'), f'{view!r}: the shelf\'s page opens in the view used last ({r}, {page_mode(m)})')
+        expect(sh_title(m) == ['Autumn'], f'{view!r}: the shelf\'s name is the title ({sh_title(m)})')
+        expect(sh_tiles(m) == ['C', 'A', 'B'], f'{view!r}: the shelf\'s albums in shelf order ({sh_tiles(m)})')
+        line = sh_meta(m)
+        expect(line == [('3 albums', (O['SG_TITLE_X'], O['AL_LB_META_Y'], O['SG_TITLE_W'], O['AL_LB_META_H']), 'label_row_sub')],
+               f'{view!r}: the count line under the title ({line})')
+    m = sh_machine({'s.m3u8': SH.shelf('Jazz', [sh_entry('KB2')])})
+    sh_open(m, 'Jazz')
+    expect(sh_tiles(m) == ['Kind of Blue'], f'a shelf naming "Kind Of Blue" shows the library\'s "Kind of Blue" ({sh_tiles(m)})')
+    m = sh_machine({'s.m3u8': SH.shelf('Autumn', [sh_entry('C'), 'Gone/1.flac', sh_entry('A'), sh_entry('B')])})
+    sh_open(m, 'Autumn')
+    line = [t for t, r, s in sh_meta(m)]
+    expect(sh_tiles(m) == ['C', 'A', 'B'] and line == ['3 albums \xb7 1 album isn\'t on this card'], f'one album not on the card: the count line says so ({line})')
+    m = sh_machine({'s.m3u8': SH.shelf('Autumn', [sh_entry('C'), 'Gone/1.flac', 'Lost/1.flac'])})
+    sh_open(m, 'Autumn')
+    line = [t for t, r, s in sh_meta(m)]
+    expect(line == ['1 album \xb7 2 albums aren\'t on this card'], f'two not on the card ({line})')
+
+
+def shelf_chrome_tests(ctx):
+    """A shelf's page: Play alone under the count line (no Shuffle: hidden and insensitive), no Cover Flow button, the "..." card offers the views only (no orders, Search or Select)."""
+    expect = ctx.expect
+    SH = sibling('shelves')
+    m = sh_machine({'s.m3u8': SH.shelf('Autumn', [sh_entry('C'), sh_entry('A')])}, b'0\n')
+    sh_open(m, 'Autumn')
+    geo = tuple(m.props.get((m.widgets['btn_play'], k)) for k in ('x', 'y', 'w'))
+    expect(vis(m, 'btn_play') == (1, 1) and geo == (O['AL_PLAY_X'], O['AL_LB_PILL_Y'], O['AL_PLAY_SOLO_W']), f'Play alone, full width, under the count line ({vis(m, "btn_play")}, {geo})')
+    expect(vis(m, 'btn_shuffle') == (0, 0), f'no Shuffle pill: hidden and insensitive ({vis(m, "btn_shuffle")})')
+    expect(vis(m, 'btn_coverflow') == (0, 0), 'no Cover Flow button')
+    m.click('btn_more')
+    rows = [vis(m, f'vs_item{i}') for i in range(8)]
+    expect(rows[4] == (1, 1) and rows[5] == (1, 1) and all(rows[i] == (0, 0) for i in (0, 1, 2, 3, 6, 7)), f'the "..." card: Grid and List only ({rows})')
+    m.click('vs_scrim')
+    # the Grid row switches the view, saved (the view used last)
+    m.calls = []; m.call(PSYMS['al_on_item'], a0=O['VS_SORTS'], count=400000000)
+    expect(page_mode(m) == 0 and sh_tiles(m) == ['C', 'A'] and m.fs[ALBUMS_FILE] == b'1\n', f'the Grid row: the shelf as a grid, in shelf order, saved ({page_mode(m)}, {m.fs[ALBUMS_FILE]!r})')
+
+
+def shelf_play_tests(ctx):
+    """Play on a shelf's page: one queue, the shelf's albums in shelf order, each by disc then track; an album the shelf names twice plays once."""
+    expect = ctx.expect
+    SH = sibling('shelves')
+
+    def played(m):
+        m.played = None; m.calls = []
+        m.click('btn_play', count=400000000)
+        return m.played and ([m.read_cstr(m.word(r + O['REC_TITLE'])) for r in m.played[0]], m.played[1])
+
+    m = sh_machine({'s.m3u8': SH.shelf('Autumn', [sh_entry('C'), sh_entry('A'), sh_entry('B')])})
+    sh_open(m, 'Autumn')
+    got = played(m)
+    want = SH_TRACKS['C'] + SH_TRACKS['A'] + SH_TRACKS['B']
+    expect(got == (want, 0), f'Play: C, A, B, each by disc then track, from the first ({got})')
+    m = sh_machine({'s.m3u8': SH.shelf('Autumn', ['A/a1.flac', sh_entry('B'), 'A/a2.flac'])})
+    sh_open(m, 'Autumn')
+    got = played(m)
+    expect(sh_tiles(m) == ['A', 'B'] and got == (SH_TRACKS['A'] + SH_TRACKS['B'], 0), f'A twice on the shelf: shown and played once, at its first place ({sh_tiles(m)}, {got})')
+
+
+def shelf_nextalbum_tests(ctx):
+    """An album tapped on a shelf's page opens its library row and notes the shelf's albums in shelf order (the shelf is a Next Albums source)."""
+    expect = ctx.expect
+    SH, NA = sibling('shelves'), sibling('nextalbum')
+    m = NA.snap(sh_machine({'s.m3u8': SH.shelf('Autumn', [sh_entry('C'), sh_entry('A'), sh_entry('B')])}))
+    m.fs[NA.FILE] = b'1\n'
+    sh_open(m, 'Autumn')
+    calls = sect_tap(m, 'A')
+    n = m.noted
+    artist = {'A': 'Ann', 'B': 'Bob', 'C': 'Cid'}
+    want = [album_key(artist[a], a) for a in ('C', 'A', 'B')]
+    expect(sect_opens(calls, lib_row(m, 'A')), 'the album opens its library row')
+    expect(n and n['keys'] == want and n['scope'] == 0 and not n['artist'], f'the note: the shelf\'s albums in shelf order, the library scope ({n and [hex(k) for k in n["keys"]]})')
+
+
+def shelf_fg_tests(ctx):
+    """Back on a shelf's page: the shelves are read again; a shelf that is gone leaves the empty page, an edited one its new albums."""
+    expect = ctx.expect
+    SH = sibling('shelves')
+    m = sh_machine({'s.m3u8': SH.shelf('Autumn', [sh_entry('C'), sh_entry('A'), sh_entry('B')])})
+    sh_open(m, 'Autumn')
+    sh_put(m, {}, mtime=600)
+    m.calls = []; fired(m, 'al_on_fg', count=400000000)
+    expect(('widget_set_tr_text', m.widgets['label_status'], 'No albums') in m.calls and vis(m, 'view_grid')[0] == 0, 'the shelf file deleted: "No albums"')
+    sh_put(m, {'s.m3u8': SH.shelf('Autumn', [sh_entry('B'), sh_entry('C')])}, mtime=700)
+    m.calls = []; fired(m, 'al_on_fg', count=400000000)
+    expect(sh_tiles(m) == ['B', 'C'] and vis(m, 'view_grid')[0] == 1, f'the file edited to B, C: those rows ({sh_tiles(m)})')
+    expect([t for t, r, s in sh_meta(m)] == ['2 albums'], 'and the count line with them')
+    m.present.add(SH.KILL)
+    m.calls = []; fired(m, 'al_on_fg', count=400000000)
+    expect(('widget_set_tr_text', m.widgets['label_status'], 'No albums') in m.calls and not SH.shelf_opens(m), 'the kill switch: the empty page, nothing read')
+
+
+def shelf_open_tests(ctx):
+    """albums_open_shelf: an empty name opens nothing; our Albums page already open is let go and closed first; the page's close lets the shelves go (the next open reads them again); a label hop
+    from the shelf's page comes Back to it; the kill switch opens the empty page without reading."""
+    expect = ctx.expect
+    SH = sibling('shelves')
+    files = {'s.m3u8': SH.shelf('Autumn', [sh_entry('C'), sh_entry('A')])}
+    m = sh_machine(files)
+    A = sibling('artists')
+    m.fs[A.LB_TABLE] = A.label_table([(f'{SH.DIR}/A/a2.flac', 1, 1)], ['Kye Records'])
+    r = sh_open(m, '')
+    expect(r == -1 and ('window_open', 'm1plus_albums') not in m.calls, f'an empty name: -1, nothing opens ({r})')
+    r = sh_open(m, None)
+    expect(r == -1 and ('window_open', 'm1plus_albums') not in m.calls, f'no name: -1 ({r})')
+    m.calls = []; m.call(PSYMS['albums_open'], count=400000000)
+    old = m.window; new = m.alloc(0x80); m.windows['m1plus_albums'] = new
+    destroy = {c[1]: c[3:] for c in m.calls if c[0] == 'widget_on' and c[2] == O['EVT_DESTROY']}
+    r = sh_open(m, 'Autumn')
+    expect(r == 0 and ('window_close', old) in m.calls and ('window_open', 'm1plus_albums') in m.calls and sh_title(m) == ['Autumn'] and sh_tiles(m) == ['C', 'A'],
+           f'the Albums page open: it closes, the shelf\'s page opens ({r}, {[c for c in m.calls if c[0].startswith("window")]})')
+    fn_, c = destroy[old]
+    m.call(fn_, a0=c, a1=0, count=2000000)
+    expect(sh_tiles(m) == ['C', 'A'] and m.call(PSYMS['sh_count'], count=100000) == 1, 'the old window\'s late destroy leaves the shelf\'s page alone')
+    # a label hop from the shelf's page, Back returns to the shelf
+    over = m.alloc(0x80)
+    m.calls = []; m.call(PSYMS['albums_show_label'], a0=m.cstr('Kye Records'), a1=over, count=400000000)
+    expect(sh_title(m) == ['Kye Records'] and vis(m, 'btn_shuffle') == (1, 1), f'a label hop: the label in place ({sh_title(m)})')
+    m.calls = []; m.click('btn_return', count=400000000)
+    expect(sh_title(m) == ['Autumn'] and sh_tiles(m) == ['C', 'A'] and vis(m, 'btn_shuffle') == (0, 0) and [t for t, r, s in sh_meta(m)] == ['2 albums'],
+           f'Back: the shelf again ({sh_title(m)}, {sh_tiles(m)})')
+    fn_, c = m.bound[(new, O['EVT_DESTROY'])]
+    m.call(fn_, a0=c, a1=0, count=20000000)
+    expect(m.call(PSYMS['sh_count'], count=100000) == 0, 'the page\'s close lets the shelves go (the last holder: freed)')
+    m.window = m.alloc(0x80); m.windows['m1plus_albums'] = m.window
+    r = sh_open(m, 'Autumn')
+    expect(r == 0 and len(SH.shelf_opens(m)) == 1 and sh_tiles(m) == ['C', 'A'], f'opened again: the shelf read again ({SH.shelf_opens(m)})')
+    # the kill switch
+    m = sh_machine(files)
+    m.present.add(SH.KILL)
+    r = sh_open(m, 'Autumn')
+    expect(r == 0 and not SH.shelf_opens(m) and not any(c[0] == 'opendir' for c in m.calls) and ('widget_set_tr_text', m.widgets['label_status'], 'No albums') in m.calls,
+           'the kill switch: the page opens empty, nothing read')
+
+
 SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests,
             sections_grid_tests, sections_list_tests, sections_plain_tests, sections_tap_tests, sections_widgets_tests,
-            sections_order_tests, sections_cover_tests, sections_nextalbum_tests, sections_members_only_tests, sections_cache_tests, label_hop_tests, label_catalogue_tests]   # tools/check.py runs each as its own task
+            sections_order_tests, sections_cover_tests, sections_nextalbum_tests, sections_members_only_tests, sections_cache_tests, label_hop_tests, label_catalogue_tests,
+            shelf_rows_tests, shelf_chrome_tests, shelf_play_tests, shelf_nextalbum_tests, shelf_fg_tests, shelf_open_tests]   # tools/check.py runs each as its own task
