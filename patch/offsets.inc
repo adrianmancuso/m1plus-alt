@@ -760,6 +760,8 @@
 #define SC_DOWN_Y 0x9c
 #define SC_PRESSED 0xa0         /* bytes: pressed (set by DOWN, @0x61083c) and dragged (set by the first MOVE past the threshold, @0x610c34) */
 #define SC_DRAGGED 0xa1
+#define SC_SAVE_X 0xac          /* scroll_view_t xoffset_save, yoffset_save: DOWN stores the offsets (@0x610878, @0x610890); a dragged MOVE scrolls to save - (e - down) (@0x610b48, @0x610b80) */
+#define SC_SAVE_Y 0xb0
 #define SC_WA 0xe8              /* the running scroll animator (scroll_view_scroll_to @0x610548); cleared by the end handler 0x6101b8 (@0x610208) */
 #define SC_AN_STATE 0x28        /* widget_animator_t: state, 1 = running (widget_animator_start @0x673114) */
 #define SC_AN_WIDGET 0x04       /* the widget it animates (widget_animator_stop reads it @0x673258) */

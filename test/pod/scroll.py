@@ -94,7 +94,7 @@ def run(ctx):
         expect(stock.yoff() == hooked.yoff() and (stock.wa() != 0) == (hooked.wa() != 0), f'{name}: the scroll (offset, fling) is the stock one')
     # the quick flick still flings, with and without the hook
     stock, hooked = machine(False, FLICK), machine(True, FLICK)
-    expect(stock.wa() != 0 and hooked.wa() != 0 and stock.yoff() == hooked.yoff() and stock.clicked == hooked.clicked == [], 'a flick starts the same scroll animation and is no click')
+    expect(stock.wa() != 0 and hooked.wa() != 0 and hooked.yoff() == stock.yoff() - 30 and stock.clicked == hooked.clicked == [], f'a flick flings with and without the hook and is no click; the hook drops the 30 px threshold step ({stock.yoff()} / {hooked.yoff()})')
 
     # drag out and back near the start: a MOVE past the threshold cancels in stock (the row and the scroll_view); the hook adds nothing
     for name, steps in (('out 40 px and back to 3 px', [('d', 100, 200, 0), ('m', 100, 240), ('m', 100, 203), ('u', 100, 203)]),
@@ -115,7 +115,7 @@ def run(ctx):
     # a slow drag scrolls and ends without a click, as before
     SLOW = [('d', 100, 300, 0)] + [('m', 100, 300 - 6 * i) for i in range(1, 25)] + [('u', 100, 150, 400)]
     stock, hooked = machine(False, SLOW), machine(True, SLOW)
-    expect(stock.yoff() > 100 and stock.yoff() == hooked.yoff() and stock.clicked == hooked.clicked == [],
+    expect(stock.yoff() > 100 and hooked.yoff() == stock.yoff() - 12 and stock.clicked == hooked.clicked == [],
            f'a slow drag scrolls the list ({stock.yoff()} / {hooked.yoff()} px) with no click, with and without the hook')
 
     # what the hook leaves alone: a horizontal drag in a vertical list (a slider in a row), a list that cannot scroll, a page-snapping scroll_view
@@ -124,6 +124,22 @@ def run(ctx):
                             ('a swipe on a page-snapping scroll_view', [('d', 100, 200, 0), ('u', 100, 280, 40)], dict(snap=1))):
         stock, hooked = machine(False, steps, **kw), machine(True, steps, **kw)
         expect(len(stock.clicked) == 1 and len(hooked.clicked) == 1, f'{name}: as stock')
+
+    # -- 1b. a drag starts from where it was recognised: no jump by the threshold distance -------------------------------
+    # stock scrolls by the whole distance from the press on the first MOVE after the one that crossed the threshold
+    START = [('d', 100, 300, 0), ('m', 100, 294), ('m', 100, 286), ('m', 100, 280), ('m', 100, 270)]
+    for hooked in (False, True):
+        m = SM(hooked); m.build(); seen = []
+        for s in START: m.pointer(*s); seen.append(m.yoff())
+        if hooked: expect(seen == [0, 0, 0, 6, 16], f'HOOKED: the list follows the finger from the 14 px where the drag began, step by step: {seen}')
+        else: expect(seen == [0, 0, 0, 20, 30], f'STOCK: the first scroll jumps by the whole 20 px from the press: {seen}')
+    m = SM(True); m.build(xslide=1, yslide=0)
+    for s in [('d', 100, 200, 0), ('m', 88, 200), ('m', 80, 200)]: m.pointer(*s)
+    expect(struct.unpack('<i', m.u.mem_read(m.sv + 0x80, 4))[0] == 8, 'HOOKED: a horizontal list starts its drag the same way')
+    for kill in (KILL_SD,):
+        m = SM(True); m.build(); m.present.add(kill)
+        for s in START: m.pointer(*s)
+        expect(m.yoff() == 30, f'kill switch {kill}: the drag jumps as stock ({m.yoff()})')
 
     # -- 2. a touch on a coasting list stops it and presses nothing ---------------------------------------------------
     for hooked in (False, True):
@@ -185,12 +201,14 @@ def run(ctx):
         for s in steps:
             m.pointer(s[0], s[1], s[2], *s[3:])
             seen.extend(c for c in m.calls if c[0] == 'access')
-    probe(TAP + [('d', 100, 200, 100)] + [('m', 100, 200 + i) for i in range(1, 8)] + [('u', 100, 207, 60)] + SLOW)
-    expect(seen == [], 'taps, short touches and a normal drag: the kill switch is never read')
+    probe(TAP + [('d', 100, 200, 100)] + [('m', 100, 200 + i) for i in range(1, 8)] + [('u', 100, 207, 60)])
+    expect(seen == [], 'taps and short touches: the kill switch is never read')
     probe([('d', 100, 200, 0), ('u', 100, 280, 40)])
     expect(seen == [('access', KILL_SD), ('access', KILL_FLASH)], f'the first late-drag release reads the kill switch, both files, once: {seen}')
-    probe([('d', 100, 200, 0), ('u', 100, 280, 40)] + [('d', 100, 200, 100), ('u', 100, 270, 40)])
-    expect(len(seen) == 2, 'and never again')
+    probe([('d', 100, 200, 0), ('u', 100, 280, 40)] + [('d', 100, 200, 100), ('u', 100, 270, 40)] + SLOW)
+    expect(len(seen) == 2, 'and never again, a drag included')
+    m = SM(True); m.build(); seen.clear(); probe(SLOW)
+    expect(seen == [('access', KILL_SD), ('access', KILL_FLASH)], f'or the first drag reads it, once: {seen}')
     # instructions of the hook itself (called directly, on a fresh list)
     c = SM(True).count(); c.build()
     e = c.alloc(0x30); c.u.mem_write(e, bytes(0x30))
@@ -198,5 +216,5 @@ def run(ctx):
     for kind in ('m', 'd', 'u'):
         c.setword(e, POINTER_EVT[kind]); c.call(PSYMS['m1plus_scroll_event'], a0=c.sv, a1=e, count=1000); cost[kind] = c.icount
         expect(c.calls == [], f'an idle {kind} event: the hook calls nothing')
-    expect(cost['m'] <= 16 and cost['d'] <= 40 and cost['u'] <= 20, f'hook cost per event, instructions: MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
+    expect(cost['m'] <= 20 and cost['d'] <= 40 and cost['u'] <= 20, f'hook cost per event, instructions: MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
     print(f'  hook cost per event (instructions, incl. call/return): MOVE {cost["m"]}, idle DOWN {cost["d"]}, idle UP {cost["u"]}')
