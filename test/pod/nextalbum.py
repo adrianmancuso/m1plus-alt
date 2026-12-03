@@ -862,6 +862,12 @@ def unheard_chain_tests(ctx):
     at_last(m)
     got = advance(m)
     expect(got == [('mclStop',), ('send', ORDERSTOP)] and len(queue(m)) == 12, f'all three appended: stock\'s end, nothing loops back ({got})')
+    # the clock unset: seen is not brought up to date (uh_update answers 0), but the chain continues from the record as it is, as the Unheard page lists it
+    m = uh_world('Alpha'); m.wall = 100
+    got = advance(m)
+    expect(got == [('mclStartPlayer', 3, A)], f'the clock unset: Aster still follows ({got})')
+    at_last(m)
+    expect(advance(m) == [('mclStartPlayer', 6, B)], 'the clock unset: then Birch')
     # Aster played from its own page (the Unheard page, or any other): Birch follows, Aster is not appended again
     m = uh_world('Aster')
     got = advance(m)

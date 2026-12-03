@@ -295,7 +295,10 @@ static int na_unheard(void *q, unsigned last) {
     lg_acquire(); /* (uh_list reads the view: held once for the update and the list) */
     keys = calloc(UH_MAX, sizeof *keys);
     titles = calloc(UH_MAX, sizeof *titles);
-    if (keys && titles && uh_update()) n = uh_list(keys, titles, UH_MAX);
+    if (keys && titles) {
+        uh_update(); /* (not brought up to date, the clock unset or a write failed: listed as it is, as the Unheard page does) */
+        n = uh_list(keys, titles, UH_MAX);
+    }
     uh_free(); /* (the keys are all that is kept) */
     free(titles);
     lg_release();
