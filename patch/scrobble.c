@@ -343,7 +343,7 @@ void scrobble_note(void *t) {
     if (sc.track < 0) sc.track = I(t, REC_TRACK);
     if (get_playtimeandlength(&pos, &len) != 1 || len <= 0 || pos < 0) {
         sc.run = 0; /* the player has no time (stopped) */
-        lg_poll(t);
+        lg_poll(t, (unsigned)sc.len);
         return;
     }
     sc.len = len;
@@ -364,5 +364,5 @@ void scrobble_note(void *t) {
     }
     sc.pos = pos, sc.seen_ms = now, sc.run = mclGetPlayStatus() == MB_PLAYING;
     sc_judge(now);
-    lg_poll(t);
+    lg_poll(t, (unsigned)sc.len);
 }

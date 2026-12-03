@@ -7,7 +7,7 @@ Each ROWS entry is (module, python name or expression, C define or integer expre
   kind 'int' (default) compares integers; 'rgb' compares colours, the Python side a '#RRGGBB' string or an (r, g, b) tuple,
   the C side a colour word 0xAABBGGRR (red in the low byte, as offsets.inc writes them).
 The Python value is read from the module (importable tools/ module), the C value with tools/cdefs.py over offsets.inc
-and the headers of MORE (patch/keyboard.h, patch/grid.h), whose defines may use offsets.inc names.
+and the headers of MORE (patch/keyboard.h, patch/grid.h, patch/listens.h), whose defines may use offsets.inc names.
 A row that disagrees fails, naming both sides with file:line. XFAIL marks a known MISMATCH (kept, not fixed): it is printed
 as MISMATCH and does not fail; once the two agree the XFAIL entry itself fails so it gets removed.
 SKIPPED lists literals that copy nothing in C or whose meaning differs; each has its reason.
@@ -20,7 +20,7 @@ import cdefs   # noqa: E402
 
 HEADER = os.path.join(ROOT, 'patch', 'offsets.inc')
 O = cdefs.defines(HEADER)
-MORE = [os.path.join(ROOT, 'patch', h) for h in ('keyboard.h', 'grid.h')]
+MORE = [os.path.join(ROOT, 'patch', h) for h in ('keyboard.h', 'grid.h', 'listens.h')]
 C_ALL = dict(O)
 for _h in MORE: C_ALL.update(cdefs.defines(_h, known=O))
 
@@ -117,6 +117,7 @@ SKIPPED = (
     ('mod_icons', 'PA_TRACK_A, PA_TILE_R, PA_TILE_GLYPH, PA_DL_TRACK, PA_DL_STROKE, PA_DL_STOP_PX', 'no C define (the stop square\'s size is in the atlas cell)'),
     ('mod_icons', 'CARD_PIECE (ROW_W, ROW_H, CARD_X, CARD_W, CARD_R)', 'no C define (tools/pod_settings.py geometry)'),
     ('mod_nowplaying', 'TITLE_PX, META_PX, TIMES_PX', 'font sizes, no C define'),
+    ('test/pod/listens.py', 'LG_SITTINGS, LG_SITTING_MS, LG_TRACKS, LG_FIELD', 'no Python copy: test/pod/listens.py reads patch/listens.h (also in MORE) and checks the values'),
     ('mod_ipodrows', 'TITLE_PX, ARTIST_PX, META_PX = 22, 18, 15', 'font sizes; the offsets.inc AH_TITLE_H (22) is a height'),
     ('pod_ui', 'CHEV_TEXT_END = 278', 'no C define'),
     ('pod_ui', 'LIST_TITLE_PX, LIST_SUB_PX, MB_TITLE_PX, MB_ARTIST_PX', 'font sizes, no C define'),

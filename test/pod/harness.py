@@ -256,6 +256,7 @@ class Machine:
         self.album_artists = []     # the artists list while artist_type == 1 (the stock page's album-artist switch)
         self.class_lists = {}       # ... per class, where a test sets one (0xf004: the artists)
         self.tracklist = []         # what loadSongList leaves there
+        self.album_songs = {}       # album title -> its song rows, in disc and track order: what getMusicByAlbum leaves in *PDEQ_TOOLS_TMP (none: an empty result)
         self.artist_albums = {}     # artist name -> its album rows (loadAlbumList 0xf004)
         self.artist_songs = {}      # artist name -> all its song rows (loadLocalClassList(0xff11) after loadAlbumdetailList on the All songs row)
         self.composer_songs = {}    # composer name -> all its song rows (0xff14 after loadAlbumdetailList(0xff02) on the composer's All songs row)
@@ -1049,6 +1050,11 @@ class Machine:
             ret = self.seed % a0 if a0 else 0
         elif name == 'time_now_ms':
             ret = self.clock; u.reg_write(UC_MIPS_REG_A3, 0)
+        elif name == 'getMusicByAlbum':   # (title): the album's song rows in *PDEQ_TOOLS_TMP and their count (self.album_songs; the album page's own mock is test/pod/nextalbum.py's)
+            alb = self.read_cstr(a0); rows = list(self.album_songs.get(alb, [])); self.calls.append(('getMusicByAlbum', alb))
+            tmp = pod.DATA['PDEQ_TOOLS_TMP'][0]
+            if not self.word(tmp): self.setword(tmp, self.new_deque())
+            self.deques[self.word(tmp)] = rows; ret = len(rows)
         elif name == 'get_playtimeandlength':   # (the machines that play something set pt; the default is the player without a time)
             pos, ln, r = self.pt; self.setword(a0, pos); self.setword(a1, ln); ret = r
             self.calls.append(('get_playtimeandlength',))

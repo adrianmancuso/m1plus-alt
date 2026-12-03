@@ -41,8 +41,9 @@ static struct {
     char name[NC_N][NC_NAME]; /* the picked playlists' names (at most NC_NAME - 1 bytes, whole characters) */
 } nc __attribute__((section(".scratch")));
 
-/* The row applies to rec: a local song file (not a podcast episode or an audiobook part), not a server track, not a stream, no station playing. */
-static int nc_applies(void *rec) {
+/* The row applies to rec: a local song file (not a podcast episode or an audiobook part), not a server track, not a stream, no station playing (also the
+ * listening log's test, patch/listens.c). */
+int nc_applies(void *rec) {
     const char *path;
     if (!rec) return 0;
     path = cc_str(rec, REC_PATH);

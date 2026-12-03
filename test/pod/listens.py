@@ -1,0 +1,308 @@
+"""The listening log's sittings (patch/listens.c): an album's running time (the durations table, the average for a track it does not know, the length the player reports),
+the heard rule (half the running time, a play counting at most its length), a sitting's life (one per album, 30 minutes after the last second heard, the least
+recently heard of LG_SITTINGS goes first), what is never a sitting (podcast, radio, DLNA, a stream, a Subsonic track) and what it costs (one album query and one
+durations read per sitting, nothing on lg_track, nothing under the kill switch). The compiled payload runs under Unicorn, through scrobble_note as the poll calls it."""
+import os
+from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
+
+scrobble, podcasts, durations = sibling('scrobble'), sibling('podcasts'), sibling('durations')
+L = cdefs.defines(os.path.join(ROOT, 'patch', 'listens.h'))
+KILL = '/mnt/mmc/m1plus-off'
+SIZE = 20_000_000
+
+
+class LM(podcasts.PM):
+    """The Podcasts machine (what scrobble_note calls) plus the outside world nc_applies asks: the Subsonic track of a record (sb_track: REC_ID -> id), a stream
+    playing, a station playing; dur_acquire recorded when it runs."""
+    def __init__(self):
+        super().__init__()
+        self.sb_track, self.streaming, self.radio, self.dur_rows, self.log = {}, 0, 0, [], []
+        for n in ('sba_rec_track', 'sbs_playing_stream', 'rd_running'): self.handlers[PSYMS[n]] = n
+        self.watch[PSYMS['dur_acquire']] = 'dur_acquire'
+
+    def _hook(self, u, address, size, _):
+        name = self.handlers.get(address)
+        if name not in ('sba_rec_track', 'sbs_playing_stream', 'rd_running'): return super()._hook(u, address, size, _)
+        a0 = u.reg_read(UC_MIPS_REG_A0)
+        if name == 'sba_rec_track': ret = self.cstr(self.sb_track.get(a0 - (1 << 32) if a0 >= 1 << 31 else a0, ''))
+        else: ret = self.streaming if name == 'sbs_playing_stream' else self.radio
+        self.calls.append((name,))
+        u.reg_write(UC_MIPS_REG_V0, ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+
+
+def machine():
+    m = scrobble.machine(LM, on=False)
+    m.clock = 10_000_000
+    return m
+
+
+RID = [100]
+
+
+def album(m, name, secs, known=None, artist='Artist'):
+    """The album's song rows (track i: /mnt/mmc/Music/<name>/<i+1>.flac, secs[i] seconds long); `known` the indexes in the durations table (all when None)."""
+    rows = []
+    for i, s in enumerate(secs):
+        p = f'/mnt/mmc/Music/{name}/{i + 1:02d}.flac'
+        RID[0] += 1
+        r = m.record(album=name, artist=artist, path=p, title=f'{name} {i + 1}', name=p.rsplit('/', 1)[1], rid=RID[0])
+        m.setword(r + O['REC_TRACK'], i + 1)
+        m.files[p] = SIZE + RID[0]
+        if known is None or i in known: m.dur_rows.append((p, SIZE + RID[0], s))
+        rows.append(r)
+    m.album_songs[name] = rows
+    m.fs[durations.DUR] = durations.table(m.dur_rows)
+    m.files[durations.DUR] = len(m.fs[durations.DUR])   # (its size through the shared stdio mocks, as the durations test has it)
+    return rows
+
+
+def note(m, r, pos, ln, dt):
+    """One poll (scrobble_note) dt ms after the last, the player at pos of ln seconds; its calls kept in m.log."""
+    scrobble.note(m, r, pos, ln, dt)
+    m.log += m.calls
+
+
+def listen(m, r, ln, start=0, end=None, step=10, reported=None):
+    """Track r played from start to end seconds (its end when None), a poll every `step` seconds; the player reports `reported` as its length (ln when None)."""
+    end = ln if end is None else end
+    rep = ln if reported is None else reported
+    m.play([r], 0)
+    note(m, r, start, rep, 1000)
+    p = start
+    while p < end:
+        q = min(p + step, end)
+        note(m, r, q, rep, (q - p) * 1000)
+        p = q
+
+
+def events(m): return m.word(PSYMS['lg_events'])
+
+
+def queries(m, name=None): return [c for c in m.log if c[0] == 'getMusicByAlbum' and (name is None or c[1] == name)]
+
+
+def acquires(m): return [c for c in m.log if c[0] == 'dur_acquire']
+
+
+def lg(m, name, a0=0, a1=0):
+    r = m.call(PSYMS[name], a0=a0, a1=a1, count=4000000)
+    m.log += m.calls
+    return r
+
+
+def direct(m, r, heard, ln=0):
+    """A play of r straight through the entry points: lg_track, lg_heard(heard), lg_poll(r, ln)."""
+    lg(m, 'lg_track', r, 0)
+    if heard: lg(m, 'lg_heard', heard)
+    lg(m, 'lg_poll', r, ln)
+
+
+def rule_tests(ctx):
+    """Half the album's running time heard is heard: 1500 s of 10 x 300 s, in any order; a play counts at most its length (repeat one, a seek back)."""
+    expect = ctx.expect
+    expect((L['LG_SITTINGS'], L['LG_SITTING_MS'], L['LG_TRACKS'], L['LG_FIELD']) == (4, 1800000, 64, 256),
+           'four sittings, 30 minutes, 64 lengths learnt per sitting, 256 bytes of a field')
+    m = machine(); a = album(m, 'A', [300] * 10)
+    for r in a[:4]: listen(m, r, 300)
+    listen(m, a[4], 300, end=299)
+    expect(events(m) == 0, f'1499 s of 3000: not heard ({events(m)})')
+    note(m, a[4], 300, 300, 1000)
+    expect(events(m) == 1, f'1500 s: heard, at that poll ({events(m)})')
+    for r in a[5:]: listen(m, r, 300)
+    expect(events(m) == 1, 'once per sitting: the rest of the album adds no event')
+    m = machine(); a = album(m, 'A', [300] * 10)
+    for i in (9, 2, 5, 7):
+        listen(m, a[i], 300)
+    expect(events(m) == 0, 'four tracks out of order: 1200 s, not yet')
+    listen(m, a[0], 300)
+    expect(events(m) == 1, 'a fifth, out of order: heard')
+    # repeat one: each play of the track counts at most its 300 s
+    m = machine(); a = album(m, 'A', [300] * 10)
+    listen(m, a[3], 300)
+    for _ in range(3):
+        note(m, a[3], 0, 300, 1000); p = 0
+        while p < 300: p += 10; note(m, a[3], p, 300, 10000)
+    expect(events(m) == 0, f'one track four times (1200 s): not yet ({events(m)})')
+    note(m, a[3], 0, 300, 1000); p = 0
+    while p < 300: p += 10; note(m, a[3], p, 300, 10000)
+    expect(events(m) == 1, f'the fifth play of it (repeat one): heard ({events(m)})')
+    # a seek back above the slack is not a new play: the play stays capped at its length
+    m = machine(); a = album(m, 'A', [300] * 10)
+    for r in a[:3]: listen(m, r, 300)
+    listen(m, a[3], 300, end=290)
+    for _ in range(2):
+        note(m, a[3], 10, 300, 1000); p = 10
+        while p < 290: p += 10; note(m, a[3], p, 300, 10000)
+    raw = scrobble.lg_heard_total(m)
+    expect(raw >= 1500 and events(m) == 0, f'track 4 sought back twice: {raw} s heard by the poll, the play counts 300 of them (900 + 300 < 1500): not heard')
+    for r in a[4:6]: listen(m, r, 300)
+    expect(events(m) == 1, 'two more tracks (1800 s counted): heard')
+    # the Scrobbling switch flipped mid-track: a new play from the next look, the seconds of the track counted once
+    m = machine(); a = album(m, 'A', [300] * 10)
+    for r in a[:4]: listen(m, r, 300)
+    listen(m, a[4], 300, end=150)
+    m.call(PSYMS['scrobble_toggle'], count=3000000)
+    p = 150
+    while p < 300: p += 1; note(m, a[4], p, 300, 1000)
+    expect(events(m) == 0, f'switched mid-track: 150 s, then 149 (the look after the switch is a first look), 1499 s, not counted twice ({events(m)})')
+    listen(m, a[5], 300, end=1)
+    expect(events(m) == 1, f'1500 s: heard ({events(m)})')
+
+
+def unknown_tests(ctx):
+    """A track the durations table does not know counts the album's average; the length the player reports replaces it for that track; nothing known, never heard."""
+    expect = ctx.expect
+    m = machine(); a = album(m, 'A', [200] * 10, known=range(4))
+    for r in a[:4]: direct(m, r, 200)
+    direct(m, a[0], 199)
+    expect(events(m) == 0, f'4 x 200 s known, 6 unknown at the average (running 2000 s): 999 s is not heard ({events(m)})')
+    direct(m, a[1], 1)
+    expect(events(m) == 1, f'1000 s is ({events(m)})')
+    m = machine(); a = album(m, 'A', [200] * 10, known=())
+    for r in a: direct(m, r, 200)
+    direct(m, a[0], 5000)
+    expect(events(m) == 0 and len(queries(m)) == 1, 'no length known and none reported: never heard (and one query)')
+    # a length reported for an unknown track: running 800 + 400 + 5 x 240 (the average of the known and the learnt) = 2400 s
+    m = machine(); a = album(m, 'A', [200] * 10, known=range(4))
+    direct(m, a[4], 400, 400)
+    for r in a[:3]: direct(m, r, 200)
+    direct(m, a[3], 199)
+    expect(events(m) == 0, f'track 5 reported 400 s (learnt): 1199 s of 2400 is not heard ({events(m)})')
+    direct(m, a[2], 1)
+    expect(events(m) == 1, f'1200 s is ({events(m)})')
+    # through the poll: an unknown track's length as the player reports it, and its play capped at it
+    m = machine(); a = album(m, 'A', [200] * 10, known=range(4))
+    for r in a[:4]: listen(m, r, 200)
+    listen(m, a[4], 200, end=199)
+    expect(events(m) == 0, f'four known tracks and 199 s of an unknown one the player says is 200 s (running 2000): not heard ({events(m)})')
+    note(m, a[4], 200, 200, 1000)
+    expect(events(m) == 1, '1000 s: heard')
+    expect(m.fs[durations.DUR] == durations.table(m.dur_rows), 'the reported lengths stay in RAM: the durations file is not written')
+
+
+def sitting_tests(ctx):
+    """One sitting per album: a replay adds no event, a detour of 5 minutes keeps it; 31 minutes with nothing of it heard and it is a new sitting; a fifth album
+    drops the least recently heard."""
+    expect = ctx.expect
+    m = machine(); a = album(m, 'A', [300] * 10)
+    for r in a[:5]: listen(m, r, 300)
+    for r in a: listen(m, r, 300)
+    expect(events(m) == 1 and len(queries(m, 'A')) == 1, f'heard, then the whole album again at once: one sitting, one event ({events(m)}, {queries(m)})')
+    # a detour
+    m = machine(); a = album(m, 'A', [300] * 10); b = album(m, 'B', [300] * 10)
+    for r in a[:3]: listen(m, r, 300)
+    listen(m, b[0], 300)
+    for r in a[3:5]: listen(m, r, 300)
+    expect(events(m) == 1 and len(queries(m, 'A')) == 1, f'900 s of A, 5 minutes of B, 600 s of A: one sitting of A, heard ({events(m)}, {queries(m)})')
+    # 31 minutes with nothing of A heard
+    m = machine(); a = album(m, 'A', [300] * 10)
+    for r in a[:5]: listen(m, r, 300)
+    scrobble.tick(m, 31 * 60 * 1000)
+    for r in a[:4]: listen(m, r, 300)
+    expect(events(m) == 1 and len(queries(m, 'A')) == 2, f'31 minutes later: a new sitting (a second query), not heard yet at 1200 s ({events(m)}, {queries(m)})')
+    listen(m, a[4], 300)
+    expect(events(m) == 2, f'1500 s of the new sitting: a second event ({events(m)})')
+    m = machine(); a = album(m, 'A', [300] * 10)
+    for r in a[:4]: listen(m, r, 300)
+    scrobble.tick(m, 29 * 60 * 1000)
+    listen(m, a[4], 300)
+    expect(events(m) == 1 and len(queries(m, 'A')) == 1, f'29 minutes: the same sitting, heard ({events(m)}, {queries(m)})')
+    # a pause of 31 minutes inside a track: the seconds after it start a new sitting
+    m = machine(); a = album(m, 'A', [300] * 10)
+    for r in a[:4]: listen(m, r, 300)
+    listen(m, a[4], 300, end=100)
+    note(m, a[4], 101, 300, 31 * 60 * 1000)
+    p = 101
+    while p < 300: p += 10; note(m, a[4], min(p, 300), 300, 10000)
+    expect(events(m) == 0 and len(queries(m, 'A')) == 2, f'a pause of 31 minutes mid-track: a new sitting with the rest of it, nothing heard ({events(m)}, {queries(m)})')
+    # the fifth album
+    m = machine(); al = {n: album(m, n, [300] * 10) for n in 'ABCDE'}
+    for n in 'ABCDE': listen(m, al[n][0], 300, end=20)
+    expect(len(queries(m)) == 5, 'five albums, five sittings started')
+    listen(m, al['D'][1], 300, end=20); listen(m, al['E'][1], 300, end=20)
+    expect(len(queries(m)) == 5, 'D and E are still sittings')
+    listen(m, al['A'][1], 300, end=20)
+    expect(queries(m, 'A') == [('getMusicByAlbum', 'A')] * 2, 'A, heard least recently, went first: a new sitting')
+    listen(m, al['C'][1], 300, end=20)
+    expect(len(queries(m, 'C')) == 1 and len(queries(m, 'B')) == 1, 'B went for A; C is still there')
+    listen(m, al['B'][1], 300, end=20)
+    expect(len(queries(m, 'B')) == 2, 'B again: a new sitting')
+
+
+def ignore_tests(ctx):
+    """A podcast, a station, DLNA, a stream, a Subsonic track: no sitting, no query, no event."""
+    expect = ctx.expect
+
+    def run(what, setup, path=None):
+        m = machine(); a = album(m, 'A', [300] * 10)
+        r = a[0]
+        if path: r = m.record(album='A', artist='Artist', path=path, title='Ep', name=path.rsplit('/', 1)[1])
+        setup(m, r)
+        for _ in range(6): listen(m, r, 300)
+        expect(not queries(m) and not acquires(m) and events(m) == 0, f'{what}: no sitting, no query ({queries(m)}, {acquires(m)}, {events(m)})')
+        return m
+    run('a podcast episode', lambda m, r: None, path='/mnt/mmc/podcasts/Show/ep1.mp3')
+    run('a station playing', lambda m, r: setattr(m, 'radio', 1))
+    run('DLNA', lambda m, r: m.setword(pod.DATA['DMR_SERVERFLAG'][0], 1))
+    run('a stream playing', lambda m, r: setattr(m, 'streaming', 1))
+    run('a Subsonic track', lambda m, r: m.sb_track.__setitem__(m.word(r + O['REC_ID']), 'tr-1'))
+    run('a track with no album', lambda m, r: m.setword(r + O['REC_ALBUM'], m.cstr('')))
+    run('a URL', lambda m, r: None, path='http://example/stream.mp3')
+
+
+def cost_tests(ctx):
+    """One album query and one durations read per sitting, the tmp deque cleared after it; lg_track makes no call; the kill switch, no call."""
+    expect = ctx.expect
+    m = machine(); a = album(m, 'A', [300] * 10)
+    tmp = pod.DATA['PDEQ_TOOLS_TMP'][0]
+    m.play([a[0]], 0); note(m, a[0], 0, 300, 1000)
+    expect(queries(m) == [('getMusicByAlbum', 'A')] and len(acquires(m)) == 1, f'the first poll of the album: one query, one read of the durations ({queries(m)}, {acquires(m)})')
+    expect([c for c in m.log if c[:2] == ('open', durations.DUR)] == [('open', durations.DUR, 0)], f'the durations table read once ({[c for c in m.log if c[0] == "open"]})')
+    expect(('deque_clear', m.word(tmp)) in m.log and not m.deques.get(m.word(tmp)), 'the query\'s rows are cleared from the tmp deque after it, as na_end does')
+    names = [c[0] for c in m.log]
+    expect(names.index('getMusicByAlbum') < names.index('dur_acquire') < names.index('deque_clear'), f'query, read, clear, in that order ({names})')
+    m.log = []
+    listen(m, a[0], 300, start=10)
+    for r in a[1:]: listen(m, r, 300)
+    expect(not queries(m) and not acquires(m), f'every later poll of the album: no query, no read ({queries(m)}, {acquires(m)})')
+    # paused for an hour: the sitting ends with no new query; the first second heard after it starts one
+    m = machine(); a = album(m, 'A', [300] * 10)
+    listen(m, a[0], 300, end=50)
+    m.log = []
+    for _ in range(360): note(m, a[0], 50, 300, 10000)
+    expect(not queries(m) and not acquires(m), f'an hour paused, a look every 10 s: no query ({queries(m)})')
+    note(m, a[0], 51, 300, 1000)
+    expect(len(queries(m)) == 1, 'played again: a new sitting, one query')
+    # lg_track: no call of any kind, in any state
+    ran = []
+    hook = m.u.hook_add(UC_HOOK_CODE, lambda u, addr, size, _: ran.append(struct.unpack('<I', u.mem_read(addr, 4))[0]), begin=0, end=0xffffffff)
+    try:
+        for r, ln in ((a[0], 0), (a[1], 300), (0, 0)):
+            lg(m, 'lg_heard', 7); del ran[:]
+            lg(m, 'lg_track', r, ln)
+            jumps = [w for w in ran if (w >> 26) == 3 or ((w >> 26) == 0 and (w & 0x3f) == 9)]
+            expect(not jumps and not m.calls, f'lg_track({ln}) makes no call ({len(jumps)} jal / jalr, {m.calls})')
+    finally:
+        m.u.hook_del(hook)
+    # the kill switch
+    m = machine(); a = album(m, 'A', [300] * 10)
+    m.present.add(KILL)
+    for r in a[:6]: listen(m, r, 300)
+    expect(not queries(m) and not acquires(m) and events(m) == 0 and not any(c[0] in ('get_playtimeandlength', 'fopen', 'open') for c in m.log),
+           f'the kill switch: no query, no read, no event ({[c[0] for c in m.log][:12]})')
+    m.present.discard(KILL)
+    listen(m, a[6], 300)
+    expect(len(queries(m)) == 1, 'off again: the next poll starts the sitting')
+
+
+def key_tests(ctx):
+    """lg_key: FNV-1a of the title with ASCII capitals folded, never 0."""
+    expect = ctx.expect
+    m = machine()
+    for t in ('Kind of Blue', 'KIND OF BLUE', 'Été', ''):
+        want = fnv_fold(t) or 1
+        got = m.call(PSYMS['lg_key'], a0=m.cstr(t))
+        expect(got == want, f'lg_key({t!r}) = {got:#x}, want {want:#x}')
+
+
+SECTIONS = [key_tests, rule_tests, unknown_tests, sitting_tests, ignore_tests, cost_tests]
