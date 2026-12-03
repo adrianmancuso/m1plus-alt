@@ -57,7 +57,8 @@ switch off.
 ## View
 
 `lg_view()` reads both files into one sorted table by `lg_key`, and `lg_find(title)` looks an album
-up. Pages hold the table with `lg_acquire` / `lg_release`; the last release frees it. A page calls
+up by its library title, put in the log's form first (`lg_norm`: a tab, CR or LF a space, cut at
+`LG_FIELD - 1` bytes on a character boundary; the H lines and Unheard's seen use the same). Pages hold the table with `lg_acquire` / `lg_release`; the last release frees it. A page calls
 `lg_view` when it opens or comes to the foreground. When neither file's size nor mtime has moved,
 the table is reused and nothing is opened.
 
