@@ -60,7 +60,7 @@ def code_sha(*modules):
     for m in modules: files.update(closure(m))
     return H(*[x for m in sorted(files) for x in (m, file_sha(files[m]))])
 
-FORMAT = 4
+FORMAT = 5
 
 @functools.cache
 def versions():
@@ -134,13 +134,16 @@ def _write_atomic(entry, fill):
 def store_delta(key, root, changed, removed):
     def fill(tmp):
         os.makedirs(os.path.join(tmp, 'files'))
-        links = {}
+        links, dirs = {}, {}
         for r in changed:
             p = os.path.join(root, r)
+            d = os.path.dirname(r)
+            while d and d not in dirs: dirs[d] = os.stat(os.path.join(root, d)).st_mtime_ns; d = os.path.dirname(d)
             if os.path.islink(p): links[r] = os.readlink(p); continue
             os.makedirs(os.path.dirname(os.path.join(tmp, 'files', r)), exist_ok=True)
             shutil.copy2(p, os.path.join(tmp, 'files', r))
-        json.dump({'removed': removed, 'links': links}, open(os.path.join(tmp, 'meta.json'), 'w'))
+        # the directories over what changed keep the step's mtimes (a directory the step made, e.g. mod_wpa's usr/lib/m1plus, is not a stock inode, so it is packed with its own)
+        json.dump({'removed': removed, 'links': links, 'dirs': dirs}, open(os.path.join(tmp, 'meta.json'), 'w'))
     _write_atomic(os.path.join(CACHE, 'steps', key), fill)
 
 def apply_delta(key, root):
@@ -163,6 +166,8 @@ def apply_delta(key, root):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             if os.path.lexists(dst): os.remove(dst)
             shutil.copy2(src, dst)
+    for r, t in sorted(meta['dirs'].items(), key=lambda kv: -kv[0].count('/')):   # deepest first: setting a child's time leaves its parent's
+        os.utime(os.path.join(root, r), ns=(t, t))
 
 def have_step(key): return ENABLED and os.path.exists(os.path.join(CACHE, 'steps', key, 'meta.json'))
 
