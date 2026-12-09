@@ -16,7 +16,7 @@ settings-file table and the stock pages we open; a page with its own doc is a po
 |---|---|---|---|
 | top | Wi-Fi | our Wi-Fi page | [wifi](wifi.md) |
 | | Bluetooth | our Bluetooth page | [bluetooth](bluetooth.md) |
-| | Network Services | AirPlay and DLNA switches, SyncLink, Wi-Fi Transfer; stock's page stays under All System Settings | [wifi-transfer](wifi-transfer.md) |
+| | Network Services | AirPlay and DLNA switches, SyncLink, Wi-Fi Transfer, Play On; stock's page stays under All System Settings | [wifi-transfer](wifi-transfer.md), [cast](cast.md) |
 | | Home Screen | Recent Albums, Daily Mix, Main Menu / Extras, Regenerate Daily Mix | [dailymix](dailymix.md), [menu](menu.md) |
 | | Library | Update Library, Rebuild rows, Split Artists, List Navigation, Folders, Cover Flow, Podcasts, Scrobbling | [albums](albums.md), [podcasts](podcasts.md), [scrobble](scrobble.md) |
 | | Now Playing | Cassette Theme, Lyrics Text Size, Idle Display | [tape](tape.md), [bigcover](bigcover.md) |
@@ -89,16 +89,17 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
   (toast "New mix when Home opens"; Home rebuilds when next foregrounded). The row and its note are hidden
   (`regen_show`) while no mix can be made: Daily Mix off, or a library under `MIX_MIN_LIB`. Shelf and mix
   visibility are reread when returning to Home.
-- **Battery.** First row **Battery Percentage** (switch, off by default, `battpct_toggle`), note "The exact
-  charge beside the battery icon". The status bar reads the payload's cached flag ([battery](battery.md)).
+- **Battery.** First row **Percentage** (a value row: Off, Beside Icon or Number Only, off by default;
+  `ACT_BATTPCT`), note "The exact charge beside the battery icon". It opens the **Battery Percentage**
+  picker (`ACT_BATTPCTSET`, `battpct_set`; note "Number Only: green while charging, red when low").
+  The status bar reads the payload's cached choice ([battery](battery.md)).
   Then Charge Limit ([charging](charging.md)).
   Then **Battery History**, a value row (On or Off, chevron; `ACT_BHPAGE`) like Charge Limit, opening its own page: the
   switch (`ACT_BATTHIST`, `bh_toggle`), its note (two items, one per state) and, while it is on, the card and
   the charts ([batthist](batthist.md) "History page": hidden items the payload shows, names `pod_sec0..2`,
   `pod_note0..3`, `pod_hist0..2`).
 - **Library.**
-  - Update Library (stock's updatemusic page), then **Rebuild Covers** and **Rebuild Artist Photos**
-    ([Rebuild rows](#rebuild-rows)).
+  - Update Library (stock's updatemusic page), then **Rebuild Covers** ([Rebuild rows](#rebuild-rows)).
   - **Artists:** a value row **Split Artists** (On / Off) opening its page (below).
   - **List Navigation:** **Index Rail** and **Section Headers** switches, note "Songs, Artists, Albums and
     Radio lists" ([songs](songs.md), [artists](artists.md)).
@@ -113,7 +114,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
   search, not Podcast Index) with the note
   "Search words go to the chosen directory." Directory and Region are dimmed and take no tap while Discover
   is off. Details: [podcasts](podcasts.md#settings-rows).
-- **Library > Split Artists** (`m1plus_artistsplit`, ACT 172..): the **Split Artists** switch (off by
+- **Library > Split Artists** (`m1plus_artistsplit`, ACT 172..): the **Split Artists** switch (on by
   default), a **Separators** header and ten switch rows `;` `/` `&` `,` `feat.` `vs.` `x` `+` `with` `and`
   (ACT 174 + k for `M1_SPLIT_*` bit k; labels are the separators, untranslated; default on for `;` `/`
   `&` `feat.`), and a wrapping note ("A track tagged A & B or A feat. B appears under each name in
@@ -158,11 +159,10 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `appearance-scheme` | Scheme | one digit, the index 0 Classic (default) .. 8 Greyscale; missing/other Classic ([accent](accent.md)) |
 | `appearance-headers` | Section Headers | `0` off; missing/other on (the default); the section letters and pinned header of the A-Z lists, the rows close up when off |
 | `appearance-index-rail` | Index Rail | `0` off; missing/other on (the default) ([artists](artists.md)) |
-| `artists-rebuild` | Rebuild Artist Photos request | exists while requested; written as `1\n`; removed by Home's pass ([homecover](homecover.md#rebuild-covers), [artists](artists.md)) |
 | `artists-sort`, `genres-sort`, `composers-sort` | Artists / Genres / Composers order | one character per page: `a` Name Z-A; missing/other Name A-Z ([artists](artists.md)) |
 | `battery-charge-limit` | Charge Limit | `0` 80 %, `1` 85 %, `2` 90 %, `3` 95 %; missing/other 100 %, no limit (the default) ([charging](charging.md)) |
 | `battery-history` | Battery History | `1` on; missing/other off (the default); the data file `battery-history.bin` (820 bytes) is deleted when it goes off ([batthist](batthist.md)) |
-| `battery-percentage` | Battery Percentage | `1` on; missing/other off (the default) ([battery](battery.md)) |
+| `battery-percentage` | Battery Percentage | `1` Beside Icon, `2` Number Only; missing/other Off (the default) ([battery](battery.md)) |
 | `cassette-theme` | Cassette Theme | `0` Normal, `1` Chrome, `2` Metal, `3` Auto (by the track's quality); missing/other Auto (the default) ([tape](tape.md)) |
 | `covers-rebuild` | Rebuild Covers request | exists while requested; written as `1\n`; removed when Home's cover build completes ([homecover](homecover.md#rebuild-covers)) |
 | `coverflow-landscape` | Cover Flow Landscape | `1` landscape; missing/other portrait ([coverflow](coverflow.md)) |
@@ -172,7 +172,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `home-menu` | Main Menu / Extras | item ids in order, optional `-` then the hidden ids; invalid = defaults ([menu](menu.md)) |
 | `home-recent-albums` | Recent Albums | `0` off; missing/other on |
 | `keyboard-pinyin` | Chinese (Pinyin) keyboard | `1` on; missing/other off ([keyboard](keyboard.md)) |
-| `library-artist-split` | Split Artists | `0` or missing: off (the default); `1`: on with the default separators (`;` `/` `&` `feat.`); `m<decimal>`: on with that `M1_SPLIT_*` mask (bit k = the k-th separator of the page; `m0`: on, splits nothing); `o<decimal>`: off, keeping that mask (the page writes `m<mask>` and `o<mask>`, so the separators survive an off / on); anything else off ([artists](artists.md) "Split index") |
+| `library-artist-split` | Split Artists | missing, empty or `1`: on with the default separators (`;` `/` `&` `feat.`) (the default); `0`: off; `m<decimal>`: on with that `M1_SPLIT_*` mask (bit k = the k-th separator of the page; `m0`: on, splits nothing); `o<decimal>`: off, keeping that mask (the page writes `m<mask>` and `o<mask>`, so the separators survive an off / on); anything else off ([artists](artists.md) "Split index") |
 | `lockscreen-layout` | Lock Screen > Player Style | `1` Mini Player; missing/other Large Cover (the default); applies the next time the lock screen opens ([lockscreen](lockscreen.md)) |
 | `nowplaying-idle` | Idle Display | `1` Cassette, `2` Vinyl, `3` Lyrics; missing/other Album Cover (Off is stock's Cover mode byte) ([bigcover](bigcover.md) "Idle view") |
 | `nowplaying-lyrics-size` | Lyrics Text Size | `0` Small (22 px), `1` Medium (26), `2` Large (30); missing/other Large (the default) ([lyrics](lyrics.md) "Text size") |
@@ -229,7 +229,6 @@ touches none of these.
 | `.m1plus/covers/` | Home's cover cache (`r<key>-168.jpg`, empty no-art markers) | [homecover](homecover.md) |
 | `.m1plus/cache-stamp` | cover cache stamp (patch/homecover.c) | [homecover](homecover.md) |
 | `.m1plus/scrobble-uploads` | one line for each upload that sent a request, about 8 KB kept (patch/scrobup.c) | [scrobble](scrobble.md#upload-record) |
-| `.m1plus/artists/` | artist photo cache (`a<key>-44.jpg`, `-168.jpg`, `.pick`) | [artists](artists.md) |
 | `.m1plus/durations` | measured track durations (patch/durations.c) | [album-page](album-page.md#album-length) |
 | `.m1plus/recently-played` | Home's Recently Played albums (patch/recent.c) | [recent](recent.md) |
 | `.m1plus/coverflow-position` | the Cover Flow position (patch/coverflow.c) | [coverflow](coverflow.md) |
@@ -257,15 +256,14 @@ touches none of these.
 ## Cache
 
 Settings > Developer > Tools > **Cache** opens `m1plus_cache`, a read-only cards page of the About kind
-with the cover, artist photo and track duration counts and the Clear Cover Cache and Clear Track
+with the cover and track duration counts and the Clear Cover Cache and Clear Track
 Durations rows ([homecover](homecover.md#cache-page)).
 
 ## Rebuild rows
 
-**Rebuild Covers** and **Rebuild Artist Photos** are action rows in Library. Each asks in the stock confirm
-dialog ([overlays](overlays.md)); only Yes writes its request file (`covers-rebuild` or `artists-rebuild`)
-with `home_write_atomic` and shows a toast. Home's background pass does the rest
-([homecover](homecover.md#rebuild-covers), [artists](artists.md)). The two requests are independent.
+**Rebuild Covers** is an action row in Library. It asks in the stock confirm dialog ([overlays](overlays.md));
+only Yes writes its request file (`covers-rebuild`) with `home_write_atomic` and shows a toast. Home's
+background pass does the rest ([homecover](homecover.md#rebuild-covers)).
 
 ## Stock pages and state
 

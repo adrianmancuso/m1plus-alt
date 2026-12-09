@@ -48,6 +48,8 @@ typedef struct net_req {
     int total_s; /* seconds for the whole request, 0: no limit */
     int low_limit, low_time; /* a stall: under low_limit bytes a second for low_time seconds; 0: no stall check */
     unsigned flags; /* NET_* */
+    const char *post; /* a POST body (not copied: it lives until net_perform returns), or 0 for a GET */
+    unsigned post_len; /* its length in bytes */
     /* answered */
     void *h; /* the handle while the request runs (net_status, net_type from a callback) */
     int rc; /* libcurl's result (CURLE_*, patch/curlopts.h), or NET_NOHANDLE */

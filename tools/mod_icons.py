@@ -101,7 +101,7 @@ LISTS = [('icon_folder', 'folder', 'folder'), ('icon_playlist', 'playlist', 'lis
          ('icon_composer', 'composer', 'feather'), ('icon_cdalbum', 'album', 'disc-3')]
 COVERS = ['albumcover_s', 'albumcover_m', 'albumcover_info']   # the "no cover" placeholder, 60/90/100 px
 COVER_GLYPH, COVER_FRAC = 'disc-3', 0.52      # the glyph's px as a fraction of the tile
-ARTIST_ART, ARTIST_ART_PX = ('pod_ic_ar_art', 'mic-vocal'), 96   # the artist photo placeholder's glyph (patch/artistphoto.c ap_placeholder): the no-cover tile's #8C8C8C stroke 2 glyph on transparent; the payload draws it at 0.52 of the circle on #333333
+ARTIST_ART, ARTIST_ART_PX = ('pod_ic_ar_art', 'mic-vocal'), 96   # the person placeholder's glyph (patch/grid.c grid_person_placeholder: a source artist with no picture): the no-cover tile's #8C8C8C stroke 2 glyph on transparent; the payload draws it at 0.52 of the circle on #333333
 # The album page (patch/albumpage.c): the cover tint (ah_tint: a window sized black gradient, patch/offsets.inc AH_TINT_*; the cover's corners are
 # cut by the payload, no masks); Shuffle's 40 px disc
 # with its glyph (pressed one lighter) and the Play pill's play glyph (dark, 16 px, no padding); the pill itself is an image too (180 x 40,
@@ -146,10 +146,10 @@ CARD_GLYPHS = {'Wi-Fi': 'wifi', 'Bluetooth': 'bluetooth', 'Home Screen': 'house'
                'Control Center': 'layout-grid', 'Lock Screen': 'lock', 'Wallpaper': 'image', 'Enable': 'lock', 'Show Time': 'clock', 'Player Style': 'square-play', 'Custom Wallpaper': 'info',
                'Keyboards': '+keyboard', 'About': 'info', 'All System Settings': 'settings', 'Developer': 'code', 'Main Menu': 'list-checks', 'Extras': 'ellipsis',
                'Recent Albums': 'history', 'Daily Mix': 'shuffle', 'Regenerate Daily Mix': 'refresh-cw', 'Update Library': 'refresh-cw',
-               'Landscape': 'rotate-cw-square', 'Volume Buttons': 'volume-2', 'Rebuild Covers': 'image-up', 'Rebuild Artist Photos': 'mic-vocal', 'Idle Display': 'timer', 'Lyrics Text Size': 'a-large-small', 'Theme': '+cassette-tape', 'Record': '+turntable', 'Base': 'palette', 'Boot to M1+ Music': 'power', 'Open Shanling Home': '@shanling', 'Equalizer': 'sliders-vertical',
-               'Screenshot': 'camera', 'Clear Cover Cache': 'trash', 'Clear Track Durations': 'trash', 'Delete Unsupported Files': 'trash', 'Reset All Settings': 'rotate-ccw', 'Cache': 'hard-drive','Settings Files': 'file-cog', 'Download from AutoEq': 'download', 'Podcast Discover': 'compass', 'Podcasts': 'podcast', 'Scrobbling': 'list-music', 'ListenBrainz': '+musicbrainz:filled', 'Upload Scrobbles': 'upload', 'Last.fm': '+lastdotfm:filled', 'Auto Upload': 'clock', 'English': 'languages', 'Chinese (Pinyin)': 'languages', 'Battery Percentage': 'battery-charging', 'Battery': 'battery-full', 'Charge Limit': 'battery-medium', 'Battery History': 'history',
+               'Landscape': 'rotate-cw-square', 'Volume Buttons': 'volume-2', 'Rebuild Covers': 'image-up', 'Idle Display': 'timer', 'Lyrics Text Size': 'a-large-small', 'Theme': '+cassette-tape', 'Record': '+turntable', 'Base': 'palette', 'Boot to M1+ Music': 'power', 'Open Shanling Home': '@shanling', 'Equalizer': 'sliders-vertical',
+               'Screenshot': 'camera', 'Clear Cover Cache': 'trash', 'Clear Track Durations': 'trash', 'Delete Unsupported Files': 'trash', 'Reset All Settings': 'rotate-ccw', 'Cache': 'hard-drive','Settings Files': 'file-cog', 'Download from AutoEq': 'download', 'Podcast Discover': 'compass', 'Podcasts': 'podcast', 'Scrobbling': 'list-music', 'ListenBrainz': '+musicbrainz:filled', 'Upload Scrobbles': 'upload', 'Last.fm': '+lastdotfm:filled', 'Auto Upload': 'clock', 'English': 'languages', 'Chinese (Pinyin)': 'languages', 'Battery Percentage': 'battery-charging', 'Percentage': 'battery-charging', 'Battery': 'battery-full', 'Charge Limit': 'battery-medium', 'Battery History': 'history',
                'Split Artists': 'mic-vocal', 'Index Rail': 'list', 'Section Headers': 'list-start', 'Continue Playing': 'skip-forward', 'Screen Rotation': 'rotate-ccw-square', 'Car Mode': 'car'}
-CARD_GLYPHS.update({'Network Services': 'network', 'AirPlay': 'airplay', 'DLNA': '+dlna:filled', 'Wi-Fi Transfer': 'folder-sync'})   # Settings > Network Services (docs/modules/wifi-transfer.md)
+CARD_GLYPHS.update({'Network Services': 'network', 'AirPlay': 'airplay', 'DLNA': '+dlna:filled', 'Wi-Fi Transfer': 'folder-sync', 'Play On': 'monitor-speaker'})   # Settings > Network Services (docs/modules/wifi-transfer.md)
 CARD_GLYPHS['Language'] = 'languages'   # Settings > General > Language (the glyph of the Keyboards page's rows too)
 CARD_GLYPHS.update({'USB Mode': 'usb', 'SyncLink': 'link', 'Software Update': 'download'})   # the direct rows for stock's pages, and Settings > General's Software Update
 CARD_GLYPHS.update({'Date & Time': 'calendar-clock', 'Set Automatically': 'refresh-cw', 'Time Zone': 'globe', 'Date': 'calendar', 'Time': 'clock', '24-Hour Time': 'sun-moon',   # Settings > General > Date & Time (docs/modules/datetime.md)
@@ -912,7 +912,6 @@ SONGS_IMAGES = {'sg_play': ('play:filled', WHITE, 14, 16), 'sg_shuffle': ('shuff
                 'pod_ic_vsrefresh': ('refresh-cw', WHITE, None, 20), 'pod_ic_vsserver': ('server', WHITE, None, 20),   # the Subsonic root's "..." card (patch/ndroot.c): Sync Now, Server Settings
                 'pod_ic_vsdownload': ('download', WHITE, None, 20),   # the Subsonic album page's "..." card (patch/albumpage.c): Download Album
                 'pod_ic_vsclean': ('list-x', WHITE, None, 20),   # a playlist's "..." card (patch/songs.c): Clean Up Playlist
-                'pod_ic_vsphoto': ('user-round-search', WHITE, None, 20),   # an artist's page "..." card (patch/albums.c): Find Artist Photo
                 'nd_st_ok': ('circle-check', WIFI_GREY, 14, 14), 'nd_st_off': ('unplug', WIFI_GREY, 14, 14)}   # the Subsonic root's status line: connected, and not connected / offline (14 px, the spinner's size, the line's grey)   # the "..." cards' row glyphs (bare, as the Playlists menu's rows); ink None: drawn on the icon set's own 24 grid at VS_GRID_PX, not fitted to the box, so a round or square shape keeps the set's optical balance and the rows' glyphs look one size
 VS_GRID_PX = 21   # the "..." card glyphs' grid: 24 units = 21 px (1.5 px stroke), so a full-grid shape (layout-grid, circle-check) has about 17 px of ink in its 20 px box
 ALBUM += sorted(SONGS_IMAGES)
@@ -1959,7 +1958,7 @@ def add_album_icons(out):
     """The album page's images (ALBUM): the tint, Shuffle's disc and glyph, the pill and the play glyph; patch/albumpage.c
     and tools/pod_ui.py build_album_page refer to them by name."""
     d = os.path.join(out, IMG)
-    for n in ALBUM + DAILY + list(FOLDER_ROWS) + list(RADIO_ROWS) + list(ND_ICONS) + [RADIO_ART[0], ARTIST_ART[0]]:   # (the Folders page's three row glyphs, the Radio page's too, the artist photo placeholder's)
+    for n in ALBUM + DAILY + list(FOLDER_ROWS) + list(RADIO_ROWS) + list(ND_ICONS) + [RADIO_ART[0], ARTIST_ART[0]]:   # (the Folders page's three row glyphs, the Radio page's too, the person placeholder's)
         q = os.path.join(d, n + '.png'); assert not os.path.exists(q), f'{n}.png already in the tree'
         shutil.copyfile(os.path.join(PNG, n + '.png'), q); os.chmod(q, IMG_MODE); os.utime(q, (IMG_MTIME, IMG_MTIME))
 

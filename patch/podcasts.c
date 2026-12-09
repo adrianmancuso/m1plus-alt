@@ -1326,14 +1326,17 @@ static void pg_style(void *canvas, int st) { widget_prepare_text_style(pg.st[st]
 static void pg_paint_fade(void *canvas) {
     static const unsigned char alpha[PG_FADE_H] = {233, 193, 158, 128, 102, 80, 62, 47, 35, 25,
                                                    17,  12,  7,   4,   2,   1,  0,  0,  0,  0};
-    int y;
+    int y, tinted = pg.tint && !pg.allv;
+    unsigned ink = tinted ? ui_ink(0xff000000u | pg.tint) & 0xffffffu : 0, u = tinted ? m1_under() : 0;
     for (y = 0; y < PG_FADE_H; ++y)
-        if (alpha[y])
-            az_fill(canvas, 0, y, y + 1, PG_W,
-                    ((unsigned)alpha[y] << 24) |
-                        (pg.tint && !pg.allv
-                             ? m1_shade(pg.tint, (unsigned)(PG_LIST_Y + y), AH_TINT_A_TOP, AH_TINT_A_BOT, AH_TINT_ROWS)
-                             : 0));
+        if (!alpha[y])
+            continue;
+        else if (tinted) { /* the tone darkened toward the gradient's black as the palette shows it (m1_shade_under) */
+            unsigned c = m1_shade_under(ink, u, (unsigned)(PG_LIST_Y + y), AH_TINT_A_TOP, AH_TINT_A_BOT, AH_TINT_ROWS);
+            canvas_set_fill_color(canvas, ((unsigned)alpha[y] << 24) | c);
+            canvas_fill_rect(canvas, 0, y, PG_W, 1);
+        } else
+            az_fill(canvas, 0, y, y + 1, PG_W, (unsigned)alpha[y] << 24);
 }
 
 #define PG_SEEN 6 /* cells the view can touch at once (400 / PS_CELL_H rounded up, plus a margin) */

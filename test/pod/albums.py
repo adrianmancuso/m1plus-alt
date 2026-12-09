@@ -75,6 +75,11 @@ def albums_machine(n=30, az=False, cls=Machine, **world):
     albums_world(m, n, **world)
     if az:
         for w in AZ_WIDGETS: Machine.widget(m, w)
+    return page_tree(m, az)
+
+
+def page_tree(m, az=False):
+    """m's page as widget structs (before the page opens): its taps land where they are drawn at any scroll."""
     # the page as widget structs, for widget_to_local (stock's own code, which walks the parents and adds a scroll_view's offset through its
     # vtable): window (30 px under the top: the status bar) > list_view (50: under the navbar) > scroll_view (a real one's fields: demo's vtable, the
     # offsets at 0x7c / 0x84, the pressed / dragged bytes at 0xa0 / 0xa1, the animator at 0xe8) > view_grid (the content, as high as the payload sets it)
@@ -1928,6 +1933,7 @@ def title_tests(ctx):
     # the artist-scoped page: the title is the artist's name (both labels)
     for mode, f in (('grid', b'1\n'), ('list', b'0\n')):
         m = artists_machine(albums_page=True); m.fs[ALBUMS_FILE] = f
+        m.setword(pod.DATA['ARTIST_TYPE'][0], 1); m.album_artists = []   # (Album Artists: the flat page, no section headings, the same rows; the headed page is sections_*_tests)
         m.call(PSYMS['artists_open'], a0=0, count=20000000); m.calls = []
         m.call(PSYMS['ar_open'], a0=0, count=40000000)
         expect(('widget_set_text_utf8', m.widgets['al_title'], 'Miles Davis') in m.calls and ('widget_set_text_utf8', m.widgets['label_title'], 'Miles Davis') in m.calls,
@@ -2880,4 +2886,771 @@ def loading_tests(ctx):
     expect(not any(e[0] == 'state' for e in m.fake_log) and not spin(m) and not status(m), 'cached rows: shown at once, the state is not asked, no spinner')
 
 
-SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests]   # tools/check.py runs each as its own task
+# The artist page by sections (docs/modules/albums.md "Scoped to an artist"; the library: test/pod/artists.py LAMBKIN_*). Title order inside each section (the saved Artist order is Title there).
+SECT_LAMBKIN = [('Albums', ['Solo One']), ('Collaborations', ['Comma Joint', 'Duo Record', 'Tagged Duo']), ('Appears on', ['Jazz Comp', 'Tagged Guest']), ('Groups', ['Wax Ring']),
+                ('Also known as', ['Kye Record', 'All Songs'])]   # (All Songs: last, under the last section's heading)
+SECT_STYLES = ('label_hdr', 'label_grid_title', 'label_row_title')
+
+
+def sect_open(m, name, view=b'1\n', heads=None, sort=None):
+    """name's Albums page, opened from its row on the Artists page of a test/pod/artists.py sect_machine library."""
+    A = sibling('artists')
+    m.fs[ALBUMS_FILE] = view
+    if heads is not None: m.fs[AZ_HEAD] = heads
+    if sort is not None: m.fs[SORT_FILE] = sort
+    m.strings = {'local_allsong': 'All Songs'}
+    if not getattr(m, 'win', None): page_tree(m)
+    i = A.split_names(m).index(name)
+    m.calls = []
+    m.call(PSYMS['ar_open'], a0=i, count=400000000)
+    m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+    return m
+
+
+def sect_flow(m):
+    """[(content y, style, text, x)] of the headers and album titles in the flow (not the pinned copy at the window's top), the page painted down its whole length, in content order."""
+    out = {}
+    for off in range(0, max(content_h(m) - VIEW_H, 0) + 100, 100):
+        scroll_to(m, off); paint(m); sc = scroll_of(m)
+        for (t, (x, y, w, h)), sty in zip(m.texts, m.text_styles):
+            if sty in SECT_STYLES and (y > 0 or sty != 'label_hdr'): out.setdefault((sty, t), (y + sc, x))
+    return [(y, sty, t, x) for (sty, t), (y, x) in sorted(out.items(), key=lambda kv: kv[1])]
+
+
+def sect_tap(m, text, dy=10):
+    """A tap on the tile or row titled text: the calls it made (the page scrolled to it first)."""
+    y = next(y for y, sty, t, x in sect_flow(m) if t == text and sty != 'label_hdr')
+    x = next(x for yy, sty, t, x in sect_flow(m) if t == text and sty != 'label_hdr')
+    top = y - (COVER + TGAP if m.fs[ALBUMS_FILE] == b'1\n' else TY)
+    scroll_to(m, max(0, top - 100))
+    y = SCREEN_Y0 + top - scroll_of(m) + dy
+    m.calls = []; m.touch('down', x + 10, y, 1000, fn='al_on_down'); calls = list(m.calls)
+    m.touch('up', x + 10, y, 1080, fn='al_on_up', count=400000000); m.calls = calls + m.calls
+    return list(m.calls)
+
+
+def sect_opens(calls, row): return ('navigator_to_with_context', 'albuminfo_page', O['CLASS_ALBUMS'], row) in calls
+
+
+def lib_row(m, album): return next(i for i, a in enumerate(m.class_lists[O['CLASS_ALBUMS']]) if m.read_cstr(m.word(a + O['REC_ALBUM'])) == album)
+
+
+def sections_grid_tests(ctx):
+    """The artist page's grid by sections: a heading per non-empty section in display order, each section from a row of its own (its first album at column 0, right under the heading),
+    the All Songs tile last; a tap on a heading opens nothing."""
+    expect = ctx.expect
+    A = sibling('artists')
+    m = sect_open(A.lambkin_machine(), 'Graham Lambkin')
+    flow = sect_flow(m)
+    heads = [(y, t) for y, sty, t, x in flow if sty == 'label_hdr']
+    expect([t for _, t in heads] == [s for s, _ in SECT_LAMBKIN], f'a heading per non-empty section, in display order, no Members heading ({[t for _, t in heads]})')
+    tiles = [(y - COVER - TGAP, t, x) for y, sty, t, x in flow if sty == 'label_grid_title']
+    expect([t for _, t, _ in tiles] == [a for _, al in SECT_LAMBKIN for a in al], f'the albums by section, Title order inside each, All Songs last ({[t for _, t, _ in tiles]})')
+    bad = []
+    for (hy, head), (_, albums) in zip(heads, SECT_LAMBKIN):
+        for k, a in enumerate(albums):
+            ty, _, tx = next(tl for tl in tiles if tl[1] == a)
+            want = (MARGIN + k % COLS * CPITCH, hy + HDR + k // COLS * PITCH)
+            if (tx, ty) != want: bad.append((head, a, (tx, ty), want))
+    expect(not bad, f'each section starts a row: its first album at column 0 under its heading, the rest in the grid ({bad})')
+    expect(tiles[-1][1] == 'All Songs' and tiles[-1][0] == tiles[-2][0] and tiles[-1][2] == MARGIN + CPITCH, 'the All Songs tile is the last, beside the last section\'s album')
+    last = max(y for y, _, _ in tiles)
+    expect(content_h(m) == last + PITCH, f'the content ends a row pitch under the last row ({content_h(m)}, {last + PITCH})')
+    expect(vis(m, 'sg_rail') == (0, 0) and vis(m, 'sg_bubble') == (0, 0), 'no rail and no bubble')
+    # a tap on a heading: nothing opens
+    for hy, head in heads[:3]:
+        scroll_to(m, max(0, hy - 100)); m.calls = []
+        calls = tap_at(m, 100, hy - scroll_of(m) + HDR // 2, 1000 + 400 * len(m.calls))
+        expect(not [c for c in calls if c[0] in ('navigator_to_with_context', 'window_open')] and not [c for c in calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['al_title']],
+               f'a tap on the {head} heading opens nothing')
+    # the group's page: its Members first (their names, the placeholder cover, no line under them), then its album, then All Songs
+    m = sect_open(A.lambkin_machine(), 'The Shadow Ring')
+    flow = sect_flow(m)
+    expect([t for y, sty, t, x in flow if sty == 'label_hdr'] == ['Members', 'Albums'] and [t for y, sty, t, x in flow if sty == 'label_grid_title'] == ['Graham Lambkin', 'Tim Goss', 'Wax Ring'],
+           f'the group\'s page: the Members heading and its members (the library\'s rows only), then its one album (one album: no All Songs tile) ({[(sty[6:], t) for y, sty, t, x in flow]})')
+    mem = [(x, y) for y, sty, t, x in flow if sty == 'label_grid_title' and t in ('Graham Lambkin', 'Tim Goss')]
+    scroll_to(m, 0); paint(m); sc = scroll_of(m)
+    subs = [(t, r) for (t, r), sty in zip(m.texts, m.text_styles) if sty == 'label_grid_sub' and t and (r[0], r[1] + sc - THEIGHT) in mem]
+    expect(len(mem) == 2 and not subs, f'a member\'s tile has no line under its name ({subs})')
+
+
+def sect_subs(m, title_sty, sub_sty):
+    """{album title: the grey line under it} over the whole flow (None: no line drawn), the page painted down its length."""
+    out = {}
+    for off in range(0, max(content_h(m) - VIEW_H, 0) + 100, 100):
+        scroll_to(m, off); paint(m)
+        tt = [(t, r) for (t, r), sty in zip(m.texts, m.text_styles) if sty == title_sty]
+        ss = [(t, r) for (t, r), sty in zip(m.texts, m.text_styles) if sty == sub_sty]
+        for t, (x, y, w, h) in tt:
+            under = [(r[1] - y, s) for s, r in ss if r[0] == x and 0 < r[1] - y < 40]
+            if t not in out or out[t] is None: out[t] = min(under)[1] if under else None
+    return out
+
+
+def sections_artist_line_tests(ctx):
+    """By sections, an album in Collaborations, Appears on, Groups or Also known as has the album's artist as its grey line (as the library's Albums page: its first track's
+    album side, else the row's artist); the page artist's own albums (Albums) keep their year; grid and list alike."""
+    expect = ctx.expect
+    A = sibling('artists')
+    paths = {f'/mnt/mmc/Lib/{i}.flac': s for i, s in A.LAMBKIN_NAMES.items()}
+    for view, title_sty, sub_sty in ((b'1\n', 'label_grid_title', 'label_grid_sub'), (b'0\n', 'label_row_title', 'label_row_sub')):
+        what = 'grid' if view == b'1\n' else 'list'
+        m = sect_open(A.lambkin_machine(), 'Graham Lambkin', view=view)
+        subs = sect_subs(m, title_sty, sub_sty)
+        rows = m.class_lists[O['CLASS_ALBUMS']]
+        artist = {m.read_cstr(m.word(a + O['REC_ALBUM'])): A.album_artist(paths.get(m.read_cstr(m.word(a + O['REC_PATH']))), m.read_cstr(m.word(a + O['REC_ARTIST'])))
+                  for a in rows}
+        others = [a for s, al in SECT_LAMBKIN if s != 'Albums' for a in al if a != 'All Songs']
+        fits = lambda got, want: got == want or (got or '').endswith('\u2026') and want.startswith(got[:-1])   # (a long one cut to the tile, as the library's page)
+        bad = [(a, subs.get(a), artist[a]) for a in others if not fits(subs.get(a), artist[a])]
+        expect(not bad and artist['Jazz Comp'] == 'Various Artists' and artist['Kye Record'] == 'Kye',
+               f'{what}: Collaborations, Appears on, Groups and Also known as: the album\'s artist under each ({bad})')
+        expect(subs.get('Solo One') == '1997', f'{what}: his own album keeps its year ({subs.get("Solo One")!r})')
+        expect(not subs.get('All Songs'), f'{what}: All Songs has no line ({subs.get("All Songs")!r})')
+
+
+# The album artist (docs/modules/labels.md "Album artist"): (album, the row's artist field = its first track's) as the library lists them, and the first tracks' name sets
+AA_LIB = [('Explorations', 'Christian Wolff'), ('Spectra Vol. 1', 'Sir Arthur Conan Doyle'), ('Spectra Vol. 2', 'Konstantin Raudive'),   # (titles short of a tile's cut)
+          ('Kind of Blue', 'Miles Davis'), ('Trio', 'Zed')]
+AA_NAMES = {0: 'Christian Wolff\x1eGentle Fire',                     # Gentle Fire's M4A: aART / ALBUMARTISTS Gentle Fire, the tracks' artist the composer
+            1: 'Sir Arthur Conan Doyle\x1e\x1dVarious Artists',       # Sub Rosa's AIFF: TPE2 Various Artists, one value
+            2: 'Konstantin Raudive\x1eVarious Artists',
+            4: 'Zed\x1eAnna\x1fBen\x1fCara'}                          # (Kind of Blue: no entry, the field)
+AA_SHOWN = ['Gentle Fire', 'Various Artists', 'Various Artists', 'Miles Davis', 'Anna, Ben & Cara']
+AA_ARTIST_ORDER = ['Trio', 'Explorations', 'Kind of Blue', 'Spectra Vol. 1', 'Spectra Vol. 2']   # Anna, Gentle Fire, Miles Davis, Various Artists x2
+
+
+def album_artist_tests(ctx):
+    """The library's Albums page shows each album's artist: its first track's album side (labels.h lb_album_artist), else the row's artist field; grid and list alike, and the Artist
+    order sorts by it. The Gentle Fire album stays in Gentle Fire's Albums and in Christian Wolff's Appears on, with Gentle Fire under it."""
+    expect = ctx.expect
+    A = sibling('artists')
+    table = A.names_table({f'/mnt/mmc/m/{i}/1.flac': s for i, s in AA_NAMES.items()})
+    fits = lambda got, want: got == want or (got or '').endswith('…') and want.startswith(got[:-1])
+    for view, title_sty, sub_sty in ((b'1\n', 'label_grid_title', 'label_grid_sub'), (b'0\n', 'label_row_title', 'label_row_sub')):
+        what = 'grid' if view == b'1\n' else 'list'
+        m = sort_machine(AA_LIB, [], list_mode=False, **{ALBUMS_FILE: view, SORT_FILE: b'0\n', '/mnt/mmc/.m1plus/labels': table})
+        open_grid(m)
+        subs = sect_subs(m, title_sty, sub_sty)
+        bad = [(a, subs.get(a), w) for (a, _), w in zip(AA_LIB, AA_SHOWN) if not fits(subs.get(a), w)]
+        expect(not bad, f'{what}: each album\'s artist under it ({bad})')
+    m = sort_machine(AA_LIB, [], **{SORT_FILE: b'1\n', '/mnt/mmc/.m1plus/labels': table})
+    open_grid(m)
+    expect(shown(m) == AA_ARTIST_ORDER, f'the Artist order sorts by the album\'s artist ({shown(m)})')
+    # on the text shown: "Alpha, Beta & Cara" after "Alpha!" ('!' before ','), where the names joined by \x1f would come first
+    m = sort_machine([('Omega', 'X'), ('Zeta', 'Alpha!')], [], **{SORT_FILE: b'1\n', '/mnt/mmc/.m1plus/labels': A.names_table({'/mnt/mmc/m/0/1.flac': 'X\x1eAlpha\x1fBeta\x1fCara'})})
+    open_grid(m)
+    expect(shown(m) == ['Zeta', 'Omega'], f'the Artist order sorts on the joined text shown ({shown(m)})')
+    m = sort_machine(AA_LIB, [], **{SORT_FILE: b'1\n'})
+    open_grid(m)
+    expect(shown(m) == ['Explorations', 'Spectra Vol. 2', 'Kind of Blue', 'Spectra Vol. 1', 'Trio'],
+           f'no labels table: the row\'s artist field, as before ({shown(m)})')
+    # the artist pages: the album in Gentle Fire's Albums and in Christian Wolff's Appears on, Gentle Fire under it either way
+    album = 'Explorations'
+    songs = [('Christian Wolff', album, 'Edges', 1973), ('Karlheinz Stockhausen', album, 'Intuitive Music', 1973), ('Gentle Fire', album, 'Group Composition IV', 1973),
+             ('Christian Wolff', 'For Ruth Crawford', 'For Ruth Crawford', 1993)]
+    names = {0: 'Christian Wolff\x1eGentle Fire', 1: 'Karlheinz Stockhausen\x1eGentle Fire', 2: 'Gentle Fire\x1eGentle Fire'}
+    for who, section in (('Gentle Fire', 'Albums'), ('Christian Wolff', 'Appears on')):
+        m = sect_open(A.sect_machine(songs, names=names), who, view=b'0\n')
+        head, where = None, {}
+        for y, sty, t, x in sect_flow(m):
+            if sty == 'label_hdr': head = t
+            else: where[t] = head
+        subs = sect_subs(m, 'label_row_title', 'label_row_sub')
+        line = subs.get(album) if section != 'Albums' else 'Gentle Fire'   # (his own albums show their year)
+        expect(where.get(album) == section and line == 'Gentle Fire', f'{who}: the album is in {section} ({where}), Gentle Fire under it ({subs.get(album)!r})')
+
+
+def sections_list_tests(ctx):
+    """The artist page's list by sections: the rows under their section headings, the pinned band showing the current section's heading, no rail."""
+    expect = ctx.expect
+    A = sibling('artists')
+    m = sect_open(A.lambkin_machine(), 'Graham Lambkin', view=b'0\n')
+    flow = sect_flow(m)
+    want = [x for s, al in SECT_LAMBKIN for x in [('label_hdr', s)] + [('label_row_title', a) for a in al]]
+    expect([(sty, t) for y, sty, t, x in flow] == want, f'the rows interleaved with their headings ({[t for y, sty, t, x in flow]})')
+    bad, prev = [], None
+    for y, sty, t, x in flow:
+        top = y if sty == 'label_hdr' else y - TY
+        if prev is not None and top != prev: bad.append((t, top, prev))
+        prev = top + (HDR if sty == 'label_hdr' else ROW)
+    expect(not bad, f'a heading is {HDR} px, a row {ROW} px, one under the other ({bad})')
+    expect(content_h(m) == prev, f'the content ends under the last row ({content_h(m)}, {prev})')
+    expect(vis(m, 'sg_rail') == (0, 0), 'no rail: the sections are not letters')
+    scroll_to(m, 0); paint(m)
+    expect(not [t for t, sty in zip(m.texts, m.text_styles) if sty in ('label_rail', 'label_rail_on')], 'no rail letters drawn')
+    heads = {t: y for y, sty, t, x in flow if sty == 'label_hdr'}
+    reach = [s for s in heads if heads[s] + 20 <= content_h(m) - VIEW_H]
+    expect(reach[:2] == ['Albums', 'Collaborations'], f'(the page scrolls into the first two sections: {reach})')
+    for sec in reach:
+        scroll_to(m, heads[sec] + 20); paint(m)
+        pin = [t for (t, r), sty in zip(m.texts, m.text_styles) if sty == 'label_hdr' and r[1] == 0]
+        expect(scroll_of(m) == heads[sec] + 20 and pin == [sec] and [f for f in m.fills if f[0] == O['SG_HDR_BG'] and f[2] == 0], f'scrolled into {sec}: the pinned band says {sec} ({pin})')
+
+
+def sections_plain_tests(ctx):
+    """An artist with no tags, no groups.txt and Split Artists off: one Albums heading over the albums of before; Section Headers off: no heading at all; a composer's page keeps the plain list."""
+    expect = ctx.expect
+    A = sibling('artists')
+    songs = [('Miles Davis', 'Kind of Blue', 'So What', 1959), ('Miles Davis', 'Bitches Brew', 'Pharaoh', 1970), ('Nina Simone', 'Pastel Blues', 'Be My Husband', 1965)]
+    for view in (b'1\n', b'0\n'):
+        m = sect_open(A.sect_machine(songs, setting=b'0\n'), 'Miles Davis', view=view)
+        flow = sect_flow(m)
+        expect([t for y, sty, t, x in flow] == ['Albums', 'Bitches Brew', 'Kind of Blue', 'All Songs'], f'{view!r}: exactly one Albums heading over his albums and All Songs ({[t for y, sty, t, x in flow]})')
+        m = sect_open(A.sect_machine(songs, setting=b'0\n'), 'Miles Davis', view=view, heads=b'0\n')
+        flow = sect_flow(m)
+        expect([t for y, sty, t, x in flow] == ['Bitches Brew', 'Kind of Blue', 'All Songs'], f'{view!r}: Section Headers off: no heading ({[t for y, sty, t, x in flow]})')
+        first = flow[0][0] - (COVER + TGAP if view == b'1\n' else TY)
+        step = PITCH if view == b'1\n' else ROW
+        expect(content_h(m) == first + (2 if view == b'1\n' else 3) * step, f'{view!r}: and the plain rows closed up ({content_h(m)})')
+    # a composer: the stock list, no heading
+    m = A.artists_machine(composers=('Mozart', 'Bach', 'Unknown Composer'), albums_page=True)
+    m.fs[ALBUMS_FILE] = b'0\n'
+    m.call(PSYMS['artists_open'], a0=pod_pages.HOME_COMPOSER, count=20000000); m.calls = []
+    m.call(PSYMS['ar_open'], a0=1, count=40000000)
+    m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+    la = [c for c in m.calls if c[0] == 'loadAlbumList']
+    flow = sect_flow(m)
+    expect(la and la[0][1] == O['CLASS_COMPOSERS'] and not [t for y, sty, t, x in flow if sty == 'label_hdr'] and [t for y, sty, t, x in flow],
+           f'a composer\'s page: the stock query, no heading ({la[:1]}, {[t for y, sty, t, x in flow]})')
+
+
+def sections_tap_tests(ctx):
+    """Taps on the artist page by sections: an album opens the library album's page by its library row (after a re-sort and after a reload that moved the rows); a member's tile swaps the
+    page to the member, Back returns, the back stack keeps the last four."""
+    expect = ctx.expect
+    A = sibling('artists')
+    for view in (b'1\n', b'0\n'):
+        m = sect_open(A.lambkin_machine(), 'Graham Lambkin', view=view)
+        for album in ('Jazz Comp', 'Tagged Guest', 'Solo One'):
+            calls = sect_tap(m, album)
+            expect(sect_opens(calls, lib_row(m, album)), f'{view!r}: {album} opens the library album row {lib_row(m, album)}')
+        # Year, newest first: the sections keep their order, the albums in each re-sorted
+        m.calls = []; m.click('btn_more'); m.click('vs_item3')
+        flow = sect_flow(m)
+        sty = 'label_grid_title' if view == b'1\n' else 'label_row_title'
+        expect([t for y, s, t, x in flow if s == sty] == ['Solo One', 'Comma Joint', 'Tagged Duo', 'Duo Record', 'Tagged Guest', 'Jazz Comp', 'Wax Ring', 'Kye Record', 'All Songs'],
+               f'{view!r}: Year: the sections stay, newest first inside each ({[t for y, s, t, x in flow if s == sty]})')
+        calls = sect_tap(m, 'Jazz Comp')
+        expect(sect_opens(calls, lib_row(m, 'Jazz Comp')), f'{view!r}: re-sorted, Jazz Comp still opens its library row')
+        # the library gains an album ahead of his: the rows move, the page reads them again at foreground
+        lib, was = m.class_lists[O['CLASS_ALBUMS']], lib_row(m, 'Jazz Comp')
+        m.class_lists[O['CLASS_ALBUMS']] = [m.record(album='Aardvark', artist='Nobody', path='/mnt/mmc/Lib/10.flac', rid=799)] + lib
+        fired(m, 'al_on_fg', count=400000000)
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        calls = sect_tap(m, 'Jazz Comp')
+        expect(lib_row(m, 'Jazz Comp') == was + 1 and sect_opens(calls, was + 1),f'{view!r}: after the reload Jazz Comp opens its new library row')
+    # a member: the page swaps to him in place, Back returns to the group, a second Back leaves the page
+    m = sect_open(A.lambkin_machine(), 'The Shadow Ring')
+    title = lambda m: [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['al_title']]
+    m.calls = []
+    calls = sect_tap(m, 'Tim Goss')
+    expect(title(m)[-1:] == ['Tim Goss'] and not [c for c in calls if c[0] in ('navigator_to_with_context', 'window_open')], f'a member\'s tile swaps the page to him, no new window ({title(m)})')
+    expect([t for y, sty, t, x in sect_flow(m) if sty == 'label_grid_title'] == ['Duo Record', 'Tagged Duo', 'Wax Ring', 'All Songs'], 'his page by sections')
+    m.calls = []; m.click('btn_return', count=400000000)
+    expect(title(m)[-1:] == ['The Shadow Ring'] and not [c for c in m.calls if c[0] in ('navigator_back', 'window_close')], f'Back returns to the group ({title(m)})')
+    expect([t for y, sty, t, x in sect_flow(m) if sty == 'label_grid_title'][:2] == ['Graham Lambkin', 'Tim Goss'], 'the group\'s page again, its Members first')
+    m.calls = []; m.click('btn_return', count=400000000)
+    expect([c for c in m.calls if c[0] in ('navigator_back', 'window_close')], 'the next Back leaves the page')
+    # a chain of groups: five hops keep the last four on the stack
+    chain = ['Band A', 'Band B', 'Band C', 'Band D', 'Band E', 'Band F']
+    songs = [(n, f'{n} Record', 't', 2000 + i) for i, n in enumerate(chain)]
+    m = A.sect_machine(songs, groups=''.join(f'{a}: {b}\n' for a, b in zip(chain, chain[1:])).encode())
+    m = sect_open(m, 'Band A')
+    for n in chain[1:]:
+        sect_tap(m, n)
+    expect(title(m)[-1:] == ['Band F'], f'five hops down the chain ({title(m)[-1:]})')
+    back = []
+    for _ in range(5):
+        m.calls = []; m.click('btn_return', count=400000000)
+        back.append('left' if [c for c in m.calls if c[0] in ('navigator_back', 'window_close')] else title(m)[-1])
+    expect(back == ['Band E', 'Band D', 'Band C', 'Band B', 'left'], f'Back walks the last four, the oldest (Band A) dropped, then leaves ({back})')
+
+
+def sections_widgets_tests(ctx):
+    """The page's widgets are the asset's, by name, as before: the sections add none and create none."""
+    expect = ctx.expect
+    A = sibling('artists')
+    tree = awtk_ui.parse(open(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui/m1plus_albums.bin'), 'rb').read())
+    names = []
+    def walk(n):
+        names.append(n.name)
+        for c in n.children: walk(c)
+    walk(tree)
+    expect(names == ['m1plus_albums_page', 'navigationbar_view', 'label_title', 'btn_return', 'btn_backtoplayer', 'btn_coverflow', 'btn_more', 'albums_listview', 'albums_scrollview', 'view_grid',
+                     'al_title', 'btn_play', 'btn_shuffle', 'al_name', 'scroll_bar_m', 'img_nb_fade', 'label_status', 'al_spin', 'label_row_title', 'label_row_sub', 'label_grid_title', 'label_grid_sub',
+                     'label_hdr', 'label_rail', 'label_rail_on', 'sg_rail', 'sg_bubble', 'sg_bubble_letter', 'vs_scrim', 'vs_card', 'vs_item6', 'vs_label6', 'vs_glyph6', 'vs_item7', 'vs_label7', 'vs_glyph7',
+                     'vs_item4', 'vs_label4', 'vs_tick4', 'vs_glyph4', 'vs_item5', 'vs_label5', 'vs_tick5', 'vs_glyph5', 'vs_item0', 'vs_label0', 'vs_tick0', 'vs_sub0', 'vs_item1', 'vs_label1', 'vs_tick1',
+                     'vs_sub1', 'vs_item2', 'vs_label2', 'vs_tick2', 'vs_sub2', 'vs_item3', 'vs_label3', 'vs_tick3', 'vs_sub3', 'vs_hair'], f'the asset\'s widget names are unchanged ({len(names)})')
+    made = lambda calls: sorted(c[0] for c in calls if c[0].endswith('_create') and c[0] not in ('anim_create', 'pthread_create'))
+    for view in (b'1\n', b'0\n'):
+        m = sect_open(A.lambkin_machine(), 'The Shadow Ring', view=view); opened = made(m.calls)
+        sect_flow(m); sect_tap(m, 'Tim Goss'); m.click('btn_return', count=400000000)
+        expect(not opened and not made(m.calls), f'{view!r}: the sectioned page, a member\'s swap and Back create no widget ({opened}, {made(m.calls)})')
+
+
+def sect_shelf(m):
+    """Cover Flow's shelf, left to right: the centre's caption at each position until a position shows nothing."""
+    out = []
+    for i in range(1, 40):
+        put_value(m, i); m.call(PSYMS['on_changed'], count=2000000)
+        t = [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['label_album']]
+        if not t: break
+        out.append(t[-1])
+    put_value(m, 0); m.call(PSYMS['on_changed'], count=2000000)
+    first = [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['label_album']]
+    return first[-1:] + out
+
+
+def sect_cover(m, name):
+    """Cover Flow on name, from his artist page's Cover Flow button (the covers cached: the shelf shows at once)."""
+    for a in m.class_lists[O['CLASS_ALBUMS']]: m.present.add(art_file(m.call(PSYMS['cc_album_key'], a0=a, count=400000)))
+    sect_open(m, name)
+    m.calls = []; m.click('btn_coverflow', count=400000000)
+    return m
+
+
+def sections_order_tests(ctx):
+    """Cover Flow and Next Album on an artist's page by sections: the shelf in the page's order (the sections, the sort inside each, no Members, the All albums card last); a tap opens the
+    library album row and notes the albums in that order in the library scope; a composer's shelf is the stock one."""
+    expect = ctx.expect
+    A, NA = sibling('artists'), sibling('nextalbum')
+    order = [a for _, al in SECT_LAMBKIN for a in al if a != 'All Songs']
+    keys = lambda m, albums: [m.call(PSYMS['cc_album_key'], a0=m.class_lists[O['CLASS_ALBUMS']][lib_row(m, a)], count=400000) for a in albums]
+    m = sect_cover(NA.snap(A.lambkin_machine()), 'Graham Lambkin')
+    expect(('window_open', 'm1plus_cover') in m.calls and not [c for c in m.calls if c[0] == 'loadAlbumList'], 'the page\'s Cover Flow button opens his Cover Flow, no stock artist query')
+    shelf = sect_shelf(m)
+    expect(shelf == order + ['All albums'], f'the shelf: the sections in display order, Title inside each, the All albums card last ({shelf})')
+    # a tap: the library album row, the note the shelf's order in the library scope (Next Album goes from Solo One to Comma Joint and ends after Kye Record)
+    m.fs[NA.FILE] = b'1\n'
+    for album in ('Solo One', 'Jazz Comp'):
+        put_value(m, order.index(album)); m.call(PSYMS['on_changed'], count=2000000)
+        m.calls = []; m.noted = None; m.tap(O['CF_CX'], count=400000000)
+        expect(sect_opens(m.calls, lib_row(m, album)), f'a tap on {album} opens its library album row {lib_row(m, album)}')
+        n, want = m.noted, keys(m, order)
+        expect(n and n['keys'] == want and n['scope'] == 0 and n['artist'] == 0, f'{album}: the note is the shelf\'s albums in order, the library scope, no artist row ({n and n["keys"]}, {want})')
+    # Year, newest first: the sections stay, the albums in each re-sorted
+    m = A.lambkin_machine(); m.fs[SORT_FILE] = b'3\n'
+    sect_cover(m, 'Graham Lambkin')
+    shelf = sect_shelf(m)
+    expect(shelf == ['Solo One', 'Comma Joint', 'Tagged Duo', 'Duo Record', 'Tagged Guest', 'Jazz Comp', 'Wax Ring', 'Kye Record', 'All albums'], f'Year: newest first inside each section ({shelf})')
+    # the group: no Members on the shelf, its one album and no card
+    m = sect_cover(A.lambkin_machine(), 'The Shadow Ring')
+    shelf = sect_shelf(m)
+    expect(shelf == ['Wax Ring'], f'the group\'s shelf: its album, no member, no card ({shelf})')
+    # a composer: the stock composer query, as before
+    m = A.artists_machine(composers=('Mozart', 'Bach', 'Unknown Composer'))
+    m.call(PSYMS['artists_open'], a0=pod_pages.HOME_COMPOSER, count=20000000); m.calls = []
+    m.call(PSYMS['ar_open'], a0=1, count=40000000)
+    la = [c for c in m.calls if c[0] == 'loadAlbumList']
+    expect(('window_open', 'm1plus_cover') in m.calls and la and la[0][1] == O['CLASS_COMPOSERS'], f'a composer\'s Cover Flow: the stock composer query ({la[:1]})')
+
+
+def sections_cover_tests(ctx):
+    """Cover Flow from the artist page by sections, its other ways out: the All albums card and the Songs button open our Songs page on the artist (no album page); Back leaves Cover
+    Flow, frees its shelf and returns to the page, its sections as they were (not made again)."""
+    expect = ctx.expect
+    A = sibling('artists')
+    order = [a for _, al in SECT_LAMBKIN for a in al if a != 'All Songs']
+    heads = lambda m: [t for y, sty, t, x in sect_flow(m) if sty == 'label_hdr']
+    songs = lambda m: ('window_open', 'm1plus_songs') in m.calls and not any(c[:2] == ('navigator_to_with_context', 'albuminfo_page') for c in m.calls)
+    m = sect_cover(A.lambkin_machine(), 'Graham Lambkin')
+    expect(('window_open', 'm1plus_cover') in m.calls and vis(m, 'btn_songs')[0] == 1, 'his Cover Flow, the Songs button shown')
+    put_value(m, len(order)); m.call(PSYMS['on_changed'], count=2000000)
+    card = ('widget_set_text_utf8', m.widgets['label_album'], 'All albums') in m.calls
+    m.calls = []; m.tap(O['CF_CX'], count=900000000)
+    expect(card and songs(m), f'the All albums card (last, after {order[-1]}) opens our Songs page on him, no album page')
+    m = sect_cover(A.lambkin_machine(), 'Graham Lambkin')
+    m.calls = []; m.click('btn_songs', count=900000000)
+    expect(songs(m), 'the Songs button opens our Songs page on him, no album page')
+    # Back: navigator_back, the window's destroy frees the shelf, the page's foreground keeps its sections
+    m = sect_cover(A.lambkin_machine(), 'Graham Lambkin')
+    destroy = [c[3] for c in m.calls if c[0] == 'widget_on' and c[2] == O['EVT_DESTROY']]
+    m.watch[PSYMS['as_sections']] = 'as_sections'
+    m.calls = []; m.click('btn_return', count=400000000)
+    expect(('navigator_back',) in m.calls, 'Back leaves Cover Flow')
+    expect(len(destroy) == 1, f'(Cover Flow\'s destroy handler: {destroy})')
+    if destroy: m.call(destroy[0], a0=0, a1=0, count=4000000)
+    m.calls = []; fired(m, 'al_on_fg', count=400000000)
+    expect(not [c for c in m.calls if c[0] == 'as_sections'] and heads(m) == [s for s, _ in SECT_LAMBKIN], f'back on the page: its sections as they were, not made again ({heads(m)})')
+    calls = sect_tap(m, 'Comma Joint')
+    expect(sect_opens(calls, lib_row(m, 'Comma Joint')), 'and its tiles still open their library albums')
+
+
+def sections_nextalbum_tests(ctx):
+    """Next Album from the artist page by sections: a tap notes the albums in the page's order with no Members and no All Songs, in the library scope with no artist row."""
+    expect = ctx.expect
+    A, NA = sibling('artists'), sibling('nextalbum')
+    order = [a for _, al in SECT_LAMBKIN for a in al if a != 'All Songs']
+    for view in (b'1\n', b'0\n'):
+        m = NA.snap(A.lambkin_machine()); m.fs[NA.FILE] = b'1\n'
+        sect_open(m, 'Graham Lambkin', view=view)
+        want = [m.call(PSYMS['cc_album_key'], a0=m.class_lists[O['CLASS_ALBUMS']][lib_row(m, a)], count=400000) for a in order]
+        m.noted = None; calls = sect_tap(m, 'Tagged Guest')
+        n = m.noted
+        expect(sect_opens(calls, lib_row(m, 'Tagged Guest')) and n and n['keys'] == want and n['scope'] == 0 and n['artist'] == 0,
+               f'{view!r}: the note is the page\'s albums by section, the library scope, no artist row ({n and n["keys"]}, {want})')
+        ks = n['keys'] if n else []
+        expect(ks[1:2] == want[1:2] == [want[order.index('Comma Joint')]] and ks[-1:] == [want[order.index('Kye Record')]],
+               f'{view!r}: after Solo One (Albums) comes Comma Joint (the first Collaborations album); Kye Record (Also known as) ends it')
+    # the group: its Members and All Songs are never noted
+    m = NA.snap(A.lambkin_machine()); m.fs[NA.FILE] = b'1\n'
+    sect_open(m, 'The Shadow Ring')
+    m.noted = None; calls = sect_tap(m, 'Wax Ring')
+    n = m.noted
+    want = m.call(PSYMS['cc_album_key'], a0=m.class_lists[O['CLASS_ALBUMS']][lib_row(m, 'Wax Ring')], count=400000)
+    expect(sect_opens(calls, lib_row(m, 'Wax Ring')) and n and n['keys'] == [want], f'the group\'s page: Wax Ring alone is noted, no member ({n and n["keys"]})')
+
+
+def sections_members_only_tests(ctx):
+    """A group with members whose songs have no album tag: the Members heading over the members, then a Songs heading of its own over the All Songs tile (not under Members)."""
+    expect = ctx.expect
+    A = sibling('artists')
+    songs = [('Band X', '', 'z', 2000), ('Graham Lambkin', 'Solo One', 'a', 1999), ('Tim Goss', 'Goss Record', 'b', 2001)]
+    for view, sty in ((b'1\n', 'label_grid_title'), (b'0\n', 'label_row_title')):
+        m = sect_open(A.sect_machine(songs, groups=b'Band X: Graham Lambkin; Tim Goss\n'), 'Band X', view=view)
+        flow = sect_flow(m)
+        got = [(s, t) for y, s, t, x in flow]
+        expect(got == [('label_hdr', 'Members'), (sty, 'Graham Lambkin'), (sty, 'Tim Goss'), ('label_hdr', 'Songs'), (sty, 'All Songs')],
+               f'{view!r}: Members, then a Songs heading over the All Songs tile ({got})')
+
+
+def sections_members_off_tests(ctx):
+    """Split Artists off, a member with no stock Artists row (only collaborations, or only a name tag; device report: Graham Lambkin under The Shadow Ring): the group's page opens with
+    no double free (as_sections once freed its splitter options twice, a heap corruption the Artists list then crashed on), his tile opens his page by sections, its Play and All Songs are
+    his songs, Back returns to the group, and the Artists list underneath scrolls as before."""
+    expect = ctx.expect
+    A = sibling('artists')
+    paths = lambda m, recs: [m.read_cstr(m.word(r + O['REC_PATH'])) for r in recs]
+    lib = lambda *ix: [f'/mnt/mmc/Lib/{i}.flac' for i in ix]
+    songs = [('The Shadow Ring', 'Wax Ring', 'g', 1994), ('The Shadow Ring, Graham Lambkin', 'Ring Joint', 'h', 1995), ('Graham Lambkin & Jason Lescalleet', 'Duo One', 'a', 2001),
+             ('Graham Lambkin / Michael Pisaro', 'Duo Two', 'b', 2002), ('Tim Goss', 'Goss Record', 'c', 2003), ('Someone Else', 'Tag Album', 'd', 2004)]
+    for view in (b'1\n', b'0\n'):
+        sty = 'label_grid_title' if view == b'1\n' else 'label_row_title'
+        m = A.sect_machine(songs, setting=b'0\n', names={5: 'Someone Else\x1fDarren Harris\x1e'}, groups=A.LAMBKIN_GROUPS)
+        fired(m, 'ar_on_fg', count=400000000)   # (the page opened on the machine's first rows: read again)
+        stock = A.split_names(m)
+        expect('Graham Lambkin' not in stock and 'The Shadow Ring' in stock, f'(the stock Artists rows: no Graham Lambkin row: {stock})')
+        m = sect_open(m, 'The Shadow Ring', view=view)   # (the harness's free() fails a test on a block freed twice)
+        title = lambda m: [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['al_title']][-1:]
+        members = [t for y, s, t, x in sect_flow(m) if s == sty][:3]
+        expect(members == ['Graham Lambkin', 'Tim Goss', 'Darren Harris'], f'{view!r}: the members: by an artist field, a stock row, a name tag ({members})')
+        for name, albums, want in (('Graham Lambkin', ['Duo One', 'Duo Two', 'Ring Joint', 'Wax Ring', 'All Songs'], lib(1, 2, 3)),
+                                   ('Darren Harris', ['Tag Album', 'Ring Joint', 'Wax Ring', 'All Songs'], lib(5))):
+            m.calls = []
+            sect_tap(m, name)
+            shown = title(m)
+            got = [t for y, s, t, x in sect_flow(m) if s == sty]
+            expect(shown == [name] and got == albums, f'{view!r}: {name}\'s tile opens his page by sections: collaborations or Appears on, his group\'s albums, All Songs ({shown}, {got})')
+            m.mode = 0; m.played = None; m.calls = []
+            m.click('btn_play', count=900000000)
+            expect(m.played and paths(m, m.played[0]) == want, f'{view!r}: Play on {name}\'s page: his songs ({m.played and paths(m, m.played[0])})')
+            m.calls = []; m.click('btn_return', count=400000000)
+            expect(title(m) == ['The Shadow Ring'] and not [c for c in m.calls if c[0] in ('navigator_back', 'window_close')], f'{view!r}: Back returns to the group ({title(m)})')
+        m.calls = []; m.click('btn_return', count=400000000)
+        expect([c for c in m.calls if c[0] in ('navigator_back', 'window_close')], f'{view!r}: the next Back leaves the page')
+        m.call(PSYMS['al_on_destroy'], count=40000000)
+        fired(m, 'ar_on_fg', count=400000000)
+        expect(A.split_names(m) == stock, f'{view!r}: the Artists list underneath scrolls through the same rows ({A.split_names(m)})')
+    m = A.sect_machine(songs, setting=b'0\n', groups=A.LAMBKIN_GROUPS)
+    m.class_lists[O['CLASS_ARTISTS']].append(A.artist_rec(m, 'graham lambkin', 99))
+    fired(m, 'ar_on_fg', count=400000000)
+    m = sect_open(m, 'The Shadow Ring')
+    sect_tap(m, 'graham lambkin')
+    m.mode = 0; m.played = None; m.calls = []
+    m.click('btn_play', count=900000000)
+    got = [c[3] for c in m.calls if c[0] == 'loadAlbumList' and c[1] == O['CLASS_ARTISTS']]
+    expect(got == ['graham lambkin'], f'a member with a stock row keeps it: Play runs the stock queries on that row ({got})')
+
+
+def sections_cache_tests(ctx):
+    """A foreground on the artist page by sections makes them again only when an input changed (groups.txt, the labels table, Split Artists, the library's albums); one that cannot read
+    the library keeps the page; Back after a member's tile returns to where the group's page was scrolled."""
+    expect = ctx.expect
+    A = sibling('artists')
+    built = lambda m: len([c for c in m.calls if c[0] == 'as_sections'])
+    heads = lambda m: [t for y, sty, t, x in sect_flow(m) if sty == 'label_hdr']
+    want = [s for s, _ in SECT_LAMBKIN]
+    for view in (b'1\n', b'0\n'):
+        m = sect_open(A.lambkin_machine(), 'Graham Lambkin', view=view)
+        m.watch[PSYMS['as_sections']] = 'as_sections'
+        m.db = {A.GR_FILE: [1, 0, len(A.LAMBKIN_GROUPS)], A.LB_TABLE: [1, 0, len(m.fs[A.LB_TABLE])]}
+        expect(heads(m) == want, f'{view!r}: (the page shown: {heads(m)})')
+        m.calls = []; fired(m, 'al_on_fg', count=400000000)
+        expect(built(m) == 1, f'{view!r}: (the first foreground: the labels table now stat\'s, made again: {built(m)})')
+        m.calls = []; fired(m, 'al_on_fg', count=400000000); fired(m, 'al_on_fg', count=400000000)
+        expect(built(m) == 0 and heads(m) == want, f'{view!r}: nothing changed: two foregrounds make no sections ({built(m)})')
+        # groups.txt changed: the alias goes, Kye Record with it
+        text = b'The Shadow Ring: Graham Lambkin; Tim Goss; Darren Harris\n'
+        m.fs[A.GR_FILE] = text; m.db = dict(m.db); m.db[A.GR_FILE] = [2, 0, len(text)]
+        m.calls = []; fired(m, 'al_on_fg', count=400000000)
+        expect(built(m) == 1 and heads(m) == want[:-1], f'{view!r}: a new groups.txt: made again, no Also known as ({built(m)}, {heads(m)})')
+        m.calls = []; fired(m, 'al_on_fg', count=400000000)
+        expect(built(m) == 0, f'{view!r}: and kept at the next foreground')
+        # the labels table rewritten (the Home pass): made again
+        m.db = dict(m.db); m.db[A.LB_TABLE] = [3, 0, len(m.fs[A.LB_TABLE])]
+        m.calls = []; fired(m, 'al_on_fg', count=400000000)
+        expect(built(m) == 1, f'{view!r}: a new labels table: made again ({built(m)})')
+        # Split Artists changed: made again (only ";" split: "A & B" is not his)
+        m.fs[A.SPLIT_FILE] = b'm1\n'
+        m.calls = []; fired(m, 'al_on_fg', count=400000000)
+        sty = 'label_grid_title' if view == b'1\n' else 'label_row_title'
+        expect(built(m) == 1 and 'Duo Record' not in [t for y, s, t, x in sect_flow(m) if s == sty], f'{view!r}: a new Split Artists setting: made again ({built(m)})')
+        # the library cannot be read: the page is kept, its rows still open their albums
+        m.calls = []; m.deque_fail = True; fired(m, 'al_on_fg', count=400000000); m.deque_fail = False
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        calls = sect_tap(m, 'Jazz Comp')
+        expect(built(m) == 0 and heads(m) == want[:-1] and sect_opens(calls, lib_row(m, 'Jazz Comp')), f'{view!r}: a failed library read keeps the sections and their rows ({heads(m)})')
+    # Back after a member's tile: the group's page where it was
+    songs = [('Mem A', 'Solo A', 'a', 2000), ('Mem B', 'Solo B', 'b', 2001)] + [('Big Band', f'Band {i:02}', 't', 1990 + i) for i in range(16)]
+    for view in (b'1\n', b'0\n'):
+        m = sect_open(A.sect_machine(songs, groups=b'Big Band: Mem A; Mem B\n'), 'Big Band', view=view)
+        scroll_to(m, 10 ** 6); low = scroll_of(m)
+        y = next(y for y, s, t, x in sect_flow(m) if t == 'Mem B' and s != 'label_hdr')
+        x = next(x for yy, s, t, x in sect_flow(m) if t == 'Mem B' and s != 'label_hdr')
+        top = y - (COVER + TGAP if view == b'1\n' else TY)
+        off = max(1, top - 20)
+        scroll_to(m, off); off = scroll_of(m)
+        yy = SCREEN_Y0 + top - off + 10
+        m.calls = []; m.touch('down', x + 10, yy, 1000, fn='al_on_down'); m.touch('up', x + 10, yy, 1080, fn='al_on_up', count=400000000)
+        title = [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['al_title']]
+        expect(title[-1:] == ['Mem B'] and scroll_of(m) == 0, f'{view!r}: the member\'s page from its top ({title[-1:]}, {scroll_of(m)})')
+        m.calls = []; m.click('btn_return', count=400000000)
+        expect(off > 0 and low > off and scroll_of(m) == off, f'{view!r}: Back: the group\'s page scrolled where it was ({scroll_of(m)}, {off})')
+
+
+def label_hop_tests(ctx):
+    """albums_show_label (an album page's label tap) with our Albums page open under it: the single window swaps in place onto the label's albums (the view it showed, with its scroll, kept for
+    Back), the album page closes so the label is on top; Back returns where it was. From all albums, a sectioned artist page and another label; the same label only closes the album page; the
+    back stack keeps the last four, shared with the Members hops; the page closed: albums_open_label's new window."""
+    expect = ctx.expect
+    A = sibling('artists')
+    songs = [('Mem A', 'Solo A', 'a', 2000), ('Mem B', 'Solo B', 'b', 2001)] + [('Big Band', f'Band {i:02}', 't', 1990 + i) for i in range(16)]
+    lib = lambda i: f'/mnt/mmc/Lib/{i}.flac'
+    KYE, BLUE = ['Band 01', 'Solo A', 'Solo B'], ['Band 00']   # (an album's label is its first track's: Lib/0, Lib/1 and Lib/3 Kye Records, Lib/2 Blue Note)
+
+    def machine(pills=True):
+        m = A.sect_machine(songs, groups=b'Big Band: Mem A; Mem B\n')
+        m.fs[A.LB_TABLE] = A.label_table([(lib(0), 1, 1), (lib(1), 1, 1), (lib(2), 1, 2), (lib(3), 1, 1)], ['Kye Records', 'Blue Note'])
+        if pills:
+            for w in ('btn_play', 'btn_shuffle', 'al_name'): Machine.widget(m, w)
+        return m
+
+    def all_open(view=b'1\n'):
+        m = machine(); m.fs[ALBUMS_FILE] = view; m.strings = {'local_allsong': 'All Songs'}; page_tree(m)
+        m.calls = []; m.call(PSYMS['albums_open'], count=400000000)
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        return m
+
+    def show(m, name, over):
+        m.calls = []
+        r = m.call(PSYMS['albums_show_label'], a0=m.cstr(name), a1=over, count=400000000)
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        return r if r < 1 << 31 else r - (1 << 32), list(m.calls)
+
+    def title(m): return [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['al_title']][-1:]
+    def tiles(m):
+        sty = 'label_grid_title' if m.fs[ALBUMS_FILE] == b'1\n' else 'label_row_title'
+        return [t for y, s, t, x in sect_flow(m) if s == sty]
+    def back(m):
+        m.calls = []; m.click('btn_return', count=400000000)
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        return 'left' if [c for c in m.calls if c[0] in ('navigator_back', 'window_close')] else (title(m) or ['-'])[0]
+    def search_row(m):
+        m.click('btn_more'); r = vis(m, 'vs_item6'); m.click('vs_scrim')
+        return r
+    def label_view(m, name, want, what):
+        top = scroll_of(m)
+        expect(top == 0 and sorted(tiles(m)) == want and vis(m, 'btn_coverflow') == (0, 0) and search_row(m) == (0, 0),
+               f'{what}: {name}\'s albums from the top, no Cover Flow button, no Search row ({top}, {tiles(m)}, {vis(m, "btn_coverflow")}, {search_row(m)})')
+
+    for view in (b'1\n', b'0\n'):
+        # all albums, scrolled: the label's albums in place, the album page closed over it; Back: all albums where they were
+        m = all_open(view)
+        over = m.alloc(0x80)
+        scroll_to(m, 10 ** 6); scroll_to(m, scroll_of(m) // 2); off = scroll_of(m)
+        r, calls = show(m, 'Kye Records', over)
+        expect(r == 0 and ('window_manager_switch_to', over, m.window, 0) in calls and ('window_close', over) in calls and ('window_open', 'm1plus_albums') not in calls,
+               f'{view!r}: all albums: the window swaps in place, brought over the album page, which closes ({r}, {[c for c in calls if c[0].startswith("window")]})')
+        expect(title(m) == ['Kye Records'], f'{view!r}: the label is the title ({title(m)})')
+        label_view(m, 'Kye Records', KYE, f'{view!r}: from all albums')
+        expect(vis(m, 'btn_play') == (0, 0) and vis(m, 'btn_shuffle') == (0, 0), f'{view!r}: no pills on the label\'s page')
+        reads = lambda m: [c for c in m.calls if c == ('loadLocalClassList', O['CLASS_ALBUMS'])]
+        m.calls = []; fired(m, 'al_on_fg', count=400000000)
+        expect(not reads(m), f'{view!r}: the swap\'s own foreground reads nothing again')
+        m.calls = []; fired(m, 'al_on_fg', count=400000000)
+        expect(len(reads(m)) == 1 and sorted(tiles(m)) == KYE, f'{view!r}: a later foreground reads the label\'s albums again, as on its own page ({len(reads(m))})')
+        calls = sect_tap(m, 'Solo B')
+        expect(sect_opens(calls, lib_row(m, 'Solo B')), f'{view!r}: an album of the label opens its library row')
+        expect(back(m) == 'Albums' and scroll_of(m) == off and off > 0, f'{view!r}: Back: all albums where they were scrolled ({scroll_of(m)}, {off})')
+        expect(vis(m, 'btn_coverflow') == (1, 1) and search_row(m) == (1, 1) and len(tiles(m)) == 18, f'{view!r}: the Cover Flow button and the Search row again, every album')
+        expect(back(m) == 'left', f'{view!r}: the next Back leaves the page')
+
+        # a sectioned artist page, scrolled: the label; Back: the artist's sections, pills and header where they were
+        m = sect_open(machine(), 'Big Band', view=view)
+        over = m.alloc(0x80)
+        scroll_to(m, 10 ** 6); scroll_to(m, scroll_of(m) // 2); off = scroll_of(m)
+        r, calls = show(m, 'Kye Records', over)
+        expect(r == 0 and ('window_manager_switch_to', over, m.window, 0) in calls and title(m) == ['Kye Records'], f'{view!r}: from an artist: the label in place ({title(m)})')
+        label_view(m, 'Kye Records', KYE, f'{view!r}: from an artist')
+        expect(vis(m, 'btn_play') == (0, 0) and vis(m, 'al_name') == (0, 0) and vis(m, 'al_title') == (1, 1), f'{view!r}: no pills or name header, the large title')
+        expect(back(m) == 'Big Band' and scroll_of(m) == off and off > 0, f'{view!r}: Back: the artist where he was scrolled ({scroll_of(m)}, {off})')
+        expect(tiles(m)[:2] == ['Mem A', 'Mem B'] and vis(m, 'btn_play') == (1, 1) and vis(m, 'al_name') == (1, 1) and vis(m, 'al_title') == (0, 0) and vis(m, 'btn_coverflow') == (1, 1),
+               f'{view!r}: his sections, pills and name header again ({tiles(m)[:2]})')
+        calls = sect_tap(m, 'Band 03')
+        expect(sect_opens(calls, lib_row(m, 'Band 03')), f'{view!r}: his albums open their library rows again')
+        expect(back(m) == 'left', f'{view!r}: then Back leaves')
+
+    # one label to another; the same label (case aside) only closes the album page
+    m = all_open()
+    over = m.alloc(0x80)
+    show(m, 'Kye Records', over); scroll_to(m, 10 ** 6); koff = scroll_of(m)
+    r, calls = show(m, 'Blue Note', over)
+    expect(r == 0 and title(m) == ['Blue Note'] and ('window_close', over) in calls, f'label to label: the other label in place ({title(m)})')
+    label_view(m, 'Blue Note', BLUE, 'label to label')
+    r, calls = show(m, 'BLUE NOTE', over)
+    expect(r == 0 and ('window_close', over) in calls and ('window_manager_switch_to', over, m.window, 0) in calls and not title(m) and count_of(m, 'loadLocalClassList') == 0,
+           f'the same label: the album page closes, the page stays as it is ({title(m)})')
+    out = [back(m)]; out.append(scroll_of(m)); out += [back(m), back(m)]
+    expect(out == ['Kye Records', koff, 'Albums', 'left'], f'Back: the first label where it was, all albums, then out; the same label pushed nothing ({out}, {koff})')
+
+    # five hops keep the last four
+    m = all_open()
+    over = m.alloc(0x80)
+    for name in ('Kye Records', 'Blue Note', 'Kye Records', 'Blue Note', 'Kye Records'):
+        show(m, name, over)
+    out = [back(m) for _ in range(5)]
+    expect(out == ['Blue Note', 'Kye Records', 'Blue Note', 'Kye Records', 'left'], f'five hops: Back walks the last four, all albums (the oldest) dropped ({out})')
+
+    # Members and labels share the stack, both ways
+    m = sect_open(machine(), 'Big Band')
+    over = m.alloc(0x80)
+    sect_tap(m, 'Mem B')
+    show(m, 'Kye Records', over)
+    out = [back(m) for _ in range(3)]
+    expect(out == ['Mem B', 'Big Band', 'left'], f'member, then label: Back walks both ({out})')
+    m = sect_open(machine(), 'Big Band')
+    over = m.alloc(0x80)
+    show(m, 'Kye Records', over)
+    out = [back(m)]
+    sect_tap(m, 'Mem A')
+    out += [title(m)[0]] + [back(m) for _ in range(2)]
+    expect(out == ['Big Band', 'Mem A', 'Big Band', 'left'], f'label, Back, then a member: Back walks the members as before ({out})')
+
+    # the page is not open: albums_open_label's window, nothing restacked or closed
+    m = machine()
+    m.fs[ALBUMS_FILE] = b'1\n'; m.strings = {'local_allsong': 'All Songs'}; page_tree(m)
+    over = m.alloc(0x80)
+    r, calls = show(m, 'Kye Records', over)
+    expect(r == 0 and ('window_open', 'm1plus_albums') in calls and not [c for c in calls if c[0] in ('window_manager_switch_to', 'window_close')] and title(m) == ['Kye Records'],
+           f'the page closed: a new label page, nothing restacked ({r})')
+    r, calls = show(m, '', over)
+    expect(r == -1 and not [c for c in calls if c[0] in ('window_manager_switch_to', 'window_close')], f'an empty name: nothing ({r})')
+
+
+def artist_hop_tests(ctx):
+    """albums_show_artist (an album page's artist tap): Split Artists on, the name's split row; off or in the Album Artists view, the library's row of that name (none: nothing). Our open page swaps
+    in place onto the artist (Back returns where it was) and the album page closes; the artist shown already only closes it; the page closed: a new artist page."""
+    expect = ctx.expect
+    A = sibling('artists')
+    songs = [('Mem A', 'Solo A', 'a', 2000), ('Mem B', 'Solo B', 'b', 2001), ('Mem A; Mem B', 'Duo', 'd', 2002)] + [('Big Band', f'Band {i:02}', 't', 1990 + i) for i in range(16)]
+
+    def machine(setting=b'1\n'):
+        m = A.sect_machine(songs, setting=setting, groups=b'Big Band: Mem A; Mem B\n')
+        for w in ('btn_play', 'btn_shuffle', 'al_name'): Machine.widget(m, w)
+        return m
+
+    def all_open(setting=b'1\n', view=b'1\n'):
+        m = machine(setting); m.fs[ALBUMS_FILE] = view; m.strings = {'local_allsong': 'All Songs'}; page_tree(m)
+        m.calls = []; m.call(PSYMS['albums_open'], count=400000000)
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        return m
+
+    def show(m, name, over):
+        m.calls = []
+        r = m.call(PSYMS['albums_show_artist'], a0=m.cstr(name), a1=over, count=400000000)
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        return r if r < 1 << 31 else r - (1 << 32), list(m.calls)
+
+    def title(m): return [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets['al_title']][-1:]
+    def tiles(m):
+        sty = 'label_grid_title' if m.fs[ALBUMS_FILE] == b'1\n' else 'label_row_title'
+        return [t for y, s, t, x in sect_flow(m) if s == sty]
+    def back(m):
+        m.calls = []; m.click('btn_return', count=400000000)
+        m.canvas = m.alloc(0x80); m.oy_canvas = m.canvas
+        return 'left' if [c for c in m.calls if c[0] in ('navigator_back', 'window_close')] else (title(m) or ['-'])[0]
+    restack = lambda calls: [c for c in calls if c[0] in ('window_manager_switch_to', 'window_close')]
+
+    for view in (b'1\n', b'0\n'):
+        # Split on, all albums scrolled: the split artist in place by sections, the album page closed; Back: all albums where they were
+        m = all_open(view=view)
+        over = m.alloc(0x80)
+        scroll_to(m, 10 ** 6); scroll_to(m, scroll_of(m) // 2); off = scroll_of(m)
+        r, calls = show(m, 'Mem A', over)
+        expect(r == 0 and ('window_manager_switch_to', over, m.window, 0) in calls and ('window_close', over) in calls and ('window_open', 'm1plus_albums') not in calls,
+               f'{view!r}: all albums: the window swaps in place, brought over the album page, which closes ({r}, {restack(calls)})')
+        nm = title(m); t = tiles(m)
+        expect(nm == ['Mem A'] and 'Solo A' in t and 'Duo' in t and 'Solo B' not in t and vis(m, 'btn_play') == (1, 1) and vis(m, 'al_name') == (1, 1),
+               f'{view!r}: Mem A\'s split page: his album and the duo\'s, by sections, pills and name header ({nm}, {t})')
+        # the same artist (case aside) only closes the album page
+        r, calls = show(m, 'MEM A', over)
+        expect(r == 0 and ('window_close', over) in calls and not title(m) and count_of(m, 'loadLocalClassList') == 0, f'{view!r}: the same artist: the album page closes, nothing read ({title(m)})')
+        expect(back(m) == 'Albums' and scroll_of(m) == off and off > 0, f'{view!r}: Back: all albums where they were scrolled ({scroll_of(m)}, {off})')
+        expect(len(tiles(m)) == 19 and back(m) == 'left', f'{view!r}: every album, then Back leaves')
+
+    # artist to artist, then Back walks both
+    m = all_open()
+    over = m.alloc(0x80)
+    show(m, 'Mem A', over)
+    r, calls = show(m, 'Mem B', over)
+    nm = title(m)
+    expect(r == 0 and nm == ['Mem B'] and 'Solo B' in tiles(m), f'artist to artist: the other artist in place ({nm})')
+    out = [back(m) for _ in range(3)]
+    expect(out == ['Mem A', 'Albums', 'left'], f'Back walks both artists, then all albums ({out})')
+
+    # Split off: the library's row of the whole field; a name with no row: nothing
+    m = all_open(setting=b'0\n')
+    over = m.alloc(0x80)
+    r, calls = show(m, 'Mem A; Mem B', over)
+    nm = title(m); t = tiles(m)
+    s = machine(b'0\n'); fired(s, 'ar_on_fg', count=400000000)   # (the Artists page read again: the stock rows)
+    want = tiles(sect_open(s, 'Mem A; Mem B'))
+    expect(r == 0 and nm == ['Mem A; Mem B'] and t == want and ('window_close', over) in calls, f'Split off: the stock row of the field, as its Artists row shows it ({r}, {nm}, {t}, {want})')
+    r, calls = show(m, 'Nobody', over)
+    expect(r == -1 and not restack(calls) and not title(m), f'Split off: no such row: nothing, the album page stays ({r}, {restack(calls)})')
+    expect(back(m) == 'Albums', 'Split off: Back returns to all albums')
+
+    # the Album Artists view: the library's row though Split Artists is on
+    m = all_open()
+    m.setword(pod.DATA['ARTIST_TYPE'][0], 1); m.album_artists = []
+    over = m.alloc(0x80)
+    r, calls = show(m, 'Mem A; Mem B', over)
+    nm = title(m); t = tiles(m)
+    expect(r == 0 and nm == ['Mem A; Mem B'], f'Album Artists: the stock row of the field ({r}, {nm}, {t})')
+    r, calls = show(m, 'Mem A', over)
+    nm = title(m); t = tiles(m)
+    expect(r == 0 and nm == ['Mem A'] and 'Duo' not in t, f'Album Artists: a stock row by name, not the split one ({r}, {nm}, {t})')
+
+    # the page closed: a new artist page, nothing restacked; an empty name: nothing
+    for setting, name in ((b'1\n', 'Mem B'), (b'0\n', 'Mem B')):
+        m = machine(setting)
+        m.fs[ALBUMS_FILE] = b'1\n'; m.strings = {'local_allsong': 'All Songs'}; page_tree(m)
+        over = m.alloc(0x80)
+        r, calls = show(m, name, over)
+        nm = title(m)
+        expect(r == 0 and ('window_open', 'm1plus_albums') in calls and not restack(calls) and nm == [name] and 'Solo B' in tiles(m),
+               f'{setting!r}: the page closed: a new artist page, nothing restacked ({r}, {nm})')
+    r, calls = show(m, '', over)
+    expect(r == -1 and not restack(calls), f'an empty name: nothing ({r})')
+    # the page closed and its asset not ours: the new page backs out (-2, as albums_open_artist), no Cover Flow over it, the album page stays
+    m = machine(); m.fs[ALBUMS_FILE] = b'1\n'; m.strings = {'local_allsong': 'All Songs'}; page_tree(m); del m.widgets['label_row_sub']
+    over = m.alloc(0x80)
+    r, calls = show(m, 'Mem B', over)
+    expect(r == -2 and ('navigator_back',) in [c[:1] for c in calls] and not restack(calls) and [c[1] for c in calls if c[0] == 'window_open'] == ['m1plus_albums'],
+           f'an asset that is not ours: -2, the page backs out, nothing else opens, the album page stays ({r}, {[c for c in calls if c[0] == "window_open"]})')
+
+
+SECTIONS = [layout_tests, taps_list_tests, toggle_tests, stock_widget_tests, background_build_tests, foreground_loader_tests, reread_tests, card_asset_tests, sort_card_tests, reverse_tests, title_tests, az_tests, years_tests, year_grid_tests, src_tests, loading_tests, nextalbum_tests,
+            sections_grid_tests, sections_list_tests, sections_artist_line_tests, album_artist_tests, sections_plain_tests, sections_tap_tests, sections_widgets_tests,
+            sections_order_tests, sections_cover_tests, sections_nextalbum_tests, sections_members_only_tests, sections_members_off_tests, sections_cache_tests, label_hop_tests, artist_hop_tests]   # tools/check.py runs each as its own task

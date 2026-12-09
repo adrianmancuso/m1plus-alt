@@ -3,7 +3,9 @@
 `patch/net.c` and `patch/net.h` run one HTTP request. They are the only code of the payload that
 makes, sets up, runs and frees a libcurl easy handle. Podcasts and the jobs of its worker
 (`patch/pcnet.c`), the radio (`patch/radio.c`) and Subsonic (`patch/sbnet.c`) fill a `net_req_t`
-and call `net_perform` on their own thread.
+and call `net_perform` on their own thread. A request with a body sets `post` and `post_len`
+(not copied; it must live until `net_perform` returns); Play On's SOAP calls do. Play On also has
+its own sockets, outside libcurl: the media server and SSDP discovery ([cast](cast.md)).
 
 The firmware imports libcurl's easy interface only (no multi handle), so a request blocks its
 thread and two requests at once mean two threads.
@@ -76,7 +78,7 @@ stops only the kinds it starts: `pn_cancel(kinds)` sets the flag when the runnin
 |---|---|---|
 | `PN_K_REFRESH` | refresh, import | the Podcasts refresh dialog (Cancel, the page closing under it) |
 | `PN_K_PODCASTS` | search, preview, chart, archive | the Podcasts page (leaving a level, a new query, the page closing) |
-| `PN_K_ART` | lookup, save | Find Cover & Lyrics / Find Artist Photo |
+| `PN_K_ART` | lookup, save | Find Cover & Lyrics |
 | `PN_K_UPDATE` | check, download | Software Update |
 | `PN_K_EQ` | AutoEq list and preset | the AutoEq page |
 | `PN_K_BOOKS` | LibriVox catalog (Popular, a search, the pictures) and a book's parts (the preview) | the Audiobooks page (leaving the LibriVox level, a new search, the page closing) |

@@ -110,6 +110,7 @@ static struct {
         cp; /* a source's cover was asked for and is not there yet: the shared cover poll (patch/libsrc.c ls_cover_poll) */
     void *spin; /* a source's page: the loading spinner (se_spin) */
     int titles; /* search_titles_open: the matcher is held for the Podcasts page's in-show search (no page of ours) */
+    int lbheld; /* the library's page: the labels table is held for the album rows' artists (labels.h lb_album_artist) */
 } se __attribute__((section(".scratch")));
 
 static void se_redraw(void) { grid_sv_redraw(se.sv); }
@@ -891,8 +892,9 @@ se_artist_cover(const char *name) { /* an artist's picture: the cover of the fir
 static void se_prep(grid_tile_t *t, int r) {
     const se_row_t *w = &se.rows[r];
     void *rec = deque_at(se.lists[w->kind], w->idx);
-    char sub[160];
+    char sub[160], aa[LB_ALBUM_ARTIST];
     const char *a = cc_str(rec, REC_ARTIST), *title = cc_str(rec, REC_TITLE);
+    if (w->kind == SE_ALBUM && se.lbheld) a = lb_album_artist(rec, aa, sizeof aa); /* the album's artist */
     switch (w->kind) {
     case SE_ARTIST:
         snprintf(sub, sizeof sub, "%s", TR("Artist"));
@@ -1411,6 +1413,7 @@ static int se_on_destroy(void *ctx, void *e) {
     if (se.chev) bitmap_destroy(se.chev);
     if (se.cross) bitmap_destroy(se.cross);
     free(se.rows);
+    if (se.lbheld) lb_release();
     memset(&se, 0, sizeof se);
     return RET_OK;
 }
@@ -1431,6 +1434,7 @@ static int se_open(int scope, const lib_src_t *src) {
         return -1;
     }
     widget_on(se.win, EVT_DESTROY, se_on_destroy, (void *)0);
+    if (!src) lb_acquire(), se.lbheld = 1; /* the album rows' artists (released with the page) */
     m1_bind(se.win, "btn_return", m1_on_back, (void *)0);
     se.list = widget_lookup(se.win, "se_listview", 1);
     se.sv = widget_lookup(se.win, "se_scrollview", 1);

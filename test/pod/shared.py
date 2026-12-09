@@ -131,6 +131,7 @@ def tone_cache_tests(expect):
 def cover_flow_tests(expect):
     # the artist's Cover Flow starts on its first album; the main one keeps its last album
     m = artists_machine(); m.load_image = 0; m.stock_songlist = True
+    m.setword(pod.DATA['ARTIST_TYPE'][0], 1); m.album_artists = []   # (Album Artists: the flat shelf of the stock artist query, test/pod/artists.py flat)
     m.call(PSYMS['artists_open'], count=5000000)
     artists_tap(m, 0)
     expect(shelf_value(m) == 0,

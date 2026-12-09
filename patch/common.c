@@ -189,6 +189,24 @@ int m1_artist_split(const char *field, m1_artist_span *out, int max, const m1_sp
     return (int)n;
 }
 
+/* The artist key (common.h): the name trimmed, ASCII case folded, a leading "The " dropped, then cc_fnv (never 0). The values name groups' rules and sections: never change what a caller gets. */
+unsigned m1_artist_key(const char *name) {
+    char b[260];
+    unsigned n = 0, s = 0, h;
+    if (!name) return 0;
+    while (*name == ' ' || *name == '\t') ++name;
+    for (; *name && n < sizeof b - 1; ++name) b[n++] = (char)m1_lower((unsigned char)*name);
+    while (n && (b[n - 1] == ' ' || b[n - 1] == '\t')) --n;
+    b[n] = 0;
+    if (n > 4 && b[0] == 't' && b[1] == 'h' && b[2] == 'e' && b[3] == ' ') {
+        s = 4;
+        while (b[s] == ' ' || b[s] == '\t') ++s;
+    }
+    if (!b[s]) return 0;
+    h = cc_fnv(FNV_SEED, b + s);
+    return h | !h;
+}
+
 /* A widget's text as UTF-8 in buf (size bytes, never written past): stock widget_get_text_utf8 ignores its size for a wide text (tk_utf8_from_utf16 at 0x70e790 overwrites
  * its out_size argument before reading it, counts the whole encoding and writes all of it), so a long lyric line or tag overran the caller's stack buffer. This reads the wide
  * text (widget_get_text) and encodes it here: a text that does not fit is cut at a character boundary, buf is always NUL terminated (size >= 1). Returns the length the whole
@@ -557,21 +575,76 @@ __attribute__((noinline)) void m1_corner_fill(unsigned char *tab, unsigned r) {
         }
 }
 
+unsigned m1_under(void) { return pal_under(); }
+
+unsigned m1_mix_under(unsigned c, unsigned u, unsigned keep) {
+    unsigned out = 0, s;
+    for (s = 0; s < 24; s += 8) out |= ((c >> s & 255) * keep + (u >> s & 255) * (255 - keep)) / 255 << s;
+    return out;
+}
+
+__attribute__((noinline)) unsigned m1_shade_under(unsigned ink, unsigned u, unsigned y, unsigned a_top, unsigned a_bot,
+                                                  unsigned rows) {
+    return pal_not_role(m1_mix_under(ink, u, 255 - m1_alpha(y, a_top, a_bot, rows)));
+}
+
+/* The page under the corners is the window's colour, mapped, under the gradient's black, mapped (a fade the image hook turns into the paper): m1_shade_under. With the palette off
+ * that is m1_shade's colour, as before. */
 __attribute__((noinline)) void m1_corners(void *canvas, const unsigned char *tab, unsigned r, unsigned side,
                                           unsigned color, int row0, unsigned a_top, unsigned a_bot, unsigned rows) {
-    unsigned k, x, y;
+    unsigned k, x, y, ink = ui_ink(0xff000000u | color) & 0xffffffu, u = m1_under();
     for (k = 0; k < 4; ++k)
         for (y = 0; y < r; ++y) {
             unsigned ly = k & 2 ? side - 1 - y : y;
             int row = row0 + (int)ly;
-            unsigned shade = m1_shade(color, row < 0 ? 0 : (unsigned)row, a_top, a_bot, rows);
+            unsigned shade = m1_shade_under(ink, u, row < 0 ? 0 : (unsigned)row, a_top, a_bot, rows);
             for (x = 0; x < r; ++x) {
                 unsigned a = tab[y * r + x];
                 if (!a) continue;
-                ui_fill_color(canvas, shade | a << 24);
+                canvas_set_fill_color(canvas, shade | a << 24);
                 canvas_fill_rect(canvas, k & 1 ? side - 1 - x : x, ly, 1, 1);
             }
         }
+}
+
+#define M1_DIV255(t) (((t) + 1 + ((t) >> 8)) >> 8) /* t / 255 rounded, exact for every t up to 255 * 255 */
+
+/* The pixel of corner k at (x, y) of a w x h picture. */
+static unsigned *m1_corner_px(unsigned *px, unsigned w, unsigned h, unsigned k, unsigned x, unsigned y) {
+    return px + (k & 2 ? h - 1 - y : y) * w + (k & 1 ? w - 1 - x : x);
+}
+
+void m1_round_into(unsigned *px, unsigned w, unsigned h, const unsigned char *tab, unsigned r, unsigned u) {
+    unsigned k, x, y, s, a, v, *p;
+    for (k = 0; r && k < 4; ++k)
+        for (y = 0; y < r; ++y)
+            for (x = 0; x < r; ++x) {
+                if (!tab[y * r + x]) continue;
+                p = m1_corner_px(px, w, h, k, x, y), a = 255u - tab[y * r + x], v = 0xff000000u;
+                for (s = 0; s < 24; s += 8) {
+                    unsigned c = M1_DIV255((*p >> s & 255) * a) + M1_DIV255((u >> s & 255) * (255 - a));
+                    v |= (c > 255 ? 255 : c) << s;
+                }
+                *p = v;
+            }
+}
+
+void m1_round_move(unsigned *px, unsigned w, unsigned h, const unsigned char *tab, unsigned r, unsigned from,
+                   unsigned to) {
+    unsigned k, x, y, s, v, *p;
+    for (k = 0; r && from != to && k < 4; ++k)
+        for (y = 0; y < r; ++y)
+            for (x = 0; x < r; ++x) {
+                int out = tab[y * r + x], c;
+                if (!out) continue;
+                p = m1_corner_px(px, w, h, k, x, y), v = 0xff000000u;
+                for (s = 0; s < 24; s += 8) {
+                    c = (int)(*p >> s & 255) - (int)M1_DIV255((from >> s & 255) * (unsigned)out) +
+                        (int)M1_DIV255((to >> s & 255) * (unsigned)out);
+                    v |= (unsigned)(c < 0 ? 0 : c > 255 ? 255 : c) << s;
+                }
+                *p = v;
+            }
 }
 
 int m1_text_w(void *w, const unsigned *t) { return (int)(widget_measure_text(w, t) + 0.999f); }

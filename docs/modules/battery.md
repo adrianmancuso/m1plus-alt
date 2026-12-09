@@ -38,25 +38,28 @@ fill stays inside the outline.
 
 ## The percentage
 
-**Setting:** Settings > Battery > **Battery Percentage**, a switch, **off by default**,
-`/mnt/data/m1plus/battery-percentage` (`1` on; missing or anything else off; [settings](settings.md)).
-On, the status bar shows the AXP2101 fuel gauge's charge as a number just left of the outline, and
-the fill, the charging picture's fill and the pull-down's fill use the same value.
+**Setting:** Settings > Battery > **Percentage**, a value row opening the **Battery Percentage**
+picker: **Off** (the default), **Beside Icon** or **Number Only**, in
+`/mnt/data/m1plus/battery-percentage` (`1` Beside Icon, `2` Number Only; missing or anything else
+Off; [settings](settings.md)). Either on, the status bar shows the AXP2101 fuel gauge's charge as a
+number, and the fill, the charging picture's fill and the pull-down's fill use the same value.
+Beside Icon puts it just left of the outline; Number Only shows it alone ([below](#number-only)).
 
 **Hook.** Stock's `show_sysbar_face` (the status bar's 1 s timer) calls `get_battery_capacity`,
 drops the return value and draws from the global `power_capacity` the function leaves; the pull-down
 reads the same global. The hook replaces the `jalr` of that call with `bp_capacity`. **Stock's
 function runs first**, so its side effects (USB and charge state, power-option timers, RGB LED) are
-untouched. Then, if the setting is on, `/mnt/mmc/m1plus-off` is absent and
+untouched. Then, if the setting is not Off, `/mnt/mmc/m1plus-off` is absent and
 `/sys/class/power_supply/battery/capacity` is a plain integer 0..100 (one to three digits and at
 most one newline), the percentage is written to `power_capacity` and the label `pod_pct` shows
-`N%`. Otherwise stock's value stays and the label is hidden. The platform_init and power-off calls
+`N%`. Otherwise stock's value stays, the label is hidden and Number Only's look is undone. The platform_init and power-off calls
 stay stock.
 
 - **Charging:** stock adds 10 to `power_capacity` per call as a fill animation; with the setting on
   the real percentage replaces it every tick. The bolt picture stays stock's logic.
 - **Cost:** setting off, one `access` and a cached flag (read once from the 1-byte file; a hand edit
-  applies after a restart). On: one open/read/close of the gauge and three lookups per second. No
+  applies after a restart). On: one open/read/close of the gauge and three lookups per second;
+  Number Only adds a few compares (widgets are touched only when the look changes). No
   allocation, timer or thread. The hook first runs when the UI starts, not at boot.
 - **Accuracy** is the AXP2101's own estimate.
 
@@ -116,3 +119,25 @@ and by `bp_lock` at the page's init (`patch/lockscreen.c`, not with the kill swi
 is there in the first frame. The pull-down's `pod_pct_dd` is set the same way by `bp_pulldown` at the
 dialog's init (`patch/pulldown.c`, not with the kill switch). With the setting off or a bad gauge the
 label stays hidden.
+
+## Number Only
+
+The setting's `2`. In the status bar, the pull-down's bar and on the lock screen:
+
+- **Icons.** `img_battery` and `pgbar_battery` are hidden and insensitive (siblings of the right
+  group `view_bar_right`, or of `pod_pct_lk` in `view_timeinfo`; found from the label's parent).
+- **Place.** The right group moves from x 183 to 209 and `pod_pct_lk` from (252, 10) to (278, 10)
+  (`BP_ICONLESS_DX` 26), so the number ends at x 310 where the outline did.
+- **Colour.** Set through the label's `text_color` style (normal, disable and focused states; no
+  paint hook): green `#34C759` where stock draws `bar_charge` (its charging test: `power_ext`, the USB
+  state and flags, then `pmucharge_status` `0xa059e8` not 2 at `0x5452e4..0x5452f0`), red
+  `#FF1448` where it draws `bar_lowpower` (`power_capacity` 0 on that test, so at `BP_LOW` too; not
+  before the first tick has stored a reading, `bp.stored`), else the asset's white. On light pages (`pal_light`) the bar's and the pull-down's colour keeps
+  `AB_LABEL_DIM` % of each channel, like the album page's record label; the lock screen's is never
+  dimmed.
+- **State.** `bp.s[]` keeps, per surface, the label the look was applied to, whether the icons are
+  hidden and the colour set. Each part is written only when it changes; a new label (a reopened
+  page) starts from stock's look. `bp_pulldown` and `bp_lock` apply it at the page's init.
+- **Restore.** Off or Beside Icon chosen, `/mnt/mmc/m1plus-off` present, or an unreadable gauge:
+  the next tick shows the icons (visible and sensitive), returns the group and the lock label to
+  their stock places and the colour to white. Stock never changes these widgets itself.

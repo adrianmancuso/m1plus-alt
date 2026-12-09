@@ -1,14 +1,12 @@
 # Find Cover & Lyrics
 
-**Sources:** `patch/onlineart.c`, "Find Cover & Lyrics" in `patch/pcnet.c`, `patch/pcjson.c`,
-`patch/artistphoto.c`; page asset `ui/m1plus_onlineart.bin` (`build_onlineart_page` in
-`tools/pod_ui.py`). **Tests:** `test/pod/onlineart.py`, `test/pod/onlineartpage.py`,
+**Sources:** `patch/onlineart.c`, "Find Cover & Lyrics" in `patch/pcnet.c`, `patch/pcjson.c`;
+page asset `ui/m1plus_onlineart.bin` (`build_onlineart_page` in `tools/pod_ui.py`). **Tests:** `test/pod/onlineart.py`, `test/pod/onlineartpage.py`,
 `test/pod/playmore.py`. **Preview:** `tools/preview/preview_onlineart.py`. **Sources of data:**
-iTunes Search API and Deezer (covers), LRCLIB (lyrics), Deezer and NetEase (artist photos).
+iTunes Search API and Deezer (covers), LRCLIB (lyrics).
 
 An online lookup for the playing track: the album's cover from iTunes, then Deezer, and the
-lyrics from LRCLIB. From an artist's page the same page finds the artist's photo ("Artist
-photos" below). It is a row on page 2 of Now Playing's More sheet ([playmore](playmore.md)) and a
+lyrics from LRCLIB. It is a row on page 2 of Now Playing's More sheet ([playmore](playmore.md)) and a
 page of our own. Stock's hidden "Online search" row (Baidu / Kugou / NetEase over plain HTTP)
 stays hidden and unused. No hook of its own: the row is the More dialog hook's, the network is
 the Podcasts worker's libcurl client ([network](network.md)).
@@ -112,50 +110,13 @@ off. The user agent is `M1PlusMusic/1.0 (https://github.com/imfing/m1plus-mod)`.
   the page does what stock does after its own lyric download: `mclLoadExLyric()` (clears the
   lyric deque, reads the file; safe on the UI thread, `start_playqueue` runs it there) and
   `force_refreshflag` = 1, so Now Playing's next 500 ms tick rebuilds the `scroll_lrc` rows
-  (also from none to some). It then calls `ly_reload`, because the [lyrics page](lyrics.md)'s
+  (also from none to some). It then calls `ly_reload`, because the [lyrics engine](lyrics.md)'s
   row signature has no text and cannot see same-shaped replacement lyrics. A track change while the page is open skips the reload; a failed save does neither.
 - Scratch in `/mnt/mmc/.m1plus/art/` (thumbnails, `pick.src`, `full.*`, `l<n>.txt`) is removed by
   the next lookup and by the page's destroy when no worker runs.
 
 Stock limit, no hook: a track with embedded art keeps it on stock Now Playing, the lock screen
 and the stock album pages. Only our pages show the picked cover.
-
-## Artist photos (Find Artist Photo)
-
-The same page, worker and scratch files for an artist of the library: `onlineart_open_artist(name)`,
-reached from the "..." card of a library artist's page ([albums](albums.md); not on a
-composer's, a source's or Unknown Artist's page). It needs no playing track and never touches a
-track's cover, folder or lyrics.
-
-- **The page**: title **Artist Photo**, no chips; the artist's name stands in the chip row's
-  place. The list is the Covers grid of the photos found (500 px picture in the confirmation),
-  with two states of its own: "No Photos Found" and "Photo Service Busy" (with Try Again). The
-  confirmation names the service (`Deezer`, or NetEase, 网易云音乐 in Chinese). A tap opens the same confirmation with the pill **Use This
-  Photo** (**Replace Photo** when the artist has a picked photo). Nothing is written before the
-  pill.
-- **Deezer** (`pn_artist`, `api.deezer.com/search/artist?limit=25&q=<name>`): artists with no
-  picture of their own are left out. A 503 / 429 is the busy state. Offered: the artists of that very name first (`ap_key`
-  equality: case, surrounding white space and a leading "The " do not count), then at most
-  `PN_ARTIST_OTHER` 4 others, `PN_ARTIST_MAX` 6 in all; in each group the most followed first.
-  The others are kept because the same artist under another spelling or script (`Eason Chan`
-  for `陈奕迅`) is among them.
-- **NetEase Cloud Music** (`music.163.com/api/search/get?type=100&limit=10&s=<name>`), asked
-  after Deezer in the same job. It is the site's own search, not a documented service, so
-  everything about it fails quietly. Offered: its artists of the very name that have a picture,
-  at most `PN_ARTIST_NETEASE` 2; with none of that name, its first entry alone. Order on the
-  page: Deezer's of the very name, NetEase's, then Deezer's others. A service that fails while
-  the other answers is left out without a word.
-- **Why two services**: Deezer needs no key, takes one request and matches names across scripts
-  (周杰伦 finds Jay Chou), but misses some CJK artists; NetEase covers those. fanart.tv needs a
-  MusicBrainz id and an API key, TheAudioDB found nothing Deezer lacked, and Wikidata's pictures
-  are stage shots of any shape; the iTunes Search API has no artist pictures.
-- **No setting**: both services are always asked.
-- **The save** (`pn_artist_pick`, `ap_pick` in `patch/artistphoto.c`): writes the artist's cache
-  files (`a<key>-168.jpg`, `a<key>-44.jpg`, cropped square) and the `a<key>.pick` marker in
-  `/mnt/mmc/.m1plus/artists`, and bumps `ap_epoch` so the artist's page and the Artists list
-  show it when they come back. The save is whole or nothing (`PN_STORAGE`). The marker keeps
-  every automatic build off the artist ([artists](artists.md)). The photo is filed under the
-  name as the library has it.
 
 ## Pins and hooks
 

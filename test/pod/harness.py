@@ -32,6 +32,7 @@ STACK = 0x7ffe0000
 SCRATCH = 0x10000000
 HEAP = 0x40000000
 HEAP_SIZE = 0x4000000
+SPLIT_OFF = ('/mnt/data/m1plus/library-artist-split', b'0\n')   # every machine's Split Artists setting: off, so the stock-row tests keep the stock rows; split tests set or remove it
 
 
 def init(work):
@@ -351,7 +352,7 @@ class Machine:
     def malloc(self, n):
         rn = (n + 15) & ~15
         if self.reuse_heap and self.__dict__.setdefault('_free', {}).get(rn):
-            return self._free[rn].pop()
+            a = self._free[rn].pop(); self.__dict__.get('_freed', set()).discard(a); return a
         a = self.heap; self.heap = (self.heap + n + 15) & ~15
         assert self.heap < HEAP + HEAP_SIZE, 'emulated heap exhausted'
         if self.reuse_heap: self.__dict__.setdefault('_blocks', {})[a] = rn
@@ -640,6 +641,8 @@ class Machine:
                 if a0 in kids: kids.remove(a0)
         elif name == 'window_close':
             self.calls.append(('window_close', a0))
+        elif name == 'window_manager_switch_to':   # stock's restack (wm, the window left, the target, close): recorded (test/pod/playmore.py and pdtiles.py model the stack)
+            self.calls.append(('window_manager_switch_to', a1, a2, a3))
         elif name == 'widget_move':
             self.props[(a0, 'x')], self.props[(a0, 'y')] = a1, a2
             if self.mem_geometry: self.setword(a0, a1); self.setword(a0 + 4, a2)   # widget_t x, y @0, 4
@@ -1132,6 +1135,10 @@ class Machine:
             self.calls.append(('calloc', n, ret))
         elif name == 'free':
             self.calls.append(('free', a0))
+            if a0:   # a block freed again before any malloc handed it out anew: on the device a double free corrupts the heap (a later, unrelated crash)
+                freed = self.__dict__.setdefault('_freed', set())
+                if a0 in freed: raise AssertionError(f'free({a0:#x}) twice')
+                freed.add(a0)
             if self.reuse_heap and a0 in self.__dict__.get('_blocks', {}): self.__dict__.setdefault('_free', {}).setdefault(self._blocks[a0], []).append(a0)
         elif name == 'fopen':
             path, mode = self.read_cstr(a0), self.read_cstr(a1)
@@ -1406,6 +1413,7 @@ class Machine:
         callback), dbg ((type, text) pairs for the debug callback), eff, ip, redirects, verify, err and the times in microseconds (dns, conn, tls,
         first, total). The payload's write callback runs for every chunk and its debug callback for every line, inside this call."""
         o = self.curl[h]
+        if o.get(10015): o['post'] = bytes(self.u.mem_read(o[10015], o.get(60, 0)))   # a POST body (patch/net.c post / post_len): its bytes, for the scripted server
         r = {'rc': 0, 'code': 200, 'body': b'', 'chunk': 16384, 'dbg': [], 'eff': o[10002], 'ip': '93.184.216.34', 'redirects': 0, 'verify': 0, 'err': '',
              'dns': 1000, 'conn': 2000, 'tls': 3000, 'first': 4000, 'total': 5000, **(self.curl_site(o[10002], o) if self.curl_site else {'rc': 6})}
         for typ, text in r['dbg']:
@@ -1622,6 +1630,7 @@ class ListMachine(SelectMachine):
         super().__init__()
         self.wtext, self.measure = {}, lambda t: 8 * len(t)
         self.measure_w = None   # or a function (widget, text) -> width: the font differs per widget (the keyboard's field, pinyin label and candidates)
+        self.fs[SPLIT_OFF[0]] = SPLIT_OFF[1]   # the library pages' tests model the stock rows: Split Artists off unless a test sets or removes it (missing means on)
         self.handlers[pod.SCROLL_DONE] = 'stock_scroll_done'   # the stock scroll end handler (patch/scroll.c's): mocked, it clears wa
         for n in ('widget_get_text', 'widget_measure_text', 'widget_animator_destroy'):
             self.handlers[pod.FUNCTIONS[n][2]] = n

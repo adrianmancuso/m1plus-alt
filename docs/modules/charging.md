@@ -2,7 +2,7 @@
 
 **Sources:** `patch/charging.c`, `patch/charging.h`, `patch/battery.c`. **Tests:** `test/pod/charging.py`.
 
-Settings > **Battery** (with Battery Percentage, first on the page) > **Charge Limit** pauses charging at 80, 85, 90 or 95 %
+Settings > **Battery** (with Percentage, first on the page) > **Charge Limit** pauses charging at 80, 85, 90 or 95 %
 while the player runs; 100 % (the default) is no limit. Charging resumes 5 points lower.
 Powered-off charging and the status bar's charging picture stay stock's. The art and the
 percentage are in [battery](battery.md).

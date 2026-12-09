@@ -30,7 +30,10 @@ has 12 px corners. Existing widget names are kept.
 
 - Art page: `np_tint.png`, a black gradient with alpha 38..235 over the window tone.
 - Info page: `np_scrim.png`, 320 x 324 at y 8, alpha 128 in the centre, 36-row linear edges.
-- Lyrics page: `np_scrim_lyrics.png`, 320 x 332 at y 0, alpha 68, 44-row smoothstep edges.
+- Pages: the slide view holds the art page and the info page (`NPI_PAGE` 1); two page dots
+  (`max` 2) centred at 151,296. There is no lyrics page: `view_lyrics` (stock's lyric widgets,
+  `np_lyrics`, `np_scrim_lyrics.png`) is a hidden, insensitive child of `slide_view_view` so the
+  names stock looks up stay ([lyrics](lyrics.md)).
 - Decorative images and time labels are insensitive.
 - Mode and queue glyphs are `#C8C8C8` (repeat-off `#6E6E6E`).
 - The stock `slider_play` keeps its 30 px seek target and 6 px track (30% white track,

@@ -349,6 +349,7 @@
 #define AB_FOOT_PAD 18         /* the content ends this far under the line (14 + 20 + 18 = 52, the Songs page's count has the same) */
 #define AB_FOOT_R 10           /* the right margin */
 #define AB_FOOT_PX 15
+#define AB_LABEL_DIM 45        /* on a light page (pal_light: Light, a riso scheme by day) the record label's coloured fill keeps this % of each channel: 4.7:1 or more on the paper */
 #define REC_CUE_END 0x4c       /* the CUE track's end (loadSongList's twin of REC_CUE_START); the stock row shows a CUE track by its file name when either is set (@0x524c98) */
 /* Our Queue page (patch/queuepage.c, docs/modules/queue.md; ui/m1plus_queue.bin, tools/pod_ui.py build_queue_page, which reads this file and must equal it), in place of the stock
  * queue drawer. Window rows (the list is the whole window, QP_WIN_H, the glass Back floats over it): the playing track's QP_COVER px cover (QP_COVER_R corners cut in
@@ -531,7 +532,7 @@
 #define NPI_TITLE_LH 24
 #define NPI_TAP_PX 10
 #define NPI_FADE 16
-#define NPI_PAGE 2
+#define NPI_PAGE 1
 #define NP_SCRIM_Y 8
 #define NP_SCRIM_H 324
 #define NP_SCRIM_ALPHA 128

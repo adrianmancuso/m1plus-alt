@@ -15,16 +15,24 @@ class BM(Machine):
     COUNT = True   # the instruction count (icount) the cost tests read
 
 
-def machine(setting=b'1\n', gauge=b'87\n', labels=True, cap=STOCK_CAP, w=32):
-    """A machine with the status bar's label and the pull-down's twin (width w at +8, a parent at +0x44), the setting file, the gauge file and stock's capacity."""
+def machine(setting=b'1\n', gauge=b'87\n', labels=True, cap=STOCK_CAP, w=32, lock=False):
+    """A machine with the status bar's label and the pull-down's twin (width w at +8, a parent at +0x44: the right group, itself in a container with the battery outline and fill),
+    with lock=True the lock screen's label too (its parent the time block, the gauge beside it), the setting file, the gauge file and stock's capacity. m.surf[name]: the handles."""
     m = BM()
     m.mem_geometry = True
     m.stock_cap = cap
+    m.surf = {}
     if setting is not None: m.fs[FILE] = setting
     if gauge is not None: m.fs[GAUGE] = gauge
     if labels:
-        for name in (LABEL, LABEL_DD):
-            h = m.widget(name); m.setword(h + DEFS['BP_W_W'], w); m.setword(h + DEFS['BP_W_H'], 30); m.setword(h + DEFS['BP_W_PARENT'], 0x31000000)
+        for name in (LABEL, LABEL_DD) + ((LABEL_LK,) if lock else ()):
+            cont = m.alloc(0x80)
+            group = cont if name == LABEL_LK else m.alloc(0x80)   # the lock screen's label is a child of the time block itself
+            if group != cont: m.setword(group + DEFS['BP_W_PARENT'], cont)
+            h = m.widget(name); m.setword(h + DEFS['BP_W_W'], 32 if name == LABEL_LK else w); m.setword(h + DEFS['BP_W_H'], 16 if name == LABEL_LK else 30); m.setword(h + DEFS['BP_W_PARENT'], group)
+            img, pg = m.alloc(0x80), m.alloc(0x80)
+            m.lookups[(cont, DEFS['BP_IMG'])], m.lookups[(cont, DEFS['BP_PGBAR'])] = img, pg
+            m.surf[name] = {'lab': h, 'group': group, 'cont': cont, 'img': img, 'pg': pg}
     for k in ('POWER_EXT', 'POWER_USBSTATE', 'POWER_FLAG', 'USBDAC_CHARGEFLAG'): m.setword(pod.DATA[k][0], 0)   # on battery (the demo's data starts with its own values)
     bar = m.alloc(0x80); m.setword(pod.DATA['SYSTEM_BAR'][0], bar)
     return m
@@ -93,7 +101,7 @@ def run(ctx):
         tick(m)
         lab = m.widgets[LABEL]
         rs = [c for c in m.calls if c[0] == 'widget_resize' and c[1] == lab]
-        expect(rs == [('widget_resize', lab, want, 30)] and ('widget_set_need_relayout_children', 0x31000000) in m.calls and m.word(lab + 8) == want,
+        expect(rs == [('widget_resize', lab, want, 30)] and ('widget_set_need_relayout_children', m.surf[LABEL]['group']) in m.calls and m.word(lab + 8) == want,
                f'gauge {text!r}: the label is resized to {want} px (its height kept) and its parent relaid out')
         m.calls = []; tick(m)
         expect(not any(c[0] in ('widget_resize', 'widget_set_need_relayout_children') for c in m.calls), 'an unchanged width asks for no resize and no layout')
@@ -149,12 +157,12 @@ def run(ctx):
     keep = m   # section 5 goes on with the machine above
 
     def lock_machine(**kw):
-        m = machine(**kw); h = m.widget(LABEL_LK); m.setword(h + DEFS['BP_W_W'], 32); m.setword(h + DEFS['BP_W_H'], 16); m.setword(h + DEFS['BP_W_PARENT'], 0x32000000)
-        return m, h
+        m = machine(lock=True, **kw)
+        return m, m.surf[LABEL_LK]['lab']
     for text in (b'5\n', b'87\n', b'100\n'):
         m, lk = lock_machine(gauge=text); tick(m)
         expect((lk, text.decode().strip() + '%') in texts(m) and (lk, 1) in vis_calls(m) and not any(c[0] == 'widget_resize' and c[1] == lk for c in m.calls)
-               and ('widget_set_need_relayout_children', 0x32000000) not in m.calls and m.word(lk + 8) == 32,
+               and ('widget_set_need_relayout_children', m.surf[LABEL_LK]['group']) not in m.calls and m.word(lk + 8) == 32,
                f'gauge {text!r}: the tick shows the number in the lock screen\'s label too, its box untouched')
     m, lk = lock_machine(gauge=b'87\n'); tick(m)
     m.fs[GAUGE] = b'garbage'; m.calls = []; tick(m)
@@ -172,59 +180,89 @@ def run(ctx):
     expect(texts(m) == [] and vis_calls(m) == [], 'bp_lock without the label in the page: nothing shown')
     m = keep
 
-    # 5. The Settings switch
+    # 5. The setting: Off, Beside Icon or Number Only (the file's "1" is Beside Icon, as the on state of the old switch)
     expect(m.call(PSYMS['battpct_setting'], count=2000000) == 0, 'battpct_setting reads the file: 0 now')
-    for saved, on in ((None, 0), (b'1\n', 1), (b'1', 1), (b'0\n', 0), (b'', 0), (b'x', 0), (b'1x', 0), (b'11', 0), (b'\n1', 0)):
+    for saved, mode in ((None, 0), (b'1\n', 1), (b'1', 1), (b'2\n', 2), (b'2', 2), (b'0\n', 0), (b'3\n', 0), (b'', 0), (b'x', 0), (b'1x', 0), (b'11', 0), (b'\n1', 0), (b'22', 0)):
         m = machine(setting=saved)
-        expect(m.call(PSYMS['battpct_setting'], count=2000000) == on, f'saved {saved!r}: the setting reads {on}')
+        expect(m.call(PSYMS['battpct_setting'], count=2000000) == mode, f'saved {saved!r}: the setting reads {mode}')
     m = machine(setting=None, gauge=b'87\n')
-    expect(m.call(PSYMS['battpct_toggle'], count=4000000) == 1 and m.fs[FILE] == b'1\n' and FILE + '.tmp' not in m.fs and ('rename', FILE + '.tmp', FILE) in m.calls and ('fsync', '/mnt/data/m1plus') in m.calls,
-           'the first toggle writes "1" atomically (a temp file, fsync, rename) and turns it on')
-    expect(tick(m) == 87 and [t for _, t in texts(m)] == ['87%', '87%'], 'the next tick shows the percentage at once (the cache follows the switch)')
-    expect(m.call(PSYMS['battpct_toggle'], count=4000000) == 0 and m.fs[FILE] == b'0\n', 'and off again')
+    expect(m.call(PSYMS['battpct_set'], 1, count=4000000) == 1 and m.fs[FILE] == b'1\n' and FILE + '.tmp' not in m.fs and ('rename', FILE + '.tmp', FILE) in m.calls and ('fsync', '/mnt/data/m1plus') in m.calls,
+           'Beside Icon writes "1" atomically (a temp file, fsync, rename)')
+    expect(tick(m) == 87 and [t for _, t in texts(m)] == ['87%', '87%'], 'the next tick shows the percentage at once (the cache follows the picker)')
+    expect(m.call(PSYMS['battpct_set'], 2, count=4000000) == 2 and m.fs[FILE] == b'2\n', 'Number Only writes "2"')
+    expect(m.call(PSYMS['battpct_set'], 0, count=4000000) == 0 and m.fs[FILE] == b'0\n', 'and Off "0"')
     m.calls = []
     expect(tick(m) == STOCK_CAP and len(vis_calls(m)) == 2 and not any(a for _, a in vis_calls(m)), 'the next tick is stock\'s again and hides the labels')
+    for bad in (3, -1):
+        expect(m.call(PSYMS['battpct_set'], bad, count=4000000) == 0xffffffff and m.fs[FILE] == b'0\n', f'a choice outside 0 .. 2 ({bad}): -1, nothing written')
     m = machine(setting=b'1\n', gauge=b'87\n'); m.fail.add(('write', FILE + '.tmp'))
-    expect(m.call(PSYMS['battpct_toggle'], count=4000000) == 0xffffffff and m.fs[FILE] == b'1\n' and FILE + '.tmp' not in m.fs and tick(m) == 87,
+    expect(m.call(PSYMS['battpct_set'], 0, count=4000000) == 0xffffffff and m.fs[FILE] == b'1\n' and FILE + '.tmp' not in m.fs and tick(m) == 87,
            'a failed save: -1, the file and the behaviour are unchanged')
 
-    # 6. The row: Settings > Battery > Battery Percentage (a switch, off by default)
-    H = P.BATTERY_PAGE
+    # 6. The row: Settings > Battery > Battery Percentage (a value row opening its picker; Off by default)
+    H, BP = P.BATTERY_PAGE, P.BATTPCT_PAGE
     lay = lambda pg: [type(x).__name__ + (':' + x.label if isinstance(x, P.Row) else ':' + x.text if hasattr(x, 'text') else '') for x in pg.layout]
     layout = lay(H)
     bp_i = next(i for i, r in enumerate(H.rows) if r.action == P.ACT_BATTPCT)
-    expect(H.rows[bp_i].label == 'Battery Percentage' and P.ACT_BATTPCT == 36 and P.ACT_BATTPCT in P.SWITCH_ACTIONS and P.row_kind(H.rows[bp_i]) == 'switch'
-           and layout == ['Row:Battery Percentage', 'Note:The exact charge beside the battery icon', 'Row:Charge Limit', 'Note:Applies while the player is on', 'Row:Battery History'] and bp_i == 0,
-           f'the Battery page lists the Battery Percentage switch row and its note, then Charge Limit and the Battery History row (its page: test/pod/batthist.py) ({layout})')
+    expect(H.rows[bp_i].label == 'Percentage' and H.rows[bp_i].arg == P.BATTPCT_PAGE_INDEX and P.ACT_BATTPCT == 36 and P.ACT_BATTPCT not in P.SWITCH_ACTIONS
+           and P.ACT_BATTPCT in P.VALUE_ACTIONS and P.VALUE_INIT[P.ACT_BATTPCT] == 'Off' and P.row_kind(H.rows[bp_i]) != 'switch'
+           and layout == ['Row:Percentage', 'Note:The exact charge beside the battery icon', 'Row:Charge Limit', 'Note:Applies while the player is on', 'Row:Battery History'] and bp_i == 0,
+           f'the Battery page lists the Battery Percentage value row and its note, then Charge Limit and the Battery History row (its page: test/pod/batthist.py) ({layout})')
+    expect([(r.label, r.action, r.arg) for r in BP.rows] == [('Off', P.ACT_BATTPCTSET, 0), ('Beside Icon', P.ACT_BATTPCTSET, 1), ('Number Only', P.ACT_BATTPCTSET, 2)]
+           and lay(BP)[-1] == 'Note:Number Only: green while charging, red when low' and BP.title == 'Battery Percentage' and BP.key == 'm1plus_battpct' and P.PAGES[P.BATTPCT_PAGE_INDEX] is BP
+           and P.PAGE_ORDER[-2] == 'm1plus_battpct' and P.BATTPCT_VALUES == ('Off', 'Beside Icon', 'Number Only') and P.ACT_BATTPCTSET == 193 and P.ACT_BATTPCTSET in P.CHECK_ACTIONS,
+           f'the picker: Off, Beside Icon, Number Only and a note on the colours, next to last in PAGE_ORDER (Play On follows) ({lay(BP)})')
+    ids = [v for k, v in vars(P).items() if k.startswith('ACT_')]
+    expect(len(set(ids)) == len(ids), 'the action ids are distinct')
+    rows_b = PSYMS[f'pod_rows_{P.BATTERY_PAGE_INDEX}']
+
+    def open_picker(data=None):
+        m = Machine()
+        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(3)] + [f'pod_check{i}' for i in range(3)])}
+        if data is not None: m.fs[FILE] = data
+        m.call(PSYMS['on_row'], a0=rows_b + 12 * bp_i, count=3000000)
+        return m
+
+    def checks(m):
+        out = []
+        for i in range(3):
+            v = [c[2] for c in m.calls if c[0] == 'widget_set_visible' and c[1] == m.widgets[f'pod_check{i}']]
+            out.append(v[-1] if v else None)
+        return out
+
+    m = open_picker()
+    expect(('window_open', BP.key) in m.calls and checks(m) == [1, 0, 0] and FILE not in m.fs, 'the row opens the picker, the check is on Off with no file, and reading writes nothing')
+    expect([checks(open_picker(d)) for d in (b'1\n', b'2\n', b'7', b'')] == [[0, 1, 0], [0, 0, 1], [1, 0, 0], [1, 0, 0]], 'a saved Beside Icon or Number Only has the check; an invalid file is Off')
+    m.click('pod_row2')
+    expect(m.fs.get(FILE) == b'2\n' and ('rename', FILE + '.tmp', FILE) in m.calls and checks(m) == [0, 0, 1], 'Number Only: the file is written atomically and the check follows')
+    m.click('pod_row1')
+    expect(m.fs.get(FILE) == b'1\n' and checks(m) == [0, 1, 0], 'Beside Icon')
+    m.click('pod_row0')
+    expect(m.fs.get(FILE) == b'0\n' and checks(m) == [1, 0, 0], 'Off')
+    m.fail.add(('write', FILE + '.tmp')); m.calls = []
+    m.click('pod_row2')
+    expect(m.fs.get(FILE) == b'0\n' and not any(c[0] == 'widget_set_visible' for c in m.calls), 'a save that fails changes neither the file nor the check')
+    m = None
     expect(not any(r.action == P.ACT_BATTPCT for r in P.HOMESET_PAGE.rows) and 'Hdr:Status Bar' not in lay(P.HOMESET_PAGE) and lay(P.HOMESET_PAGE)[-2:] == ['Row:Regenerate Daily Mix', 'Note:A new mix the next time Home opens'],
            'the Home Screen page has no Status Bar header or Battery Percentage row; Regenerate Daily Mix stays last')
     S = P.SETTINGS_PAGE
     hs_i = next(i for i, r in enumerate(S.rows) if r.action == P.ACT_PAGE and r.arg == P.BATTERY_PAGE_INDEX)
     rows_s = PSYMS[f'pod_rows_{P.SETTINGS_PAGE_INDEX}']; on_row = PSYMS['on_row']
 
-    def open_home(saved=None):
+    def open_battery(saved=None):
         m = Machine()
-        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(len(S.rows))] + [f'pod_switch{bp_i}'])}
+        m.widgets = {n: 0x30000000 + 0x100 * i for i, n in enumerate(['btn_return', 'btn_backtoplayer'] + [f'pod_row{i}' for i in range(len(S.rows))] + [f'pod_value{bp_i}'])}
         if saved is not None: m.fs[FILE] = saved
         m.call(on_row, a0=rows_s + 12 * hs_i, count=3000000)
         return m
 
-    def images(m): return [c[2] for c in m.calls if c[0] == 'image_base_set_image' and c[1] == m.widgets[f'pod_switch{bp_i}']]
-
-    m = open_home()
-    expect(('window_open', H.key) in m.calls and images(m) == ['sset_off'] and FILE not in m.fs, 'the page opens with nothing saved: the switch is off and nothing is written (the default)')
-    for data, on in ((b'1\n', 1), (b'0\n', 0), (b'', 0)):
-        expect(images(open_home(data)) == [('sset_on' if on else 'sset_off')], f'saved {data!r}: the switch opens {"on" if on else "off"}')
-    m = open_home()
-    m.click(f'pod_row{bp_i}')
-    expect(m.fs.get(FILE) == b'1\n' and images(m)[-1] == 'sset_on', 'a tap on the row turns it on (saved, the switch on)')
-    m.click(f'pod_row{bp_i}')
-    expect(m.fs.get(FILE) == b'0\n' and images(m)[-1] == 'sset_off', 'and off again')
-    m = open_home(b'1\n'); m.fail.add(('write', FILE + '.tmp'))
-    m.click(f'pod_row{bp_i}')
-    expect(m.fs.get(FILE) == b'1\n' and images(m) == [], 'a failed save changes neither the file nor the switch')
+    for data, want in ((None, 'Off'), (b'1\n', 'Beside Icon'), (b'2\n', 'Number Only'), (b'0\n', 'Off'), (b'', 'Off')):
+        m = open_battery(data)
+        got = [c[2] for c in m.calls if c[0] == 'widget_set_text_utf8' and c[1] == m.widgets[f'pod_value{bp_i}']]
+        expect(('window_open', H.key) in m.calls and got == [want] and (data is not None or FILE not in m.fs), f'saved {data!r}: the row shows {want} ({got}), nothing written')
     for loc in pod_i18n.LOCALES:
-        expect(all(pod_i18n.TEXT[k][pod_i18n.table_for(loc)] for k in ('Battery Percentage', 'The exact charge beside the battery icon')), f'the row and note have a text in {loc}')
+        expect(all(pod_i18n.TEXT[k][pod_i18n.table_for(loc)] for k in ('Battery Percentage', 'Percentage', 'The exact charge beside the battery icon', 'Beside Icon', 'Number Only', 'Number Only: green while charging, red when low')),
+               f'the row, its note, the picker\'s choices and note have a text in {loc}')
 
     # 7. The assets: the hidden label in the system bar and in the pull-down
     import awtk_ui, statusbar
@@ -322,3 +360,126 @@ def run(ctx):
     expect(m.names() == ['toolSetBackLight'], f'a second on paints nothing ({m.names()})')
     m = lm(kill=True); m.call(PSYMS['bp_light_off'], 0, count=200000); m.call(PSYMS['bp_light_on'], 5, count=200000)
     expect(m.names() == ['access', 'toolSetBackLight'] and ('toolSetBackLight', 5) in m.calls, f'with the kill switch present no paint ({m.names()})')
+
+    # 10. Number Only (the setting's "2"): the outline and fill hidden (and insensitive) in the status bar, the pull-down's bar and on the lock screen, the number moved where the icon was;
+    # charging and low shown by the number's colour (stock's own tests: power_ext and the others, pmucharge_status 0xa059e8 at 0x5452e4 .. 0x5452f0). Widgets change only when the look does.
+    expect(all(any(a == addr and old == word for a, old, _ in pod.BATTERY_PINS) for addr, word in (
+        (0x545140, 0x8f82a9e0), (0x545150, 0x8f82a9e0), (0x5452e4, 0x8f82a9e0), (0x5452e8, 0x8c430000), (0x5452ec, 0x24020002), (0x5452f0, 0x1462001a), (0x54535c, 0x8f85a708), (0x545360, 0x24a54790)))
+           and pod.DATA['PMUCHARGE_STATUS'][0] == 0xa059e8, 'stock\'s charging test is pinned: pmucharge_status (0xa059e8) == 2 draws the full battery, anything else bar_charge')
+    GREEN, RED, WHITE = DEFS['BP_GREEN'], DEFS['BP_RED'], DEFS['BP_WHITE']
+    expect((GREEN, RED, WHITE) == (0xff59c734, 0xff4814ff, 0xffffffff), 'the colours as color_t words (r, g, b, a): #34C759, #FF1448 and the asset\'s white')
+    gx, gy, dx, lkx, lky = DEFS['BP_GROUP_X'], DEFS['BP_GROUP_Y'], DEFS['BP_ICONLESS_DX'], DEFS['BP_LK_X'], DEFS['BP_LK_Y']
+    for what, root in (('system_bar', bar), ('pull-down', dd.find('view_sysbar'))):
+        g, im, pg = root.find('view_bar_right'), root.find(DEFS['BP_IMG']), root.find(DEFS['BP_PGBAR'])
+        expect((g.x, g.y) == (gx, gy) and g.x + dx + g.w == im.x + im.w == 310 and im.type == 'image' and pg.type == 'progress_bar'
+               and all(n.get(k) is None for n in (im, pg) for k in ('visible', 'sensitive')) and im in root.children and pg in root.children and g in root.children,
+               f'{what}: the right group at ({gx}, {gy}) ends at the outline\'s right edge (310) moved {dx} px right; the outline and fill are its siblings, visible and sensitive in the asset')
+    expect((lab.x, lab.y) == (lkx, lky) and lab.x + dx + lab.w == limg.x + limg.w == 310 and all(n.get(k) is None for n in (limg, lpg) for k in ('visible', 'sensitive')),
+           f'the lock screen: {LABEL_LK} at ({lkx}, {lky}) ends at the outline\'s right edge moved {dx} px; the outline and fill are visible and sensitive in the asset')
+    STATES = [f'{st}:text_color' for st in statusbar.STATES]
+    ext, usb, flag, dac, pmu = (pod.DATA[k][0] for k in ('POWER_EXT', 'POWER_USBSTATE', 'POWER_FLAG', 'USBDAC_CHARGEFLAG', 'PMUCHARGE_STATUS'))
+    SURF = (LABEL, LABEL_DD, LABEL_LK)
+
+    def nm(setting=b'2\n', **kw):
+        m = machine(setting=setting, lock=True, **kw); m.setword(pmu, 1)
+        return m
+
+    def charging(m, status=1): m.setword(ext, 1); m.setword(usb, 0); m.setword(pmu, status)
+
+    def on_battery(m): m.setword(ext, 0); m.setword(pmu, 1)
+
+    def iconless(m, name):
+        s = m.surf[name]
+        return all(m.props.get((h, 'visible')) == 0 and m.props.get((h, 'sensitive')) == 0 for h in (s['img'], s['pg']))
+
+    def stock_icons(m, name):
+        s = m.surf[name]
+        return all(m.props.get((h, 'visible')) == 1 and m.props.get((h, 'sensitive')) == 1 for h in (s['img'], s['pg']))
+
+    def place(m, name):
+        s = m.surf[name]; h = s['lab'] if name == LABEL_LK else s['group']
+        return [c[2:] for c in m.calls if c[0] == 'widget_move' and c[1] == h]
+
+    def colours(m, name):
+        return {k: v for h, k, v in getattr(m, 'styled', []) if h == m.surf[name]['lab']}
+
+    def touched(m):
+        hs = {m.surf[n][k] for n in SURF for k in ('img', 'pg', 'group')}   # (the labels themselves are shown every tick, as with Beside Icon)
+        return [c for c in m.calls if c[0] in ('widget_set_sensitive', 'widget_move') or (c[0] == 'widget_set_visible' and c[1] in hs)] + list(getattr(m, 'styled', []))
+
+    want_place = {LABEL: [(gx + dx, gy)], LABEL_DD: [(gx + dx, gy)], LABEL_LK: [(lkx + dx, lky)]}
+    m = nm(); tick(m)
+    expect(all(iconless(m, n) and place(m, n) == want_place[n] for n in SURF) and [t for _, t in texts(m)] == ['87%'] * 3 and getattr(m, 'styled', []) == [],
+           f'Number Only on battery: the outline and fill hidden and insensitive in all three, the group (the lock screen\'s label) moved {dx} px right, the number in the normal colour (untouched)')
+    m.calls = []; tick(m)
+    expect(touched(m) == [] and [t for _, t in texts(m)] == ['87%'] * 3, f'the next tick changes nothing but the texts ({touched(m)})')
+    charging(m); m.calls = []; tick(m)
+    expect(all(colours(m, n) == dict.fromkeys(STATES, GREEN) for n in SURF) and not any(c[0] in ('widget_move', 'widget_set_sensitive') for c in m.calls),
+           'charging (external power, pmucharge_status not 2): the number turns green in every state, nothing else changes')
+    m.styled = []; m.calls = []; tick(m)
+    expect(touched(m) == [], 'still charging: nothing set again')
+    charging(m, 2); m.calls = []; tick(m)
+    expect(all(colours(m, n) == dict.fromkeys(STATES, WHITE) for n in SURF), 'full (pmucharge_status 2, stock\'s full battery picture): the normal colour again')
+    on_battery(m); m.fs[GAUGE] = b'3\n'; m.styled = []; tick(m)
+    expect(all(colours(m, n) == dict.fromkeys(STATES, RED) for n in SURF) and power(m) == 0, 'low on battery (stock\'s bar_lowpower): red')
+    charging(m); m.styled = []; tick(m)
+    expect(all(colours(m, n) == dict.fromkeys(STATES, GREEN) for n in SURF), 'charging at 3 %: green (stock draws bar_charge)')
+    m = nm(gauge=b'3\n'); m.setword(ext, 1); m.setword(usb, 2); m.u.mem_write(flag, b'\x01'); m.setword(pmu, 1); tick(m)
+    expect(all(colours(m, n) == dict.fromkeys(STATES, RED) for n in SURF), 'external power but stock\'s test falls through to the low / normal picture: red, as stock')
+    m = nm(gauge=b'30\n', cap=0); tick(m)
+    expect(all(colours(m, n) == dict.fromkeys(STATES, RED) for n in SURF), 'stock\'s own bucket 0 on battery: red')
+    # Light (and a riso scheme by day): the bar's and the pull-down's colour dimmed as the album page's label (AB_LABEL_DIM); the lock screen keeps its colours
+    dim = lambda w: 0xff000000 | sum(((w >> s & 255) * O['AB_LABEL_DIM'] // 100) << s for s in (0, 8, 16))
+    for c, setup in ((GREEN, charging), (RED, None)):
+        m = nm(gauge=b'87\n' if setup else b'2\n'); m.fs['/mnt/data/m1plus/appearance-background'] = b'2\n'
+        if setup: setup(m)
+        tick(m)
+        expect(colours(m, LABEL) == colours(m, LABEL_DD) == dict.fromkeys(STATES, dim(c)) and colours(m, LABEL_LK) == dict.fromkeys(STATES, c),
+               f'Light: {c:#x} at {O["AB_LABEL_DIM"]} % in the bar and the pull-down ({dim(c):#x}), as it is on the lock screen')
+    m = nm(); m.fs['/mnt/data/m1plus/appearance-background'] = b'2\n'; tick(m)
+    expect(getattr(m, 'styled', []) == [], 'Light, the normal colour: untouched (the palette flips the asset\'s white)')
+    # Beside Icon: the stock icons, positions and colour whatever the charge
+    for setup in (charging, None):
+        m = nm(setting=b'1\n', gauge=b'3\n')
+        if setup: setup(m)
+        tick(m)
+        expect(touched(m) == [] and [t for _, t in texts(m)] == ['3%'] * 3, 'Beside Icon (charging or low): nothing but the labels is touched')
+    # restore: the picker, the kill switch, an unreadable gauge
+    for why, act in (('Beside Icon picked', lambda m: m.call(PSYMS['battpct_set'], 1, count=4000000)), ('Off picked', lambda m: m.call(PSYMS['battpct_set'], 0, count=4000000)),
+                     ('the kill switch', lambda m: m.present.add(KILL)), ('an unreadable gauge', lambda m: m.fs.__setitem__(GAUGE, b'x'))):
+        m = nm(); charging(m); tick(m)
+        act(m); m.calls = []; m.styled = []; tick(m)
+        stock_place = {LABEL: [(gx, gy)], LABEL_DD: [(gx, gy)], LABEL_LK: [(lkx, lky)]}
+        expect(all(stock_icons(m, n) and place(m, n) == stock_place[n] and colours(m, n) == dict.fromkeys(STATES, WHITE) for n in SURF),
+               f'{why}: the outline and fill shown and sensitive again, the stock places, the normal colour, in all three')
+        m.calls = []; m.styled = []; tick(m)
+        expect(touched(m) == [], f'{why}: the tick after changes nothing ({touched(m)})')
+    m = nm(); tick(m); m.call(PSYMS['battpct_set'], 2, count=4000000); m.calls = []; tick(m)
+    expect(touched(m) == [], 'Number Only picked again while shown: nothing changes')
+    m = nm(setting=b'1\n'); tick(m); m.call(PSYMS['battpct_set'], 2, count=4000000); m.calls = []; tick(m)
+    expect(all(iconless(m, n) and place(m, n) == want_place[n] for n in SURF), 'Number Only picked from Beside Icon: the next tick hides the icons')
+    # the pages' inits: a new pull-down or lock screen (its widgets stock's) gets the look at once, also when its label reuses the old address
+    for fn, name in (('bp_pulldown', LABEL_DD), ('bp_lock', LABEL_LK)):
+        m = nm(); charging(m); tick(m)
+        m.calls = []; m.styled = []; m.props.clear()
+        m.call(PSYMS[fn], a0=0x33000000, count=400000)
+        expect(iconless(m, name) and place(m, name) == want_place[name] and colours(m, name) == dict.fromkeys(STATES, GREEN) and all(not colours(m, n) for n in SURF if n != name),
+               f'{fn} (the page opened again, the same addresses): its outline and fill hidden, its number moved and green at once')
+        m = nm(); on_battery(m); m.setword(pod.DATA['POWER_CAPACITY'][0], 0); m.call(PSYMS[fn], a0=0x33000000, count=400000)
+        expect(iconless(m, name) and place(m, name) == want_place[name] and getattr(m, 'styled', []) == [],
+               f'{fn} before any tick (power_capacity still 0, not a reading): the look at once, the number in the normal colour, not red')
+        m2 = nm(gauge=b'3\n'); on_battery(m2); tick(m2); m2.calls = []; m2.styled = []
+        m2.call(PSYMS[fn], a0=0x33000000, count=400000)
+        expect(colours(m2, name) == dict.fromkeys(STATES, RED), f'{fn} after a tick stored a low reading (3%): red at once')
+        m.calls = []; tick(m)
+        expect(not any(c[0] in ('widget_move', 'widget_set_sensitive') and c[1] in (m.surf[name]['group'], m.surf[name]['lab'], m.surf[name]['img'], m.surf[name]['pg']) for c in m.calls),
+               f'{fn}: the tick after leaves that page alone')
+        for kw in (dict(setting=b'1\n'), dict(setting=b'0\n'), dict(gauge=b'x')):
+            m = nm(**kw); m.call(PSYMS[fn], a0=0x33000000, count=400000)
+            expect(touched(m) == [], f'{fn} with {kw}: nothing touched')
+    # a missing outline (another asset): the rest still applies
+    m = nm(); del m.lookups[(m.surf[LABEL]['cont'], DEFS['BP_IMG'])]; tick(m)
+    s = m.surf[LABEL]
+    expect(m.props.get((s['pg'], 'visible')) == 0 and place(m, LABEL) == want_place[LABEL], 'no outline in the bar: the fill hidden, the group moved')
+    m = nm(); tick(m)
+    expect(m.icount < 20000, f'Number Only, a tick: {m.icount} instructions')

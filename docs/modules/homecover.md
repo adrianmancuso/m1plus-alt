@@ -6,8 +6,8 @@
 
 The Home page ([menu](menu.md)) builds the album covers that have no cache file in the background,
 with the shared worker ([covercache](covercache.md)), and shows a progress pill at the top while it
-runs: `Preparing covers 120/840` with a bar and a stop button. The same pass measures track durations
-and fetches artist photos. **No hook and nothing at boot:** `home_menu_opened` calls
+runs: `Preparing covers 120/840` with a bar and a stop button. The same pass measures track durations.
+**No hook and nothing at boot:** `home_menu_opened` calls
 `homecover_start` (Home instance only, beside `recent_start` / `dailymix_start`), which looks up two
 widgets, registers `EVT_DESTROY` / `EVT_WINDOW_TO_BG` / `EVT_WINDOW_TO_FG` and arms a one-shot
 `HC_START_MS` (5 s, never in the boot window) only when work is expected. A refused registration or
@@ -41,12 +41,11 @@ Whether Home has work is decided before anything is queried or scanned (`hc_expe
 and the database file's state.
 
 **The stamp** `/mnt/mmc/.m1plus/cache-stamp` (on the card like the cache) has one line per part:
-`covers <albums> <hash>`, `tracks <albums> <hash>`, `artists <albums> <hash>` (decimal count, 8 hex
+`covers <albums> <hash>` and `tracks <albums> <hash>` (decimal count, 8 hex
 digits). The signature is the stock Albums count and the order-independent sum of `cc_album_key`
 (`hc_lib_of`). A line is written only when its part ran to the end (`hc_stamp`, atomic
 `m1_card_write`). A part that did not (card full, no thread, held worker, a save error) leaves its
-line as it was. A stamp from before artist photos has no artists line, so the pass runs once by
-itself: no migration code.
+line as it was. Any other line is dropped the next time the stamp is written.
 
 | Case | Line written? |
 |---|---|
@@ -56,7 +55,6 @@ itself: no migration code.
 | **failed list copy** (`cc_list_failed`) | none; the pill hides, Home asks again |
 | tracks: table complete or finished measuring (also no songs) | tracks |
 | **no songs although there are albums** (stock reports a failed query as an empty list) | none; the pill hides, Home asks again |
-| artists: set finished unstalled, untruncated, every artist fitted | artists (also when nothing was queued) |
 | **empty album list** (may be a failed query) | `covers 0 00000000` etc., never trusted: `lib.sigok` stays 0, so every foreground asks again silently at `HC_START_MS`. A still empty library matches its stamp: no pill |
 
 Clear Cover Cache drops the covers line (`homecover_stamp_drop(1)`), Clear Track Durations the tracks
@@ -66,7 +64,7 @@ line (`(2)`); no line left removes the file. **The database file's state** (`hc_
 On Home open and every foreground (not `hc_off`), `hc_expect` answers without a query or per-album
 `access`:
 
-- a missing stamp line, a pending `REBUILD_FILE` or `AREBUILD_FILE`: **work certain**; no card:
+- a missing stamp line, a pending `REBUILD_FILE`: **work certain**; no card:
   nothing;
 - the database changed since the signature was taken (a play changes it too), or none taken since
   boot, with both lines present: **maybe work**. A silent 5 s probe asks the library once; equal to
@@ -74,7 +72,7 @@ On Home open and every foreground (not `hc_off`), `hc_expect` answers without a 
 - otherwise nothing: no pill, no timer, no query.
 
 Work certain shows the pill **at once** in its waiting state: `Checking library…`, or `Rebuilding
-covers…` / `Rebuilding artist photos…` while a request is pending, no count, with animated dots
+covers…` while a request is pending, no count, with animated dots
 (`hc.dots`, 400 ms; the label's trailing ellipsis is dropped and 1 to 3 ASCII dots show). The 5 s
 one-shot is armed as before; the x in this state just removes it. At 5 s `hc_on_start` queries the
 albums once and compares the signature with the stamp. A worker held by another page at 5 s hides the
@@ -153,11 +151,12 @@ n/m` while the worker measures the songs the durations table lacks ([album-page]
 
 ## Record labels
 
-After the durations the same pill shows `Reading labels n/m` while the worker reads the label tag of
-the songs the labels table lacks ([labels](labels.md)). The stage runs as the durations one
+After the durations the same pill shows `Reading labels n/m` while the worker reads the label and artist
+name tags of the songs the labels table lacks ([labels](labels.md)). The stage runs as the durations one
 (`hc_len_begin(1)`, a `CC_LABELS` set of up to `CC_MAX_LBL_JOBS` 4000, the same batching, saving,
 prune and resume); CUE images are read once like any file. The tracks line is written only when both
-stages find every song in their tables, and a missing `/mnt/mmc/.m1plus/labels` makes it stale.
+stages find every song in their tables, and a missing `/mnt/mmc/.m1plus/labels` or one of an older
+format (`lb_current`) makes it stale.
 
 ## Rebuild Covers
 
@@ -180,44 +179,15 @@ the unfinished chunk; the worker replaces each file atomically, so a restart onl
 Its opposite is Clear Cover Cache: it deletes the cache and this request; the next Home open shows
 the waiting pill (the covers line is dropped) and queues every album as missing.
 
-## Rebuild Artist Photos
-
-Settings > Library > Rebuild Artist Photos (`arebuild_ask`) asks in the same dialog ("Rebuild all
-artist photos? This may take a few minutes."); Yes writes `AREBUILD_FILE`
-(`/mnt/data/m1plus/artists-rebuild`), calls `homecover_rebuild_asked` and toasts "Artist photos will
-rebuild on Home" (a failed write: "Storage unavailable"). `hc_expect` sees work (the waiting pill reads `Rebuilding artist photos…`, covers
-first when both are pending; the pill counts `Rebuilding artist photos n/m`) and `hc_on_start`
-forces every artist; the covers' request, `.bad`
-files and cache are not touched. Before the worker starts, a complete walk saves the purity map
-(`ap_lib_save`); a pass without a snapshot removes it. Details: [artists](artists.md).
-
-## Artist photos
-
-After the cover steps of the last chunk, `hc_on_start` walks the same album copy again
-(`hc.astage`, 64 albums a step) and calls `cc_build_add_artist` for every album. The artists without
-a result (all of them under a rebuild request) become jobs after the cover jobs in the same set, so
-the pill counts `Preparing covers n/m`, then `Preparing artist photos n/m`. The set's capacity is
-twice the album count (at most `CC_MAX_JOBS`).
-
-**The artists line is separate from the covers line** (`hc_stale` bit 8). It is written when the set
-finished unstalled, the cover pass was not truncated and every artist fitted (a library over
-`AP_LIB_MAX` albums has no artist photos and is stamped at once so it does not rerun). A pass with
-only the artists line stale skips the cover scan altogether (`hc.cur` = count) so the set holds only
-artist jobs. A stalled or truncated pass writes no artists line; a library change makes both stale.
-Clear Cover Cache and Clear Track Durations do not drop it. The request is deleted like Rebuild
-Covers'. Discovery rules and the cache: [artists](artists.md#artist-photos).
-
 ## Cache page
 
 Settings > Developer > Tools > **Cache** opens `m1plus_cache`, a read-only cards page of the About
-kind (`ACT_INFO` rows: label and grey right-aligned value, no chevron). Three sections:
+kind (`ACT_INFO` rows: label and grey right-aligned value, no chevron). Two sections:
 
 - **Covers.** Card 1: **Albums**, **Covers** (`r<key>-168.jpg` with size > 0), **No art** (empty
   markers), **Missing** (a track path and no file, by the `CC_MISSING` rule), **Old files** (anything
   not `r<8 hex>-168.jpg`), **Size**. Card 2: **Status**: Idle, Preparing or Rebuilding n/m (Home's
   set), Building (another page's), Rebuild requested, Clearing. Card 3: **Clear Cover Cache**.
-- **Artist Photos:** **Photos** (`a<key>-44.jpg` with a picture) and **None** (empty ones), counted
-  after the covers folder ([artists](artists.md)).
 - **Track Durations:** **Measured Tracks** (`INFO_DUR`: `<count> · <size>` from the table header and the
   file's size, read once as the page opens and after a clear; no card, no file or a bad header: `0`) and **Clear Track Durations** (`ACT_CLEARDUR`
   44, glyph `trash`): "Delete all measured track durations? They will be measured again on Home." in

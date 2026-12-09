@@ -83,6 +83,7 @@ class LyMachine(nowplaying.NowMachine):
     def init(self, win=WIN, count=6000000, open_after=True):
         self.stage(1, win)
         ret = super().init(win, count)
+        log = self.calls; self.call(PSYMS['ly_tick'], count=count); self.calls = log + self.calls   # the engine's first tick in the loaded window (styles not resolved yet)
         if open_after: self.stage(2, win)
         return ret
 
@@ -172,6 +173,12 @@ class LyMachine(nowplaying.NowMachine):
     def down(self, x, y): return self.ptr(O['EVT_POINTER_DOWN'], 28 + x, 44 + y)
     def move(self, x, y): return self.ptr(O['EVT_POINTER_MOVE'], 28 + x, 44 + y)
     def up(self, x, y): return self.ptr(O['EVT_POINTER_UP'], 28 + x, 44 + y)
+
+    def tick(self, count=6000000):
+        """The page tick, then the engine's (Now Playing's own tick no longer runs it: the idle lyrics page does, patch/idlelyrics.c; here on the page's pool)."""
+        self.call(PSYMS['np_tick'], count=count); log = self.calls
+        self.call(PSYMS['ly_tick'], count=count); self.calls = log + self.calls
+        return self.calls
 
     def at(self, pos):
         self.play = pos; self.calls = []; self.tick(count=8000000)
@@ -510,6 +517,15 @@ def start_tests(ctx):
     c = m.at(0)
     expect(not any(x[0] in ('widget_move', 'widget_resize', 'widget_set_text_utf8', 'widget_use_style', 'widget_set_opacity', 'widget_set_visible') for x in c), f'an unchanged tick makes no widget call ({m.names()})')
     expect(('get_playtime',) in c, 'the position is read from the stock call')
+
+    # Now Playing has no lyrics page: its own page tick never runs the engine (no position read, no measure, no label touched), the engine stays bound for the idle page
+    n = LyMachine(SONG); n.stage(1); nowplaying.NowMachine.init(n, WIN); n.stage(2)     # (the page alone: no engine tick of the test's)
+    expect(len(n.children[n.box]) == POOL + 4, 'the engine is still bound to the page (the hidden pool) for the idle page to take')
+    for pos in (0, 3, 9):
+        n.play = pos; n.calls = []; n.call(PSYMS['np_tick'], count=8000000)
+        expect(not any(x[0] in ('get_playtime', 'widget_measure_text') or (x[0] in ('widget_move', 'widget_set_text_utf8', 'widget_set_visible', 'widget_set_opacity') and x[1] in n.children[n.box]) for x in n.calls),
+               f'at {pos} s the Now Playing page tick does no lyric work ({sorted(set(n.names()))})')
+    expect(not n.shown() and n.call(PSYMS['ly_has_rows'], count=100000) == 1, 'no lyric line is shown on Now Playing, and the idle page still sees the stock rows')
 
     # a second page built over a live one: the old pool is forgotten, a fresh one is made (the old window's widgets go with it)
     m.init(win=WIN + 0x100)

@@ -1,6 +1,6 @@
 # Battery History
 
-**Sources:** `patch/batthist.c`, `patch/batthist.h`, `patch/battery.c` (the start); the page: [History
+**Sources:** `patch/batthist.c`, `patch/batthist.h`, `patch/battery.c` (the start), `tools/batthist_dump.py` (the [card copy](#card-copy)); the page: [History
 page](#history-page). **Tests:** `test/pod/batthist.py`. **Setting:** Settings > Battery > **Battery History**, a row (On or Off, chevron; `ACT_BHPAGE` 190) opening its own page, whose first card is the switch, **off by
 default**, `/mnt/data/m1plus/battery-history` (`1` on; [settings](settings.md)); note "Keeps the
 last 24 hours of battery level and use. Turning it off deletes them." while it is off and "Turning it off deletes the history." while it is on (`ACT_BATTHIST` 188; `m1plus_batthist`, `BATTHIST_PAGE`).
@@ -86,6 +86,10 @@ thread's start; magic, version, size, checksum, head not before 2020 (`unplug_at
 and every bucket value are checked, otherwise the file is discarded. A write that finishes after
 the setting went off deletes its file again.
 
+### Card copy
+
+An empty file `/mnt/mmc/m1plus-battery-copy` (`BH_EXPORT_ON`) on the card makes every write of `BH_DATA` also write the same bytes to `/mnt/mmc/m1plus-battery-history.bin` (`BH_EXPORT`, via its own tmp file), for analysis on a computer: `uv run python -I tools/batthist_dump.py FILE` prints the run and the buckets as CSV. A failed copy changes nothing else; the copy is kept when the setting goes off.
+
 ## Since last charge
 
 The 24 hour charts cannot say how much was played since the player was unplugged, which may be longer than
@@ -99,7 +103,7 @@ a day, so the file header keeps a run that is independent of the ring:
 | `sc_on` | seconds with the screen on |
 | `sc_total` | all known seconds on battery: awake plus standby, so idle and standby are in it |
 | `sc_d_on`, `sc_d_play`, `sc_d_idle` | percent the gauge fell since `unplug_at`, attributed exactly as the buckets' drops are (screen on / playing with the screen off / idle and standby), each capped at 100 |
-| `since_on` | 0 = the run began when the charger was removed; 1 = it began at the first sample that said Discharging with no run (recording started on battery) |
+| `since_on` | 0 = the run began when the charger was removed; 1 = it began on battery without a removal seen (recording started on battery, or a [rise](#unseen-charges)) |
 
 The external power to battery step (`bh.chg` 1 to 0, in `bh_account`) starts a new run: the counters (the three times and the three drops) go
 to 0, `since_on` is 0 and `unplug_at` / `unplug_lvl` are set (that step's own time is still the charger's). A baseline (the first sample, a reboot, a clock rebase) with no run and a status text that positively
@@ -112,6 +116,10 @@ still and keep their values. They are saved with the bucket-open write and read 
 not count the time the player was off, and a reboot on the charger keeps the old run until the next unplug. A clock
 set back drops the ring but **not** the run (`bh_clear_ring`: the counters are seconds, not wall time); a missing or
 bad file and the setting off clear it (`bh_clear`).
+
+### Unseen charges
+
+A charge the recorder never sees (the player off on the charger, or a USB disk) would join two discharges into one run. So on battery a gauge reading `BH_RISE` (3) percent or more above the last one starts a new run, `since_on` 1, from that sample: in a running session against the last reading (`bh.glast`), at a baseline against the newest bucket's level (the file's, after a reboot). A rise of 1 or 2 % is gauge noise and keeps the run; an unreadable status or external power never starts one this way.
 
 ## Snapshot
 

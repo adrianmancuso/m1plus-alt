@@ -52,10 +52,32 @@ void grid_free(grid_t *g) {
     g->tiles = (grid_tile_t *)0;
 }
 
+/* The corners of the tiles made so far (the finished ones, art 1, and the placeholder) moved to the page's colour when it is no longer the one they were blended into (g->under):
+ * the background, the scheme or Light Auto's clock changed. A tile is moved in place, never decoded again; an unfinished mosaic is rounded when it is finished. */
+static void grid_move_one(grid_t *g, void *b, unsigned to) {
+    unsigned *px = b ? (unsigned *)bitmap_lock_buffer_for_write(b) : (unsigned *)0;
+    if (!px) return;
+    m1_round_move(px, (unsigned)g->side, (unsigned)g->side, g->corner, (unsigned)g->round, g->under, to);
+    bitmap_unlock_buffer(b);
+}
+
+void grid_under(grid_t *g) {
+    unsigned u;
+    int i;
+    if (g->blend || !g->round || (u = m1_under()) == g->under) return;
+    for (i = 0; g->tiles && i < g->n; ++i)
+        if (g->tiles[i].art == 1) grid_move_one(g, g->tiles[i].bmp, u);
+    grid_move_one(g, g->placeholder, u);
+    g->under = u;
+}
+
 /* A side x side RGBA bitmap, its pixels locked in *px for the caller to fill (then bitmap_unlock_buffer), flagged opaque (a plain blit: the
- * rounded corners are blended into black in the pixels, grid_round) unless the corners are cut in the alpha (g->blend); NULL if it cannot be made. */
+ * rounded corners are blended into the page's colour in the pixels, grid_round) unless the corners are cut in the alpha (g->blend); NULL if it cannot be made. The tiles made
+ * before are moved to the page's colour first (grid_under), so every rounded bitmap of the grid is blended into g->under. */
 static void *grid_bitmap(grid_t *g, unsigned **px) {
-    void *b = bitmap_create_ex(g->side, g->side, g->side * 4, BITMAP_RGBA8888);
+    void *b;
+    grid_under(g);
+    b = bitmap_create_ex(g->side, g->side, g->side * 4, BITMAP_RGBA8888);
     unsigned *d = b ? (unsigned *)bitmap_lock_buffer_for_write(b) : (unsigned *)0;
     if (b && (!d || bitmap_get_line_length(b) != (unsigned)g->side * 4)) {
         if (d) bitmap_unlock_buffer(b);
@@ -67,23 +89,20 @@ static void *grid_bitmap(grid_t *g, unsigned **px) {
     return b;
 }
 
-/* The four corners blended into black, the colour both grids lie on (the Albums view, the menu's list): each channel keeps 255 less the
- * coverage outside the arc, alpha stays 255. Done once per tile, so a frame blits opaque tiles and blends nothing. Pixels the arc leaves
- * whole are skipped; v * a / 255 is (t + 1 + (t >> 8)) >> 8 with t = v * a, exact for every t up to 255 * 255 (no division). */
-#define GRID_DIV255(t) (((t) + 1 + ((t) >> 8)) >> 8)
+/* The four corners blended into the colour the page paints under the grid (g->under: black, or the palette's mapping of it, m1_under), alpha 255 (m1_round_into). Done once per
+ * tile, so a frame blits opaque tiles and blends nothing. With g->blend the corners are cut in the alpha instead: whatever lies behind shows. */
 static void grid_round(grid_t *g, unsigned *px) {
     unsigned k, x, y, r = (unsigned)g->round, s = (unsigned)g->side;
+    if (!g->blend) {
+        m1_round_into(px, s, s, g->corner, r, g->under);
+        return;
+    }
     for (k = 0; r && k < 4; ++k)
         for (y = 0; y < r; ++y)
             for (x = 0; x < r; ++x) {
                 unsigned *p = px + (k & 2 ? s - 1 - y : y) * s + (k & 1 ? s - 1 - x : x),
                          a = 255u - g->corner[y * r + x];
-                if (a == 255) continue;
-                if (g->blend)
-                    *p = (*p & 0xffffff) | a << 24; /* cut in the alpha: whatever lies behind shows */
-                else
-                    *p = 0xff000000u | GRID_DIV255((*p & 255) * a) | GRID_DIV255((*p >> 8 & 255) * a) << 8 |
-                         GRID_DIV255((*p >> 16 & 255) * a) << 16;
+                if (a != 255) *p = (*p & 0xffffff) | a << 24;
             }
 }
 
@@ -96,6 +115,69 @@ void grid_placeholder(grid_t *g) {
     cc_decode(g->win, GRID_PLACEHOLDER, 0, (unsigned)g->side, 1, px);
     grid_round(g, px);
     bitmap_unlock_buffer(g->placeholder);
+}
+
+/* ---- the round artist pictures (a source's Artists rows and artist header; the label logo's bitmap) */
+
+void *grid_rgba(int d, unsigned **px) {
+    void *b = bitmap_create_ex(d, d, d * 4, BITMAP_RGBA8888);
+    unsigned *p = b ? (unsigned *)bitmap_lock_buffer_for_write(b) : (unsigned *)0;
+    if (b && (!p || bitmap_get_line_length(b) != (unsigned)d * 4)) {
+        if (p) bitmap_unlock_buffer(b);
+        bitmap_destroy(b);
+        return (void *)0;
+    }
+    *px = p;
+    return b;
+}
+
+/* The coverage (0..255) of pixel (x, y) of the circle of diameter d: units of 1/16 px; the radius is 8 d, a pixel's centre at (16 x + 8, 16 y + 8). Away from the edge a distance test; on it 8 x 8 samples. */
+static unsigned grid_circle_cover(int d, int x, int y) {
+    int c = d * 8, dx = x * 16 + 8 - c, dy = y * 16 + 8 - c, i, j, n = 0;
+    int q = dx * dx + dy * dy;
+    if (q <= (c - 16) * (c - 16)) return 255;
+    if (q >= (c + 16) * (c + 16)) return 0;
+    for (i = 0; i < 8; ++i)
+        for (j = 0; j < 8; ++j) {
+            int sx = x * 16 + 2 * i + 1 - c, sy = y * 16 + 2 * j + 1 - c;
+            n += sx * sx + sy * sy <= c * c;
+        }
+    return (unsigned)((n * 255 + 32) / 64);
+}
+
+void grid_circle(unsigned *px, int d) {
+    int x, y;
+    for (y = 0; y < d; ++y)
+        for (x = 0; x < d; ++x) px[y * d + x] = (px[y * d + x] & 0xffffffu) | grid_circle_cover(d, x, y) << 24;
+}
+
+#define GRID_PERSON_CARD 0x333333u /* the album no-cover tile's colour (tools/mod_icons.py: the stock tile) */
+#define GRID_PERSON_INK 0x8c /* the glyph's colour: the brightest channel of its ink */
+
+void *grid_person_placeholder(void *win, int d) {
+    unsigned *px, *gl;
+    int gs = d * 52 / 100, i, x, y, o = (d - gs) / 2;
+    void *b = grid_rgba(d, &px);
+    if (!b) return b;
+    for (i = 0; i < d * d; ++i) px[i] = 0xff000000u | GRID_PERSON_CARD;
+    gl = calloc((unsigned)(gs * gs), 4);
+    if (gl && cc_decode(win, GRID_PERSON_GLYPH, 1, (unsigned)gs, 1, gl))
+        for (y = 0; y < gs; ++y)
+            for (x = 0; x < gs; ++x) {
+                unsigned c = gl[y * gs + x], m = c & 255, cov, ch = 0, sh;
+                if ((c >> 8 & 255) > m) m = c >> 8 & 255;
+                if ((c >> 16 & 255) > m) m = c >> 16 & 255;
+                if (!m) continue;
+                cov = m * 255 / GRID_PERSON_INK;
+                if (cov > 255) cov = 255;
+                for (sh = 0; sh < 24; sh += 8)
+                    ch |= (((c >> sh & 255) + (GRID_PERSON_CARD >> sh & 255) * (255 - cov) / 255) & 255) << sh;
+                px[(y + o) * d + x + o] = 0xff000000u | ch;
+            }
+    free(gl);
+    grid_circle(px, d);
+    bitmap_unlock_buffer(b);
+    return b;
 }
 
 static int grid_width(void *canvas, const unsigned *s, unsigned n) {
@@ -395,7 +477,8 @@ void grid_wave_draw(void *canvas, void *wave, int x, int top, int view_h) {
     canvas_draw_image(canvas, wave, src, dst);
 }
 
-void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h) {
+/* grid_blit after the grid's grid_under (a painter of many tiles moves the corners once per paint). */
+static void grid_blit_tile(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h) {
     void *bmp = t->art == 1 ? t->bmp : g->placeholder;
     int src[4], dst[4];
     grid_blit_from(canvas, bmp, 0, 0, g->side, g->side, x, y, view_h);
@@ -411,6 +494,11 @@ void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h
     }
 }
 
+void grid_blit(void *canvas, grid_t *g, grid_tile_t *t, int x, int y, int view_h) {
+    grid_under(g);
+    grid_blit_tile(canvas, g, t, x, y, view_h);
+}
+
 void grid_text(void *canvas, grid_tile_t *t, int pass, int x, int y, int w, int h, int view_h) {
     unsigned *s = pass ? t->artist : t->title;
     int *len = pass ? &t->aw : &t->tw, fit = pass ? GRID_FIT_ARTIST : GRID_FIT_TITLE;
@@ -423,8 +511,9 @@ void grid_text(void *canvas, grid_tile_t *t, int pass, int x, int y, int w, int 
 void grid_paint_base(void *canvas, grid_t *g, int first, int last, int base, int origin_y, int view_h,
                      grid_tile_t *(*tile_of)(void *, int), void *ctx) {
     int a, pass;
+    grid_under(g);
     for (a = first; a < last; ++a)
-        grid_blit(canvas, g, tile_of(ctx, a), grid_cell_x(a - base), grid_cell_y(a - base, origin_y), view_h);
+        grid_blit_tile(canvas, g, tile_of(ctx, a), grid_cell_x(a - base), grid_cell_y(a - base, origin_y), view_h);
     for (
         pass = 0; pass < 2;
         ++pass) { /* albums, then artists: one text style at a time, cut at the view's edges by the scroll_view's clip */
@@ -461,11 +550,12 @@ void grid_list_paint(void *canvas, grid_t *g, void *st_title, void *st_sub, int 
                 ? az_inset((const az_t *)g->az)
                 : 0; /* the A-Z rail's footprint (patch/azlist.c): hairline end, chevron and text end move left by it */
     if (chev && !g->chev) g->chev = m1_make_chevron();
+    grid_under(g);
     for (r = r0; r <= r1; ++r) {
         grid_tile_t *t = tile_of(ctx, r);
         int y = grid_row_y(g, r) - off;
         if (press == t->album) grid_fill(canvas, 0, GRID_LIST_W, y, y + LIST_ROW_H - 1, LIST_PRESS, view_h);
-        grid_blit(canvas, g, t, LIST_ART_X + shift, y + LIST_ART_Y, view_h);
+        grid_blit_tile(canvas, g, t, LIST_ART_X + shift, y + LIST_ART_Y, view_h);
         grid_fill(canvas, LIST_TEXT_X + shift, LIST_HAIR_END - inset, y + LIST_ROW_H - 1, y + LIST_ROW_H, LIST_HAIR,
                   view_h);
         if (chev && !t->nochev && g->chev) { /* centred on the row above its hairline, cut to the window by hand */

@@ -22,7 +22,7 @@ the rows are arranged, and `menu.c` sums it into `virtual_h`.
 |---|---|
 | header `pod_sh_head` | label at (10, 17), 300 x 22, 20 px white, never scrolls (ellipsis), insensitive; text key `Recently Played`, so all 13 languages follow. Ink 20..36: 20 px of air above, 8 px below |
 | cell | the Albums grid's own: `GRID_COVER` 144 at x 12 and 164 (`GRID_GAP` 8), first row at y 44 (`SH_TOP`), pitch `GRID_CELL_H` 190 + `GRID_ROW_GAP` 10 |
-| cover | 144 x 144, four 8 px (`GRID_R`) corners blended into black, tile opaque |
+| cover | 144 x 144, four 8 px (`GRID_R`) corners blended into the page colour (`m1_under`), tile opaque |
 | album line | 4 px under the cover, 144 x 22, 18 px white, one line, ellipsis (style from hidden label `pod_sh_title`) |
 | artist line | directly under, 144 x 20, 15 px `#AAAAAA`, one line, ellipsis (`pod_sh_sub`) |
 | below | none (`SH_BOTTOM` 0): scrolled to the end with the bar up, the last line is `MB_GAP` (8) above the pill |
@@ -96,7 +96,10 @@ instance only.
   asked once and stays unresolved.
 - **Re-keying** (`recent_rekey`): the Home cover build ([homecover.md](homecover.md)) hands over its
   album list, and every entry takes its row's key and artist again, so the tile never keeps a disc
-  for a key the builder does not make.
+  for a key the builder does not make. The artist is the album's ([labels](labels.md#album-artist)
+  `lb_album_artist`, the table held for the pass), as is a resolved entry's; a new entry shows its
+  track's artist until then. When the table cannot be read (`lb_ready` 0), an entry whose key
+  already matches keeps its stored artist.
 - **Lazy decode:** a cell is made only when its top is less than one row (`POD_ROW_H` 52) below
   the viewport's bottom. Cells go row by row, top first, one cover per `RC_TICK_MS` (30 ms) tick,
   never in paint. `EVT_SCROLL` and the to-foreground re-check. At the top of the default menu only

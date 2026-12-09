@@ -30,7 +30,9 @@ Rules for adding a hook:
     untouched; album queries use track order so the first track supplies the row and cover.
   - The scan hook skips dot-folders (not on the boot path).
   - The battery hook runs stock first from the first status refresh. Only an enabled percentage
-    setting changes capacity and label, and only a set Charge Limit writes the charger switch,
+    setting changes capacity and label; Number Only also hides and moves the battery widgets and
+    sets the number's text colour (style only, no paint hook), restoring stock's look when it is
+    not chosen, with the kill switch or with an unreadable gauge. Only a set Charge Limit writes the charger switch,
     releasing only its own hold ([charging](charging.md)). With both off it adds one `access` and
     two cached flags.
   - Now Playing's paint work stays on the cover widget; More work stays on init, More and back
@@ -55,7 +57,10 @@ everything reached from the menu do not check it and rely on their stock fallbac
 - Normal windows are 450 px below the status bar; fullscreen windows are 480 px.
 - Feature timers, workers and paint events stay owned by their page and follow its lifetime. The
   one exception is the radio engine's 500 ms timer: it lives from a station's start to its stop,
-  error or hand-over, holds standby and the DAC timer, and ends itself ([radio](radio.md)).
+  error or hand-over, holds standby and the DAC timer, and ends itself ([radio](radio.md)). The
+  second is Play On's: a 500 ms engine timer, one worker thread and the media server (a listener and
+  at most 4 connection threads) live only while casting and end at their next wait; discovery is
+  page-owned ([cast](cast.md)).
 
 ## Updates
 

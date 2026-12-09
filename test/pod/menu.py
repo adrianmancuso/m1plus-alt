@@ -678,13 +678,16 @@ def assplit_tests(ctx, on_row):
         return ('widget_set_sensitive', m.widgets[f'pod_row{i}'], 1) in c[-2:] and [x for x in c if x[0] == 'widget_set_opacity'][-1][2] == 255
 
     d = P.ASSEP_ACTIONS
-    for saved, on, mask in ((None, 0, 0x17), (b'0\n', 0, 0x17), (b'1\n', 1, 0x17), (b'm5\n', 1, 5), (b'o5\n', 0, 5), (b'm0\n', 1, 0), (b'm9999999\n', 1, 0x3ff & 9999999), (b'x', 0, 0x17)):
+    for saved, on, mask in ((None, 1, 0x17), (b'', 1, 0x17), (b'0\n', 0, 0x17), (b'1\n', 1, 0x17), (b'm5\n', 1, 5), (b'o5\n', 0, 5), (b'm0\n', 1, 0), (b'm9999999\n', 1, 0x3ff & 9999999), (b'x', 0, 0x17)):
         m = open_page(saved)
         got = [img(m, i) for i in sep_i]
         expect(img(m, sw_i) == ['sset_on' if on else 'sset_off'] and got == [['sset_on' if mask >> k & 1 else 'sset_off'] for k in range(10)] and all((dimmed if not on else live)(m, i) for i in sep_i),
                f'saved {saved!r}: the switch is {"on" if on else "off"}, the separators show mask {mask:#x} and are {"live" if on else "dimmed"}')
         expect(m.call(PSYMS['as_mask'], count=2000000) == (mask if on else 0), f'saved {saved!r}: as_mask is {mask if on else 0:#x}')
     m = open_page()
+    m.click(f'pod_row{sw_i}')
+    expect(m.fs.get(FILE) == b'o23\n' and img(m, sw_i) == ['sset_off'] and m.call(PSYMS['as_mask'], count=2000000) == 0, 'from no file (on, the default), the switch off writes o23')
+    m = open_page(b'0\n')
     m.click(f'pod_row{sw_i}')
     expect(m.fs.get(FILE) == b'm23\n' and FILE + '.tmp' not in m.fs and ('rename', FILE + '.tmp', FILE) in m.calls and ('fsync', '/mnt/data/m1plus') in m.calls and img(m, sw_i) == ['sset_on']
            and all(live(m, i) for i in sep_i) and m.call(PSYMS['as_mask'], count=2000000) == 0x17, 'the switch on writes m23 (the default mask) atomically and wakes the separators')
@@ -1198,8 +1201,8 @@ def azswitch_row_tests(ctx, on_row, rows_s):
         FILE = '/mnt/data/m1plus/' + name
         r_i = next(i for i, r in enumerate(A.rows) if r.action == act)
         layout = [type(x).__name__ + (':' + x.label if isinstance(x, P.Row) else '') for x in A.layout]
-        expect(A.rows[r_i].label == label and act in P.SWITCH_ACTIONS and P.row_kind(A.rows[r_i]) == 'switch' and name in P.SETTING_FILES and layout[5:9] == ['Hdr', 'Row:Index Rail', 'Row:Section Headers', 'Note'],
-               f'{label}: a switch row in the List Navigation card (header and note) under the first card of the Library page, its file {name} among the Settings Files ({layout[5:9]})')
+        expect(A.rows[r_i].label == label and act in P.SWITCH_ACTIONS and P.row_kind(A.rows[r_i]) == 'switch' and name in P.SETTING_FILES and layout[4:8] == ['Hdr', 'Row:Index Rail', 'Row:Section Headers', 'Note'],
+               f'{label}: a switch row in the List Navigation card (header and note) under the first card of the Library page, its file {name} among the Settings Files ({layout[4:8]})')
 
         def open_page(saved=None):
             m = Machine()
@@ -1239,9 +1242,9 @@ def library_tests(ctx, on_row):
     vk_i = next(i for i, r in enumerate(C.rows) if r.action == P.ACT_VOLKEYS)
     vsw, VK = f'pod_switch{vk_i}', '/mnt/data/m1plus/coverflow-volume-keys'
     sw = f'pod_switch{land_i}'
-    expect([(r.label, r.action) for r in C.rows] == [('Update Library', P.ACT_HOME), ('Rebuild Covers', P.ACT_REBUILD), ('Rebuild Artist Photos', P.ACT_AREBUILD), ('Split Artists', P.ACT_ASPAGE), ('Index Rail', P.ACT_AZRAIL), ('Section Headers', P.ACT_AZHEAD), ('Folder Album Cover', P.ACT_FOLDERCOVER), ('Landscape', P.ACT_LANDSCAPE), ('Volume Buttons', P.ACT_VOLKEYS), ('Podcasts', P.ACT_PAGE), ('Scrobbling', P.ACT_SCROBPAGE)]
+    expect([(r.label, r.action) for r in C.rows] == [('Update Library', P.ACT_HOME), ('Rebuild Covers', P.ACT_REBUILD), ('Split Artists', P.ACT_ASPAGE), ('Index Rail', P.ACT_AZRAIL), ('Section Headers', P.ACT_AZHEAD), ('Folder Album Cover', P.ACT_FOLDERCOVER), ('Landscape', P.ACT_LANDSCAPE), ('Volume Buttons', P.ACT_VOLKEYS), ('Podcasts', P.ACT_PAGE), ('Scrobbling', P.ACT_SCROBPAGE)]
            and C.title == 'Library' and C.rows[0].arg == P.HOME_UPDATE and P.row_kind(C.rows[0]) == 'action',
-           'the Library page: one card of Update Library (the stock page, no chevron), Rebuild Covers, Rebuild Artist Photos, then the List Navigation switches (Index Rail, Section Headers), Folder Album Cover (a switch) under Folders, Landscape and Volume Buttons (switches, the second with its note) under Cover Flow, and the last card of two rows: Podcasts (a plain page link, no value) and Scrobbling (a value, On or Off)')
+           'the Library page: one card of Update Library (the stock page, no chevron), Rebuild Covers, then the List Navigation switches (Index Rail, Section Headers), Folder Album Cover (a switch) under Folders, Landscape and Volume Buttons (switches, the second with its note) under Cover Flow, and the last card of two rows: Podcasts (a plain page link, no value) and Scrobbling (a value, On or Off)')
 
     def open_lib(land=None, language=None, vk=None):
         m = Machine()

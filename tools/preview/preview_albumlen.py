@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Previews of the album footer (docs/modules/album-page.md "Album length"): out/preview/album-footer.png is the page scrolled to its end in English, Chinese and Japanese (the count line), then the no-footer case
 (rows and footer at the payload's own numbers, patch/offsets.inc AH_* AB_*), out/preview/album-length.png the footer line in every language (a typical album, one track,
-the widest case: 999 tracks, 24 hours, 59 minutes) against the room it has, drawn with the built font and the tree's strings tables. Approximate, not AWTK; sample data.
+the widest case: 999 tracks, 24 hours, 59 minutes) against the room it has, drawn with the built font and the tree's strings tables. out/preview/album-label.png is the
+header's text block with the record label on the metadata line (docs/modules/album-page.md "Layout"): Neutral, Teal, a long label cut, no label, Chinese, placed as
+patch/albumpage.c ab_label_line places them, then Light (Neutral, Teal) and riso schemes by day and night, coloured through tools/palette.py. Approximate, not AWTK; sample data.
 
   uv run python -I tools/preview/preview_albumlen.py WORKDIR [OUT.png]     (WORKDIR: a built tree, e.g. out/dev/<tag>/tree; default out/preview/album-length.png)
 """
@@ -10,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 from PIL import Image, ImageDraw
-import preview_icons as PI, pod_i18n
+import preview_icons as PI, pod_i18n, palette as PM
 
 O = PI.offsets()
 GREY, RULE, FOOT = (0x9C, 0x9C, 0x9C), (0x30, 0x30, 0x30), (0xAA, 0xAA, 0xAA)
@@ -61,6 +63,63 @@ def page(s, n=8, sec=2745, scroll=None, playing=2):
     return im
 
 
+def label_colour(accent, bg='black', scheme='classic', day=True):
+    """patch/albumpage.c ab_label_color: the fill; on a light page (Light, a riso scheme by day) a coloured fill at AB_LABEL_DIM % of each channel."""
+    fill = PM.scheme_accent(scheme) if PM.riso(scheme) else PM.ACCENT_RGB.get(accent, PM.NEUTRAL_FILL)
+    if (bg == 'light' or (PM.riso(scheme) and day)) and not PM.neutral(fill): fill = tuple(v * O['AB_LABEL_DIM'] // 100 for v in fill)
+    return fill
+
+
+def header_text(s, album, artist, year, n, label, accent, bg='black', scheme='classic', day=True):
+    """The header's text block (y AH_TITLE_Y - 14 .. AH_BTN_Y + 4) as patch/albumpage.c lays it out: the title and the artist centred in AH_TEXT_W; the meta line "year . N tracks",
+    with a label "year . N tracks . " in #9C9C9C at its own width and the label after it in the accent, cut to the room the first part leaves, the pair centred on the line. Every
+    colour goes through palette.map_colour (bg, scheme, day); the page is the mapped black (the cover tone and the tint plate left out)."""
+    m = lambda c: PM.map_colour(c, bg, accent, True, scheme, day)
+    grey, foot, rule = m(GREY), m(FOOT), m(RULE)
+    x, w, top = O['AH_TEXT_X'], O['AH_TEXT_W'], O['AH_TITLE_Y'] - 14
+    im = Image.new('RGBA', (320, O['AH_BTN_Y'] + 4 - top), m((0, 0, 0)) + (255,))
+    d = ImageDraw.Draw(im)
+    mid = lambda y, h: y - top + h / 2
+    s.text(im, x + w / 2, mid(O['AH_TITLE_Y'], O['AH_TITLE_H']), s.clip(album, 22, w), 22, m((0xFF, 0xFF, 0xFF)), 'm')
+    s.text(im, x + w / 2, mid(O['AH_ARTIST_Y'], O['AH_ARTIST_H']), s.clip(artist, 18, w), 18, foot, 'm')
+    count = s.strings['%d track' if n == 1 else '%d tracks'].replace('%d', str(n))
+    line = f'{year} · {count}' if year else count
+    my = mid(O['AH_META_Y'], O['AH_META_H'])
+    if not label:
+        s.text(im, x + w / 2, my, line, 15, grey, 'm')
+    else:
+        head = line + ' · '
+        hw = s.font.width(head, 15)
+        lw = min(s.font.width(label, 15), w - hw)
+        x0 = x + (w - hw - lw) // 2
+        s.text(im, x0, my, head, 15, grey)
+        s.text(im, x0 + hw, my, s.clip(label, 15, lw), 15, m(label_colour(accent, bg, scheme, day)))
+    d.rectangle((x, O['AH_BTN_Y'] - top, x + w - 1, O['AH_BTN_Y'] - top), fill=rule)   # where the pills begin: the band a tap on the line covers ends here
+    return im
+
+
+def label_sheet(tree, out):
+    cases = [('en_US', 'Kind of Blue', 'Miles Davis', 1995, 9, 'Kye Records', 'neutral'), ('en_US', 'Kind of Blue', 'Miles Davis', 1995, 9, 'Kye Records', 'teal'),
+             ('en_US', 'Selected Ambient Works 85-92', 'Aphex Twin', 1992, 13, 'Apollo / R&S Records International Distribution', 'orange'),
+             ('en_US', 'Kind of Blue', 'Miles Davis', 1959, 8, '', 'teal'), ('zh_CN', 'Kind of Blue', 'Miles Davis', 1995, 1, 'Kye Records', 'green'),
+             ('en_US', 'Untitled', 'Grouper', 0, 12, 'Kranky', 'purple')]
+    kb = ('en_US', 'Kind of Blue', 'Miles Davis', 1995, 9, 'Kye Records')
+    looks = [dict()] * len(cases) + [dict(bg='light'), dict(bg='light'), dict(scheme='purple-yellow'), dict(scheme='purple-yellow', day=False), dict(scheme='teal-sunflower'),
+                                     dict(scheme='burgundy-mint')]
+    cases += [kb + ('neutral',), kb + ('teal',)] + [kb + ('neutral',)] * 4
+    rows = (len(cases) + 1) // 2
+    sheet = Image.new('RGBA', (2 * 330, rows * 100 + 6), (0x18, 0x18, 0x18, 255))
+    for j, ((loc, album, artist, year, n, label, accent), look) in enumerate(zip(cases, looks)):
+        s = PI.Side(tree, True, loc)
+        im = header_text(s, album, artist, year, n, label, accent, **look)
+        sheet.alpha_composite(im, ((j % 2) * 330 + 5, (j // 2) * 100 + 5))
+        what = f'{look["scheme"]} {"day" if look.get("day", True) else "night"}' if 'scheme' in look else f'{look.get("bg", "black")} {accent}'
+        s.text(sheet, (j % 2) * 330 + 5, (j // 2) * 100 + 5 + im.height + 8, f'{loc}  {what}  {"no label" if not label else ""}', 11, (0x60, 0x60, 0x60))
+    sheet = sheet.resize((sheet.width * 2, sheet.height * 2), Image.NEAREST)
+    sheet.convert('RGB').save(out)
+    return out
+
+
 def main():
     if len(sys.argv) < 2: sys.exit(__doc__)
     tree = sys.argv[1]
@@ -90,6 +149,7 @@ def main():
         sheet.alpha_composite(page(PI.Side(tree, True, loc), n, sec), ((j % 3) * 330 + 5, (j // 3) * 490 + 5))
     sheet.convert('RGB').save(pg)
     print(pg)
+    print(label_sheet(tree, os.path.join(os.path.dirname(out), 'album-label.png')))
     print(f'{out}: widest line {worst} px of {TEXT_W}')
 
 

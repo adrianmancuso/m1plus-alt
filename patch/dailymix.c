@@ -41,7 +41,6 @@
 #define DM_TEXT 48 /* wide chars of a title line */
 #define DM_STEXT 160 /* wide chars of an artists line */
 #define DM_LINES 16 /* most lines a wrap may need before it is given up */
-#define DM_DIV255(t) (((t) + 1 + ((t) >> 8)) >> 8)
 #define DM_L_MIN 153 /* HLS lightness bounds of a prepared tone in 1/510: 0.30, 0.56 (colourful); 0.25, 0.66 (grey) */
 #define DM_L_MAX 286
 #define DM_G_MIN 127
@@ -234,6 +233,7 @@ static struct {
     int down, down_x, down_y;
     unsigned fail_day;
     unsigned char corner[DM_R * DM_R];
+    unsigned under; /* the page's colour the card's corners are blended into (m1_under; 0 black) */
     /* the text, laid out for the canvas' font */
     unsigned tl[2][DM_TEXT];
     int tn, tlen[2];
@@ -504,10 +504,11 @@ static unsigned dm_render_row(job_t *j, unsigned y, unsigned a64) {
     return mx;
 }
 
-/* The bitmap of the card from RGB565 words (expanded to 8 bit), the four corners blended into black (patch/grid.c grid_round). */
+/* The bitmap of the card from RGB565 words (expanded to 8 bit), the four corners blended into the page's colour (m1_round_into, as patch/grid.c grid_round; dm_on_paint moves them
+ * when the page's colour changes). */
 static void dm_fill_bitmap(const unsigned short *px) {
     unsigned *d;
-    unsigned i, k, x, y;
+    unsigned i;
     if (!dm.bmp) return;
     d = (unsigned *)bitmap_lock_buffer_for_write(dm.bmp);
     if (!d) return;
@@ -515,15 +516,8 @@ static void dm_fill_bitmap(const unsigned short *px) {
         unsigned v = px[i], r = v >> 11 & 31, g = v >> 5 & 63, b = v & 31;
         d[i] = 0xff000000u | (r << 3 | r >> 2) | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2) << 16;
     }
-    for (k = 0; k < 4; ++k)
-        for (y = 0; y < DM_R; ++y)
-            for (x = 0; x < DM_R; ++x) {
-                unsigned *p = d + (k & 2 ? DM_H - 1 - y : y) * DM_W + (k & 1 ? DM_W - 1 - x : x),
-                         a = 255u - dm.corner[y * DM_R + x];
-                if (a == 255) continue;
-                *p = 0xff000000u | DM_DIV255((*p & 255) * a) | DM_DIV255((*p >> 8 & 255) * a) << 8 |
-                     DM_DIV255((*p >> 16 & 255) * a) << 16;
-            }
+    dm.under = m1_under();
+    m1_round_into(d, DM_W, DM_H, dm.corner, DM_R, dm.under);
     bitmap_unlock_buffer(dm.bmp);
 }
 
@@ -1082,7 +1076,7 @@ static void *dm_ensure_bitmap(void) {
             b = (void *)0;
         } else if (b) {
             *(unsigned short *)((char *)b + BITMAP_FLAGS) |=
-                1; /* opaque: every pixel is, the corners are blended into black */
+                1; /* opaque: every pixel is, the corners are blended into the page's colour */
             bitmap_unlock_buffer(b);
         }
         dm.bmp = b;
@@ -1460,6 +1454,13 @@ static int dm_on_paint(void *ctx, void *e) {
     (void)ctx;
     if (!canvas || !dm.win || !dm.shown) return RET_OK;
     if (dm.bmp) {
+        unsigned u = m1_under(), *px;
+        /* the background changed: the corners follow */
+        if (u != dm.under && (px = (unsigned *)bitmap_lock_buffer_for_write(dm.bmp)) != (unsigned *)0) {
+            m1_round_move(px, DM_W, DM_H, dm.corner, DM_R, dm.under, u);
+            bitmap_unlock_buffer(dm.bmp);
+            dm.under = u;
+        }
         src[0] = 0, src[1] = 0, src[2] = DM_W, src[3] = DM_H;
         dst[0] = 0, dst[1] = 0, dst[2] = DM_W, dst[3] = DM_H;
         canvas_draw_image(canvas, dm.bmp, src, dst);

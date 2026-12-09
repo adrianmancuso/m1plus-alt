@@ -482,12 +482,14 @@ static int pm_on_lookup_artist(void *ctx, void *e) {
     if (!track) return RET_OK;
     if (sbs_playing_ours()) return pm_lookup_src(ctx, 1);
     name = cc_str(track, REC_ARTIST);
-    if (!*name) return RET_OK;
     if (*(volatile int *)ARTIST_TYPE != 1 && as_mask())
         one = as_first_row(
-            name); /* the artist split is on: the first name of the field, as the Artists page lists it (never the joined name's empty page) */
+            name,
+            cc_str(
+                track,
+                REC_PATH)); /* the artist split is on: the track's first name (its tags, else its field), as the Artists page lists it (never the joined name's empty page) */
     if (!one) {
-        if (loadLocalClassList(CLASS_ARTISTS) <= 0) return RET_OK;
+        if (!*name || loadLocalClassList(CLASS_ARTISTS) <= 0) return RET_OK;
         list = *(void **)PDEQ_SHOWLIST;
         n = list ? deque_size(list) : 0;
         for (i = 0; i < n && found < 0; i++) {

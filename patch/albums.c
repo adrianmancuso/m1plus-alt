@@ -44,10 +44,9 @@
  *              SC_DRAG_PX (the scroll_view's own drag threshold) to the press on both axes, on the same cell or row, opens the stock album
  *              page as Cover Flow does (cc_open_album). Coordinates go through widget_to_local, which includes the scroll offset.
  *
- * An artist's or composer's page opens with the header instead of the large title: the artist's circle (an artist's only; a composer's header never has one) (AL_PHOTO_D px, made by the loader's first tick, patch/artistphoto.c), the
- * name under it (al_name) and the pills under that; al_top() is where the rows start (docs/modules/albums.md "Scoped to an artist"). An artist with no photo in the cache has the same header without the circle
- * (no placeholder): the name and the pills PH_SHIFT higher, the rows with them. When the page opens it asks the cover worker to look at this artist again (al_recheck, after the page's own cover build); a photo
- * found or removed switches the circle in place (al_layout). A source's artist has the circle when the picture file of its coverArt id is cached, or when it arrives while the page is up (the shared cover poll, al_cp_ask).
+ * An artist's or composer's page opens with the header instead of the large title: the name (al_name) and the pills under it; al_top() is where the rows start (docs/modules/albums.md "Scoped to an artist").
+ * A source's artist has a circle above the name (AL_PHOTO_D px, made by the loader's first tick) when the picture file of its coverArt id is cached, or when it arrives while the page is up (the shared cover
+ * poll, al_cp_ask): the name and the pills are then PH_SHIFT lower, switched in place (al_layout). Every other header has no circle (no placeholder).
  *
  * The navbar is Cover Flow, "..." and Now Playing; the "..." card (patch/viewsort.c) searches (Search Albums; not on a scoped page), sorts (Title, Artist, Recently Added, Year: cc_album_order, saved in
  * ALBUMS_SORT_FILE) and switches the mode. The switch is in place (no window opens or closes): the tiles are dropped, the
@@ -72,10 +71,10 @@
 #include "albums.h"
 #include "labels.h"
 #include "nextalbum.h"
-#include "artistphoto.h"
 #include "coverflow.h"
 #include "entries.h"
 #include "pcdetail.h"
+#include "artsplit.h"
 
 /* patch/songs.c: our Songs page on all the artist's (or composer's: scope CLASS_COMPOSERS) songs; -1 when it did not open */
 
@@ -95,8 +94,17 @@
 #endif
 
 #define P(w, off) (*(void **)((char *)(w) + (off)))
+#define AL_BACK 4 /* the pages a Members or label hop keeps for Back */
 
 typedef grid_tile_t tile_t; /* the grid's tile (patch/grid.h) */
+
+/* A page Back returns to: an artist (row, a one-row deque the entry owns, with its scope and sections flag), a label (label, its name on the heap), or all albums (both NULL); off its scroll offset. */
+typedef struct {
+    void *row;
+    char *label;
+    unsigned scope;
+    int sect, off;
+} al_back_t;
 
 static struct {
     void *win, *view, *sv, *status, *btn; /* btn: the "..." button */
@@ -142,7 +150,7 @@ static struct {
     unsigned *years;
     unsigned *
         ykey; /* the library page in the Year order: the earliest year tag by stock row (0 none; the same pass as the order), the list's sections and rail; else NULL */
-    /* an artist's or composer's page with the name header (head: pills, and the asset's al_name label; a composer never has a photo): the circle (hdr: the photo, else the placeholder; made by the loader, hdr_done once tried)
+    /* an artist's or composer's page with the name header (head: pills, and the asset's al_name label): a source artist's circle (hdr: its picture; made by the loader, hdr_done once tried)
      * and the name under it (name_lbl) replace the large title (al_title hidden) */
     int head, hdr_done;
     void *name_lbl, *hdr;
@@ -158,11 +166,9 @@ static struct {
     const lib_src_t *src;
     unsigned gen, rows, gen_timer; /* the source's gen and gen_rows at the last read, and the timer that watches them */
     int started;
-    /* circ: the artist has a photo in the cache, so the circle is drawn and the name and pills are PH_SHIFT lower; without it the same header (name, pills, rows) is PH_SHIFT higher (the circle's room is gone, nothing else differs).
-     * rk: the re-check of this artist (patch/artistphoto.c ap_recheck) 0 not made, 1 running on the page's set, 2 done (a source's page: 2 = the server has no picture for the artist); rk_ep: ap_epoch() when it started */
-    int circ, rk;
-    unsigned rk_ep;
-    int finding; /* Find Artist Photo is open over this page (the "..." card's row): al_on_fg looks at the photo again when it comes back */
+    /* circ: a source's artist has its picture, so the circle is drawn and the name and pills are PH_SHIFT lower; without it the same header (name, pills, rows) is PH_SHIFT higher (the circle's room is gone, nothing else differs).
+     * nopic: the server has no picture for the artist (the poll does not ask again) */
+    int circ, nopic;
     ls_cpoll_t
         cp; /* the shared cover poll (patch/libsrc.c ls_cover_poll): asks again and turns the cover spinners while a tile's cover is on its way */
     grid_t
@@ -170,11 +176,25 @@ static struct {
     /* a record label's albums (albums_open_label; NULL / NULL on every other page): label the name (heap), lrow the library Albums row of each album of the page's list (cc_open_album opens that row) */
     char *label;
     unsigned *lrow;
+    int lbheld; /* the labels table is held for the albums' artists (lb_album_artist; the stock library's page), released with the page */
     /* the label's folder (lb_extras): its logo (AL_LB_LOGO px, NULL none), its about text wrapped (lb_text wide chars, lb_ln lb_nl lines); lbh the room both take under the large title */
     void *lb_logo;
     unsigned *lb_text;
     pw_line_t *lb_ln;
     int lb_nl, lbh;
+    /* a library artist's page by sections (as_sections; sect 0: the flat coverflow_artist_albums page): sec the section of each stock row (AS_SEC_*), nmem the Members records first (lrow holds each
+     * album's library row, as on a label's page); back the pages a Members tap or a label hop left (nback of them, the oldest first), Back returns to the last */
+    int sect;
+    unsigned char *sec;
+    unsigned nmem;
+    al_back_t back[AL_BACK];
+    int nback;
+    int bound; /* the pills' clicks are bound (once: m1_bind adds a handler each call) */
+    int fresh; /* a label hop read the list: the restack's own foreground does not read it again */
+    int moved; /* (al_scoped_reload for al_reload_with) the sections or the library rows changed: the tiles are made again */
+    unsigned stamp
+        [AS_STAMP]; /* what the sections shown were made from (as_sect_same; stamped 0: none): a foreground with the same inputs keeps them */
+    int stamped;
 } al __attribute__((section(".scratch")));
 
 /* The room of the circle, when the artist page has none (no photo): everything under it is this much higher. */
@@ -305,9 +325,17 @@ static tile_t *al_tile(int a) {
     if (fresh) {
         void *rec = cc_row(al.albums, al.order, (unsigned)a);
         unsigned row = al.order ? al.order[a] : (unsigned)a; /* (keys and years are by stock row) */
+        char aa[LB_ALBUM_ARTIST];
+        const char *artist = al.lbheld ? lb_album_artist(rec, aa, sizeof aa) : cc_str(rec, REC_ARTIST);
         if (al_is_card(
                 rec)) /* All Songs over the artist: no cover file (key 0), the placeholder; an artist's page has no line under it */
             grid_set(t, TR("local_allsong"), "", 0);
+        else if (al.sect &&
+                 al.sec[row] == AS_SEC_MEMBERS) /* a group's member: the name, the placeholder, no line under it */
+            grid_set(t, cc_str(rec, REC_TITLE), "", 0);
+        else if (al.sect && al.sec[row] != AS_SEC_ALBUMS &&
+                 *artist) /* not his alone (Collaborations .. Also known as): the album's artist */
+            grid_set(t, cc_str(rec, REC_ALBUM), artist, al.keys ? al.keys[row] : cc_album_key(rec));
         else if (
             al.artist_row) { /* an artist's or composer's album: its year as the grey line, none when no song of it has one */
             char year[5];
@@ -319,7 +347,7 @@ static tile_t *al_tile(int a) {
             year[2] = (char)('0' + y / 10 % 10), year[3] = (char)('0' + y % 10), year[4] = 0;
             grid_set(t, cc_str(rec, REC_ALBUM), year, al.keys ? al.keys[row] : cc_album_key(rec));
         } else
-            grid_set(t, cc_str(rec, REC_ALBUM), cc_str(rec, REC_ARTIST), al.keys ? al.keys[row] : cc_album_key(rec));
+            grid_set(t, cc_str(rec, REC_ALBUM), artist, al.keys ? al.keys[row] : cc_album_key(rec));
     }
     return t;
 }
@@ -427,7 +455,7 @@ static void al_label_head(void) {
     pd_t *d;
     int n = 0;
     lb_extras(al.label, url, sizeof url, about, about ? LB_ABOUT : 0);
-    if (url[0] && (al.lb_logo = ap_bitmap(AL_LB_LOGO, &px)) != (void *)0) {
+    if (url[0] && (al.lb_logo = grid_rgba(AL_LB_LOGO, &px)) != (void *)0) {
         int ok = cc_decode_fit(al.win, url, 1, AL_LB_LOGO, 0, px);
         bitmap_unlock_buffer(al.lb_logo);
         if (!ok) bitmap_destroy(al.lb_logo), al.lb_logo = (void *)0;
@@ -494,27 +522,16 @@ _Static_assert(PH_SHIFT == AL_PHOTO_Y + AL_PHOTO_D && AL_HEAD_END - PH_SHIFT == 
 
 static void al_pic_wait(void);
 
-/* The artist's picture file as "file://<path>" in url (80 bytes), 1 when there is one: a library artist's non-empty -168 file of its key (or of the lead artist's); a source's artist: the file the source keeps for
- * the artist's coverArt id, asked for when it is missing (0 while it is on its way: the shared cover poll looks again, al_pic_wait; -1 none, the empty marker too). */
+/* The artist's picture file as "file://<path>" in url (80 bytes), 1 when there is one: a source's artist: the file the source keeps for the artist's coverArt id, asked for when it is missing (0 while it is
+ * on its way: the shared cover poll looks again, al_pic_wait; -1 none, the empty marker too). A library artist has none. */
 static int al_head_url(char *url) {
     int st;
-    if (al.src) {
-        memcpy(url, "file://", 8);
-        st = al.src->cover(al.src, deque_at(al.artist_row, 0), 0, url + 7, 80 - 7);
-        if (st == 0) al_pic_wait();
-        if (st < 0) al.rk = 2; /* (a source's page: the server has no picture, the poll does not ask again) */
-        return st == 1;
-    }
-    st = ap_lookup(cc_str(deque_at(al.artist_row, 0), REC_TITLE), AP_HEAD, url);
-    return st == AP_PHOTO || st == AP_LEAD;
-}
-
-/* An artist's page of the library (not a composer's, a source's or Unknown Artist's): the "..." card has Find Artist Photo. */
-static int al_can_find(void) {
-    const char *name;
-    if (!al.head || al.src || al.scope != CLASS_ARTISTS || !al.artist_row) return 0;
-    name = cc_str(deque_at(al.artist_row, 0), REC_TITLE);
-    return I(deque_at(al.artist_row, 0), REC_ID) != -1 && ap_key(name) && ap_key(name) != ap_key("Unknown Artist");
+    if (!al.src) return 0;
+    memcpy(url, "file://", 8);
+    st = al.src->cover(al.src, deque_at(al.artist_row, 0), 0, url + 7, 80 - 7);
+    if (st == 0) al_pic_wait();
+    if (st < 0) al.nopic = 1; /* (the server has no picture, the poll does not ask again) */
+    return st == 1;
 }
 
 /* Is there a photo for this artist now? */
@@ -523,18 +540,17 @@ static int al_has_photo(void) {
     return al_head_url(url);
 }
 
-/* The header's circle, once: the artist's -168 photo (or the lead artist's, ap_lookup; a source's picture file) cut to a circle, a portrait file from its top third (cc_decode box 2, as pv_square cuts it). A photo that
- * does not decode leaves the plain page. */
+/* The header's circle, once: a source's picture file cut to a circle, a portrait file from its top third (cc_decode box 2). A picture that does not decode leaves the plain page. */
 static void al_head_load(void) {
     char url[80];
     unsigned *px;
     void *b;
     al.hdr_done = 1;
     if (al_head_url(url)) {
-        b = ap_bitmap(AL_PHOTO_D, &px);
+        b = grid_rgba(AL_PHOTO_D, &px);
         if (b) {
             int ok = cc_decode(al.win, url, 1, AL_PHOTO_D, 2, px);
-            if (ok) ap_circle(px, AL_PHOTO_D);
+            if (ok) grid_circle(px, AL_PHOTO_D);
             bitmap_unlock_buffer(b);
             if (ok) {
                 al.hdr = b;
@@ -611,6 +627,14 @@ static unsigned *al_order(void) {
     if (!al.src && !al.artist_row &&
         al.sort == CC_SORT_YEAR) /* the library's Year order: its scan's years are the list's sections */
         return cc_album_order_years(al.albums, al.rev, &al.ykey);
+    if (al.sect) { /* an artist's sections: the sort within each, the Members first and All Songs last (as_sect_order) */
+        unsigned n = al.albums ? deque_size(al.albums) : 0, *o = cc_album_order_mode(al.albums, al.sort, al.rev),
+                 i; /* (over the whole list: a dropped All Songs record stays past the count) */
+        if (!o && n && (o = calloc(n, sizeof *o)) != (unsigned *)0)
+            for (i = 0; i < n; ++i) o[i] = i;
+        if (o) as_sect_order(o, al.sec, n);
+        return o;
+    }
     return (al.src ? cc_album_order_src : cc_album_order_mode)(al.albums, al.sort, al.rev);
 }
 
@@ -629,8 +653,6 @@ static void al_retry(void) {
 }
 
 static int al_on_build(const void *unused);
-static void al_recheck(void);
-static void al_recheck_done(void);
 
 /* A source's covers on the shared poll (patch/libsrc.c ls_cover_poll): a cover the source is fetching (cover() returned 0) is asked for again every LS_COVER_MS while the page is on top, as every tile
  * without a picture is (a tile the source has none for answers -1 again at once); the tiles with load set (patch/grid.c grid_spin_*) show the spinner meanwhile, turned and redrawn by the same tick,
@@ -638,7 +660,7 @@ static void al_recheck_done(void);
 static void al_cp_ask(void) {
     int i;
     if (!al.view || !al.src) return;
-    if (al.head && al.scope == CLASS_ARTISTS && !al.circ && al.rk != 2 && al_has_photo())
+    if (al.head && al.scope == CLASS_ARTISTS && !al.circ && !al.nopic && al_has_photo())
         al_layout(
             1); /* the artist's picture has arrived: the circle appears in place (still on its way: al_has_photo keeps the poll) */
     for (i = 0; al.g.tiles && i < GRID_TILES; ++i)
@@ -670,7 +692,6 @@ static void al_build_end(void) {
     if (al.own) cc_build_stop();
     al.own = 0;
     al.scanning = 0;
-    if (al.rk == 1) al.rk = 0; /* (a re-check cut short is asked for again) */
 }
 
 static int al_on_build(const void *unused) {
@@ -681,12 +702,7 @@ static int al_on_build(const void *unused) {
     done = cc_build_done();
     if (done != al.done) al.done = done, al_retry();
     if (done >= cc_build_total()) {
-        int rk = al.rk == 1;
         al_build_end();
-        if (rk)
-            al.rk = 2, al_recheck_done();
-        else
-            al_recheck(); /* the cover build is over: this artist's photo is looked at */
         return RET_OK;
     }
     al.build_timer = timer_add(al_on_build, (void *)0, AL_BUILD_MS);
@@ -721,7 +737,6 @@ static int al_on_build_start(const void *unused) {
         al.scanned = 1; /* everything has its file or marker: no more scans until the page is opened again */
     if (!cc_build_start()) { /* nothing missing, no card, no space, no thread: the set is already freed */
         al.own = 0;
-        al_recheck();
         return RET_OK;
     }
     al.done = 0;
@@ -738,7 +753,8 @@ static void al_build_later(void) {
 }
 
 static void al_reload_with(void *albums, unsigned n, unsigned *keys, unsigned *years);
-static void al_scoped_reload(void);
+static void al_scoped_reload(int fg);
+static int al_same_u(const unsigned *a, const unsigned *b, unsigned n);
 
 /* A label's albums: the library Albums rows (cc_albums) whose first track's file has the label (labels.h lb_path, ASCII case aside; an album's label is its first track's), copied in the
  * library's order into a list the page owns; *lrow (heap) the library row of each. NULL (and *lrow NULL) when none has it or there is no memory. */
@@ -771,10 +787,13 @@ static int al_on_fg(void *ctx, void *e) {
     (void)e;
     al.fg = 1;
     /* The local library's list is read once at open: songs deleted on an album page above leave the removed album in the grid, and its tile then opens
-     * whatever the stock query makes of the stale row. The unscoped list is read again (same list: the records swap, nothing redraws). */
-    if (al.started && !al.src) {
+     * whatever the stock query makes of the stale row. The unscoped list is read again (same list: the records swap, nothing redraws). A label hop's
+     * restack (albums_show_label) has just read it: that foreground reads nothing. */
+    if (al.fresh)
+        al.fresh = 0;
+    else if (al.started && !al.src) {
         if (al.artist_row)
-            al_scoped_reload();
+            al_scoped_reload(1);
         else if (al.label) { /* a label's: its rows found again (the new row numbers with them) */
             unsigned *rows;
             void *fresh = al_label_list(&rows);
@@ -790,10 +809,6 @@ static int al_on_fg(void *ctx, void *e) {
                 al_reload_with(fresh, fresh ? deque_size(fresh) : 0, (unsigned *)0,
                                (unsigned *)0); /* (a failed read keeps the grid) */
         }
-    }
-    if (al.finding) { /* back from Find Artist Photo: a photo that was picked shows at once */
-        al.finding = 0;
-        if (ap_epoch() != al.rk_ep) al_recheck_done();
     }
     al_kick();
     al_build_later();
@@ -833,6 +848,138 @@ static int al_item_of(void *e) {
     return al.list ? al_row_at(pt[1]) : al_cell_at(pt[0], pt[1]);
 }
 
+/* ---------------------------------------------------------------------------
+ * Hops in place (the window is single-instance): an artist's Members tile swaps the page onto the member, an album page's label tap (albums_show_label) onto the label's albums; Back returns to the
+ * page before it
+ */
+
+static void al_stop_scroll(void);
+static void al_pills(void);
+
+/* The page onto another view: an artist (row, a one-row deque, scope its class, sect by sections), a label (label, a heap name), or all albums (both NULL). The page owns what it is given; the caller keeps the row
+ * and the name it showed. Everything al_open sets by the view is set again (the title or the name header with the pills, the label's folder, Cover Flow and the "..." card's rows, the order), the list read
+ * again and made anew, scrolled to `off` (clamped). */
+static void al_show(void *row, char *label, unsigned scope, int sect, int off) {
+    const char *name = row ? cc_str(deque_at(row, 0), REC_TITLE) : label ? label : TR("Albums");
+    int max;
+    al_stop_scroll();
+    m1_timer_stop(&al.more_timer);
+    al_build_end(); /* (the cover scan was for the other page) */
+    al.scanned = 0, al.nopic = 0;
+    if (al.vs.on) vs_menu(&al.vs, 0, al.sort, al.rev, al.list);
+    if (al.hdr) bitmap_destroy(al.hdr);
+    al.hdr = (void *)0, al.hdr_done = 0;
+    al.stamped = 0; /* (another artist: made again) */
+    if (label != al.label) { /* the labels table is held while a label is shown; its folder read again */
+        if (label) lb_acquire();
+        if (al.label) lb_release();
+        if (al.lb_logo) bitmap_destroy(al.lb_logo);
+        free(al.lb_text);
+        free(al.lb_ln);
+        al.lb_logo = (void *)0, al.lb_text = (unsigned *)0, al.lb_ln = (pw_line_t *)0, al.lb_nl = al.lbh = 0;
+        al.label = label;
+        if (label) al_label_head();
+    }
+    al.artist_row = row, al.scope = row ? scope : 0, al.sect = row ? sect : 0;
+    al.pills = row && al.btn_play && al.btn_shuffle;
+    al.head = al.pills && al.name_lbl;
+    al.circ = al.head && al.scope == CLASS_ARTISTS && al_has_photo();
+    if (al.pills)
+        al_pills();
+    else
+        m1_show(al.btn_play, 0), m1_show(al.btn_shuffle, 0);
+    m1_show(widget_lookup(al.win, "btn_coverflow", 1), !label); /* (a label's page: Cover Flow is the library's) */
+    if (al.btn) { /* (the capsule's left cap without Cover Flow, else its middle piece) */
+        grid_icons(al.btn, label ? "pod_nav_more" : "pod_nav_moremid",
+                   label ? "pod_nav_more_down" : "pod_nav_moremid_down");
+    }
+    if (al.small) grid_title_end(al.small, label ? NAV_VIEW_X : NAV_CF_X);
+    az_fit(al.big, name);
+    az_fit(al.small, name);
+    if (al.head) {
+        az_fit(al.name_lbl, name);
+        widget_move(al.name_lbl, PH_NAME_X, AL_NAME_Y - al_gone());
+    }
+    m1_show(al.name_lbl, al.head);
+    m1_show(al.big, !al.head);
+    vs_offer(&al.vs, (row ? VS_ALL_SORTS & ~(1u << CC_SORT_ARTIST) : VS_ALL_SORTS) | VS_WITH_VIEWS |
+                         (!row && !label && ls_caps(al.src) & LS_CAP_SEARCH ? VS_WITH_SEARCH : 0));
+    al.sort = row ? cc_scoped_sort() : cc_sort_mode();
+    al.rev = cc_sort_rev();
+    al.az.top = al.gz.top = al_top();
+    al.count = 0; /* (another list: the tiles made anew, never the same-list swap) */
+    if (row)
+        al_scoped_reload(0);
+    else {
+        unsigned *rows = (unsigned *)0;
+        void *list = label ? al_label_list(&rows) : cc_albums();
+        free(al.lrow);
+        free(al.sec);
+        al.lrow = rows, al.sec = (unsigned char *)0, al.nmem = 0;
+        al_reload_with(list, list ? deque_size(list) : 0, (unsigned *)0, (unsigned *)0);
+    }
+    max = al_max_scroll();
+    widget_set_prop_int(al.sv, "yoffset", off < 0 ? 0 : off > max ? max : off);
+    al.seen = al_off();
+    al_fade();
+    al_redraw();
+    al_kick();
+    al_build_later();
+}
+
+/* The library's Artists row named `name` (ASCII case aside) as a one-row deque, or NULL (none: al_member takes the member's record). With Split Artists off a stock row keeps the stock
+ * songs queries. */
+static void *al_stock_artist(const char *name) {
+    void *list;
+    unsigned i, n;
+    if (loadLocalClassList(CLASS_ARTISTS) <= 0) return (void *)0;
+    list = *(void **)PDEQ_SHOWLIST;
+    for (i = 0, n = list ? deque_size(list) : 0; i < n; ++i) {
+        void *r = deque_at(list, i);
+        if (I(r, REC_ID) != -1 && !cc_nocase(cc_str(r, REC_TITLE), name)) return so_row_deque(r);
+    }
+    return (void *)0;
+}
+
+/* The page shown now kept for Back (AL_BACK at most, the oldest dropped): its artist row and label move to the entry (al_show takes the next page's). */
+static void al_push(void) {
+    al_back_t *b;
+    if (al.nback == AL_BACK) {
+        unsigned i;
+        if (al.back[0].row) deque_destroy(al.back[0].row);
+        free(al.back[0].label);
+        for (i = 1; i < AL_BACK; ++i) al.back[i - 1] = al.back[i];
+        --al.nback;
+    }
+    b = &al.back[al.nback++];
+    b->row = al.artist_row, b->label = al.label, b->scope = al.scope, b->sect = al.sect, b->off = al_off();
+}
+
+/* A member's tile: the artist shown now kept for Back, the page on the member. Split Artists off, a member with no stock row (only collaborations, or a name tag) is his Members record
+ * itself, a split-style row: its sections are by name and its songs the split index's (as_tracks with the sections' rule). */
+static void al_member(void *rec) {
+    void *d = as_mask() ? (void *)0 : al_stock_artist(cc_str(rec, REC_TITLE));
+    if (!d) d = so_row_deque(rec);
+    if (!d) return;
+    al_push();
+    al_show(d, (char *)0, CLASS_ARTISTS, 1, 0);
+}
+
+/* Back: the page a Members tap or a label hop left (where it was scrolled), else the page closes. */
+static int al_on_back(void *ctx, void *e) {
+    if (al.view && al.nback) {
+        void *cur = al.artist_row;
+        char *lab = al.label;
+        al_back_t b = al.back[--al.nback];
+        memset(&al.back[al.nback], 0, sizeof b);
+        al_show(b.row, b.label, b.scope, b.sect, b.off);
+        if (cur) deque_destroy(cur);
+        free(lab);
+        return RET_OK;
+    }
+    return m1_on_back(ctx, e);
+}
+
 static int al_on_down(void *ctx, void *e) {
     int a;
     (void)ctx;
@@ -866,6 +1013,18 @@ static int al_on_up(void *ctx, void *e) {
         if (al_is_card(deque_at(al.albums, (unsigned)row)) &&
             songs_open_artist(deque_at(al.artist_row, 0), al.scope) != -1)
             return RET_OK;
+        if (al.sect) { /* an artist's sections: a member's tile swaps the page onto the member; an album opens its library row, the whole album (as a label's page) */
+            if (al.sec[row] == AS_SEC_MEMBERS)
+                al_member(deque_at(al.albums, (unsigned)row));
+            else if (al.sec[row] != AS_SEC_ALL) {
+                /* Next Album: the albums in the order shown past the Members (na_note_albums leaves All Songs out), in the library scope as the album opens: na_end finds each by its
+                 * library album name, so an Appears on, Groups or Also known as album plays whole (the artist's stock getters would not find it) */
+                if (al.order) na_note_albums(al.albums, al.order + al.nmem, al.count - al.nmem, 0, (void *)0);
+                cc_open_album((void *)0, 0, (int)al.lrow[row]);
+                na_note_drop();
+            }
+            return RET_OK;
+        }
         na_note_albums(al.albums, al.order, al.count, al.scope,
                        al.artist_row); /* the order shown, for Continue with Next Album */
         cc_open_album(
@@ -971,11 +1130,18 @@ static int al_on_destroy(void *ctx, void *e) {
     free(al.ykey);
     free(al.order);
     if (al.label) lb_release();
+    if (al.lbheld) lb_release();
     if (al.lb_logo) bitmap_destroy(al.lb_logo);
     free(al.lb_text);
     free(al.lb_ln);
     free(al.label);
     free(al.lrow);
+    free(al.sec);
+    while (al.nback > 0) {
+        al_back_t *b = &al.back[--al.nback];
+        if (b->row) deque_destroy(b->row);
+        free(b->label);
+    }
     memset(&al, 0, sizeof al);
     return RET_OK;
 }
@@ -1007,10 +1173,38 @@ static int al_on_rail_paint(void *ctx, void *e) {
  * as its Hepburn initial), az_sections' labelling (the list keeps its order, a stray stays in the section around it). Z-A mirrors the ranks as the Songs page does
  * (Z is rank 0 .. A rank 25, "#" last, so they still rise down the list) and its letters back. The Artist, Recently Added and Year orders, the artist's own albums (their
  * order is Cover Flow's) and a page without memory or without the furniture: a plain list. */
+/* An artist's sections (al.sect): a heading per section in the display order, only for a section that has albums, the All Songs tile under the last one (a page of All Songs alone: none;
+ * a group with members and no albums: its own Songs heading, not under Members). The list has no rail (the headings are named); in the grid each section starts a row of its own (gstart),
+ * and with Section Headers off it is the plain grid, the sections' order kept. */
+static const char *const al_sec_keys[AS_NSEC] = {"Members", "Albums",        "Collaborations", "Appears on",
+                                                 "Groups",  "Also known as", "Songs"};
+static void al_named(void) {
+    unsigned char *sec = calloc(al.count, 1);
+    unsigned i;
+    if (!sec) return;
+    for (i = 0; i < al.count; ++i) {
+        unsigned s = al.sec[al.order ? al.order[i] : i];
+        sec[i] = (unsigned char)(s == AS_SEC_ALL && i && sec[i - 1] != AS_SEC_MEMBERS ? sec[i - 1] : s);
+    }
+    if (sec[0] != AS_SEC_ALL) {
+        az_named_sections(&al.az, sec, (int)al.count, 1, (unsigned *)0, al_sec_keys);
+        al.az.norail = 1;
+        al.gz.sv = al.sv, al.gz.st_hdr = al.az.st_hdr, al.gz.hdr_h = al.az.hdr_h, al.gz.row = PITCH,
+        al.gz.top = al_top();
+        if (al.gz.hdr_h) az_named_sections(&al.gz, sec, (int)al.count, GRID_COLS, al.gstart, al_sec_keys);
+    }
+    free(sec);
+}
+
 static void al_sections(void) {
     unsigned char *rank;
     unsigned i;
     al.az.nsec = al.az.years = al.az.nrail = al.gz.nsec = al.gz.count = 0;
+    al.az.sec_text = al.gz.sec_text = (const char *const *)0, al.az.named = al.gz.named = 0;
+    if (al.az_ok && al.sect && al.count) {
+        al_named();
+        return;
+    }
     if (!al.az_ok || al.artist_row || !al.count) return;
     if (al.sort ==
         CC_SORT_YEAR) { /* the library's Year order: a section per year (the Unknown ones last), the rail by decade (az_year_sections) */
@@ -1051,7 +1245,7 @@ static int al_first(void) {
     return a < 0 ? 0 : a;
 }
 
-/* The covers of a mode: the grid's GRID_COVER px with the shelf's GRID_R corners blended into black (the view is black, tiles stay opaque);
+/* The covers of a mode: the grid's GRID_COVER px with the shelf's GRID_R corners blended into the page's colour (grid_under; tiles stay opaque);
  * the list's LIST_ART px with LIST_R corners cut in the alpha (a pressed row's fill lies behind them). */
 static void al_shape(int list) { grid_shape(&al.g, list ? LIST_ART : GRID_COVER, list ? LIST_R : GRID_R, list); }
 
@@ -1092,53 +1286,6 @@ static void al_layout(int circ) {
     al_fade();
     al_redraw();
     al_kick();
-}
-
-/* The artist's photo is looked at again by the cover worker (never the UI thread): once, after the page's own cover build, and only when the worker is free (otherwise Home's pass covers it). The albums' first
- * tracks are what the page has. The page's build timer polls it as it does the cover build. */
-#define AL_RC_BUF 4096
-static void al_recheck(void) {
-    char *buf;
-    unsigned i, n = 0;
-    if (!al.view || !al.head || al.src || al.scope != CLASS_ARTISTS || al.rk || al.own || al.build_timer || !al.albums)
-        return;
-    al.rk = 2; /* (asked once per open) */
-    buf = calloc(1, AL_RC_BUF);
-    if (!buf) return;
-    for (i = 0; i < (unsigned)deque_size(al.albums); ++i) {
-        void *r = deque_at(al.albums, i);
-        const char *path = r && I(r, REC_ID) != ID_ALL_SONGS ? cc_str(r, REC_PATH) : "";
-        unsigned len = 0;
-        while (path[len]) ++len;
-        if (!len) continue;
-        if (n + len + 2 > AL_RC_BUF) break;
-        memcpy(buf + n, path, len);
-        n += len;
-        buf[n++] = '\n';
-    }
-    buf[n] = 0;
-    al.rk_ep = ap_epoch();
-    if (n && ap_recheck(cc_str(deque_at(al.artist_row, 0), REC_TITLE), buf)) {
-        al.own = 1, al.rk = 1, al.done = 0;
-        al.build_timer = timer_add(al_on_build, (void *)0, AL_BUILD_MS);
-        if (!al.build_timer) al_build_end(), al.rk = 2;
-    }
-    free(buf);
-}
-
-/* The re-check is over: if a photo appeared or went, the header switches; a replaced one is read again. */
-static void al_recheck_done(void) {
-    int want;
-    if (!al.view || !al.head || al.src || al.scope != CLASS_ARTISTS) return;
-    want = al_has_photo();
-    if (want != al.circ)
-        al_layout(want);
-    else if (want && ap_epoch() != al.rk_ep) {
-        if (al.hdr) bitmap_destroy(al.hdr);
-        al.hdr = (void *)0, al.hdr_done = 0;
-        al_redraw();
-        al_kick();
-    }
 }
 
 /* Switches the mode in place: nothing opens or closes. The first album in view stays at the top. */
@@ -1197,10 +1344,7 @@ static int al_on_item(void *ctx, void *e) {
     (void)e;
     if (!al.view) return RET_OK;
     vs_menu(&al.vs, 0, al.sort, al.rev, al.list);
-    if (k == VS_SEARCH && al_can_find()) {
-        al.rk_ep = ap_epoch(); /* (what the page shows now: al_on_fg looks again when the Find page closes) */
-        al.finding = onlineart_open_artist(cc_str(deque_at(al.artist_row, 0), REC_TITLE)) == 0;
-    } else if (k == VS_SEARCH) {
+    if (k == VS_SEARCH) {
         if (al.src)
             search_open_src_in(al.src, SEARCH_ALBUMS); /* the server's search, not the card's */
         else if (search_open_in(SEARCH_ALBUMS) < 0)
@@ -1234,24 +1378,30 @@ static int al_on_more(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* An artist's page: under the large title the pills as the Songs page's (the label and glyph centred as a pair), shown and live (bound once). */
+static void al_pills(void) {
+    if (!al.bound) {
+        m1_bind(al.win, "btn_play", al_on_play, (void *)0);
+        m1_bind(al.win, "btn_shuffle", al_on_shuffle, (void *)0);
+        al.bound = 1;
+    }
+    m1_centre_pill(al.btn_play, AL_PLAY_W);
+    m1_centre_pill(al.btn_shuffle, AL_SHUFFLE_W);
+    if (al.head) { /* the pills sit under the name */
+        widget_move(al.btn_play, AL_PLAY_X, AL_HEAD_PILL_Y - al_gone());
+        widget_move(al.btn_shuffle, AL_SHUFFLE_X, AL_HEAD_PILL_Y - al_gone());
+    }
+    m1_show(al.btn_play, 1);
+    m1_show(al.btn_shuffle, 1);
+}
+
 /* The grid and the handlers, once there is a list to show (at open; a source's page that opened empty gets them at its first album). 0 if the grid could not be made. */
 static int al_begin(void) {
     if (!grid_init(&al.g, al.win, GRID_TILES, GRID_COVER, 0)) {
         grid_free(&al.g);
         return 0;
     }
-    if (al.pills) { /* under the large title: the pills as the Songs page's (the label and glyph centred as a pair), shown and live */
-        m1_bind(al.win, "btn_play", al_on_play, (void *)0);
-        m1_bind(al.win, "btn_shuffle", al_on_shuffle, (void *)0);
-        m1_centre_pill(al.btn_play, AL_PLAY_W);
-        m1_centre_pill(al.btn_shuffle, AL_SHUFFLE_W);
-        if (al.head) { /* the pills sit under the name */
-            widget_move(al.btn_play, AL_PLAY_X, AL_HEAD_PILL_Y - al_gone());
-            widget_move(al.btn_shuffle, AL_SHUFFLE_X, AL_HEAD_PILL_Y - al_gone());
-        }
-        m1_show(al.btn_play, 1);
-        m1_show(al.btn_shuffle, 1);
-    }
+    if (al.pills) al_pills();
     al.g.az = &al.az; /* (list rows lie below the headers) */
     al_shape(al.list);
     al.g.st_title = al.st_gtitle,
@@ -1312,14 +1462,50 @@ static void al_src_reload(void) {
 }
 
 /* The scoped local list again (an artist's, a composer's): the albums, their cache keys and the years, as al_open reads them. */
-static void al_scoped_reload(void) {
-    void *albums = (void *)0, *songs;
-    unsigned *keys = (unsigned *)0, *years = (unsigned *)0;
-    int n = coverflow_artist_albums(al.artist_row, al.scope, 1, &albums, &keys);
+/* The scoped local list (an artist's, a composer's) as al_open reads it: the albums, their cache keys and years by stock row, the count shown. A library artist's page (al.sect) by sections
+ * (as_sections: *sec, *lrow and *nmem with them, the All Songs record kept with two albums or more or none, as the stock rule); where those cannot be made, the flat list (sect 0).
+ * A foreground's read (fg) of sections whose inputs did not change (al.stamp, as_sect_same), or that could not read the library (cc_list_failed): AL_KEEP, the page keeps what it shows. */
+#define AL_KEEP ((unsigned)-1)
+static unsigned al_scoped_read(void **albums, unsigned **keys, unsigned **years, unsigned char **sec, unsigned **lrow,
+                               unsigned *nmem, int fg) {
+    as_sect_t s;
+    void *songs;
+    int n;
+    *albums = (void *)0, *keys = *years = *lrow = (unsigned *)0, *sec = (unsigned char *)0, *nmem = 0;
+    if (al.sect && fg && al.stamped && as_sect_same(al.stamp)) return AL_KEEP;
+    if (al.sect && as_sections(cc_str(deque_at(al.artist_row, 0), REC_TITLE), &s) >= 0) {
+        n = (int)s.n - (s.n - s.nmem - 1 == 1); /* (one album: no All Songs tile, it stays past the count) */
+        *albums = s.albums, *keys = s.keys, *years = s.years, *sec = s.sec, *lrow = s.lrow, *nmem = s.nmem;
+        memcpy(al.stamp, s.stamp, sizeof al.stamp), al.stamped = 1;
+        s.albums = (void *)0, s.keys = s.years = s.lrow = (unsigned *)0, s.sec = (unsigned char *)0;
+        as_sect_free(&s); /* (the members' names) */
+        return (unsigned)n;
+    }
+    if (al.sect && fg && cc_list_failed()) return AL_KEEP; /* (a failed read keeps the page, as a label's) */
+    al.sect = 0, al.stamped = 0;
+    n = coverflow_artist_albums(al.artist_row, al.scope, 1, albums, keys);
     if (n < 0) n = 0;
     if (n && (songs = songs_artist_list(deque_at(al.artist_row, 0), al.scope)) != (void *)0)
-        years = cc_album_years(albums, songs);
-    al_reload_with(albums, (unsigned)n, keys, years);
+        *years = cc_album_years(*albums, songs);
+    return (unsigned)n;
+}
+
+/* The scoped list again: at a foreground (fg) only when the sections' inputs changed (a flat page is read again each time, as before). */
+static void al_scoped_reload(int fg) {
+    void *albums;
+    unsigned *keys, *years, *lrow, *olrow = al.lrow, n, i, nmem;
+    unsigned char *sec, *osec = al.sec;
+    int was = al.sect;
+    n = al_scoped_read(&albums, &keys, &years, &sec, &lrow, &nmem, fg);
+    if (n == AL_KEEP) return;
+    al.nmem = nmem;
+    al.sec = sec, al.lrow = lrow; /* (al_order partitions by the new sections) */
+    al.moved = was != al.sect || (al.sect && (!osec || al.count != n || !al_same_u(olrow, lrow, n)));
+    for (i = 0; al.sect && !al.moved && i < n; ++i) al.moved = osec[i] != sec[i];
+    al_reload_with(albums, n, keys, years);
+    al.moved = 0;
+    free(osec);
+    free(olrow);
 }
 
 static int al_same_u(const unsigned *a, const unsigned *b, unsigned n) {
@@ -1341,7 +1527,7 @@ static void al_reload_with(void *albums, unsigned n, unsigned *keys, unsigned *y
         al.albums = albums;
         al.order = al_order();
         /* (a deleted track can move an album in the Year or Recently Added order with the rows the same, change a year, or, for a compilation whose library representative was deleted, its cover key: the tiles are by display position and hold the year and the key, so they are made again) */
-        same = old && al.order && al_same_u(old, al.order, n) && al_same_u(al.years, years, n) &&
+        same = !al.moved && old && al.order && al_same_u(old, al.order, n) && al_same_u(al.years, years, n) &&
                al_same_u(al.keys, keys, n) && (!al.ykey || (oldy && al_same_u(oldy, al.ykey, n)));
         free(old);
         free(oldy);
@@ -1425,8 +1611,10 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
     al.list = list;
     al.artist_row = artist_row, al.scope = scope;
     al.src = src == &lib_stock ? (const lib_src_t *)0 : src; /* (the stock source is no source: today's code) */
+    if (!al.src) lb_acquire(), al.lbheld = 1; /* the albums' artists (released with the page) */
     widget_on(al.win, EVT_DESTROY, al_on_destroy, (void *)0);
-    m1_bind(al.win, "btn_return", m1_on_back, (void *)0);
+    m1_bind(al.win, "btn_return", al_on_back,
+            (void *)0); /* (an artist's page goes back through the members it showed first) */
     m1_bind(al.win, "btn_backtoplayer", m1_on_player, (void *)0);
     m1_bind(al.win, "btn_coverflow", al_on_cover, (void *)0);
     m1_bind(al.win, "btn_more", al_on_more, (void *)0);
@@ -1442,7 +1630,7 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
     al.head = al.pills && al.name_lbl;
     al.circ =
         al.head && scope == CLASS_ARTISTS &&
-        al_has_photo(); /* (the cache says: a photo, else the header has no circle; a composer: none; a source's artist: its picture file, the circle appears when it arrives) */
+        al_has_photo(); /* (a source's artist: its picture file, the circle appears when it arrives; every other header has none) */
     al.fade = widget_lookup(al.win, "img_nb_fade", 1); /* optional */
     al.st_title = widget_lookup(al.win, "label_row_title", 1);
     al.st_sub = widget_lookup(al.win, "label_row_sub", 1);
@@ -1455,16 +1643,11 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
     if (vs_bind(
             &al.vs, al.win, al_on_item, al_on_scrim,
             (artist_row ? VS_ALL_SORTS & ~(1u << CC_SORT_ARTIST) : VS_ALL_SORTS) | VS_WITH_VIEWS |
-                ((artist_row ? al_can_find() : !al.label && ls_caps(al.src) & LS_CAP_SEARCH)
+                (!artist_row && !al.label && ls_caps(al.src) & LS_CAP_SEARCH
                      ? VS_WITH_SEARCH
-                     : 0))) { /* (one artist's albums: no Artist row, and no Search row: it searched the whole library's albums; a source without Search: no row. A library artist's page has Find Artist Photo in the Search row's slot) */
+                     : 0))) { /* (one artist's albums: no Artist row, and no Search row: it searched the whole library's albums; a source without Search: no row) */
         navigator_back(); /* an asset that is not ours */
         return -2;
-    }
-    if (artist_row && al_can_find()) { /* the slot's own text and glyph */
-        widget_set_tr_text(al.vs.label[VS_SEARCH], "Find Artist Photo");
-        if (al.vs.glyph[VS_SEARCH - VS_SORTS])
-            image_base_set_image(al.vs.glyph[VS_SEARCH - VS_SORTS], "pod_ic_vsphoto");
     }
     al.sort = artist_row ? cc_scoped_sort() : cc_sort_mode();
     al.rev = cc_sort_rev();
@@ -1490,12 +1673,9 @@ static int al_open(int list, void *artist_row, unsigned scope, const lib_src_t *
             al.count = al.albums ? deque_size(al.albums) : 0;
             if (al.count && I(deque_at(al.albums, al.count - 1), REC_ID) == ID_ALL_SONGS && al.count - 1 < 2)
                 --al.count;
-        } else
-            al.count = (unsigned)coverflow_artist_albums(artist_row, scope, 1, &al.albums, &al.keys);
-        if (!al.src &&
-            al.count) { /* the years: one read of the artist's (composer's) songs (the stock queries of the Songs page's artist list) */
-            void *songs = songs_artist_list(deque_at(artist_row, 0), scope);
-            if (songs) al.years = cc_album_years(al.albums, songs);
+        } else { /* a library artist's page (not a composer's, nor in the Album Artists view) by sections, else the flat list; the years: one read of the artist's (composer's) songs (the stock queries of the Songs page's artist list) */
+            al.sect = as_sectioned(deque_at(artist_row, 0), scope);
+            al.count = al_scoped_read(&al.albums, &al.keys, &al.years, &al.sec, &al.lrow, &al.nmem, 0);
         }
         al.order = al_order(); /* the chosen order (Artist as Title); the keys and years stay by stock row */
         az_fit(al.big,
@@ -1572,6 +1752,64 @@ int albums_open_label(const char *name) {
     if (!al_pending) return -1;
     memcpy(al_pending, name, n + 1);
     return al_open(!al_use_grid(), (void *)0, 0, (const lib_src_t *)0);
+}
+
+/* An album page's label tap (patch/albumpage.c; `over` its window): with our page open (the library's) the single window swaps in place onto the label's albums, the page it showed kept for Back,
+ * and is brought over `over`, which closes (the label's page on top; the same label shown already: only `over` closes). Else albums_open_label's new page over the album page. 0 once the label is
+ * shown, -1 if it could not be (a source's page, an empty name, no memory), else albums_open_label's. */
+int albums_show_label(const char *name, void *over) {
+    unsigned n = name ? (unsigned)strlen(name) : 0;
+    int hop = 0;
+    if (!al.win) return albums_open_label(name);
+    if (!n || al.src || !al.view) return -1;
+    if (!lb_same(al.label, name)) {
+        char *copy = calloc(n + 1, 1);
+        if (!copy) return -1;
+        memcpy(copy, name, n + 1);
+        al_push();
+        al_show((void *)0, copy, 0, 0, 0);
+        hop = 1;
+    }
+    if (over && over != al.win) {
+        void *wm = window_manager();
+        al.fresh = hop; /* (the restack's foreground: the list was just read) */
+        if (!wm || window_manager_switch_to(wm, over, al.win, 0) != RET_OK) al.fresh = 0;
+        window_close(over);
+    }
+    return 0;
+}
+
+/* An album page's artist tap (patch/albumpage.c; `over` its window): the artist `name`'s albums as the Artists page lists them. Split Artists on (and not the Album Artists view) the split row of
+ * that name (as_name_row), else the stock Artists row of that name (none: -1). With our page open (the library's) it swaps in place as albums_show_label does (the same artist shown already: only
+ * `over` closes); else albums_open_artist's new page over the album page, Cover Flow if that window will not open (-1). 0 once shown, -1 if it could not be (`over` stays), -2 when the new page's
+ * asset is not ours (it backed out, as every albums_open_artist caller leaves it: no Cover Flow over a broken install; `over` stays). */
+int albums_show_artist(const char *name, void *over) {
+    void *d;
+    int r, hop = 0;
+    if (!name || !*name || (al.win && (al.src || !al.view))) return -1;
+    if (al.win && al.artist_row && al.scope == CLASS_ARTISTS && !al.label &&
+        !cc_nocase(cc_str(deque_at(al.artist_row, 0), REC_TITLE), name))
+        d = (void *)0; /* (shown already) */
+    else {
+        d = *(volatile int *)ARTIST_TYPE != 1 && as_mask() ? as_name_row(name) : al_stock_artist(name);
+        if (!d) return -1;
+        if (!al.win) {
+            r = albums_open_artist(d, 0, CLASS_ARTISTS);
+            if (r == -1) r = coverflow_artist(d, 0, CLASS_ARTISTS);
+            deque_destroy(d);
+            return r;
+        }
+        al_push();
+        al_show(d, (char *)0, CLASS_ARTISTS, as_sectioned(deque_at(d, 0), CLASS_ARTISTS), 0);
+        hop = 1;
+    }
+    if (over && over != al.win) {
+        void *wm = window_manager();
+        al.fresh = hop; /* (the restack's foreground: the list was just read) */
+        if (!wm || window_manager_switch_to(wm, over, al.win, 0) != RET_OK) al.fresh = 0;
+        window_close(over);
+    }
+    return 0;
 }
 
 /* The Artists page's row `index` of `artists` (patch/artists.c; the caller keeps its list): the same page, in the mode used last, on that artist's

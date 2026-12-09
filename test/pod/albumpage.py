@@ -23,7 +23,7 @@ ALBUM, ARTIST = 'Kind of Blue', 'Miles Davis'
 RED = (190, 50, 55)
 NAMES = ['So What', 'Freddie Freeloader', 'Blue in Green', 'All Blues', 'Flamenco Sketches', 'Flamenco Sketches (Alt)', 'So What (Alt)', 'Blue in Green (Alt)']
 WIDGETS = ('view_grid', 'btn_return', 'btn_backtoplayer', 'btn_select', 'btn_selall', 'sg_add', 'sg_del', 'btn_cancel', 'btn_play', 'btn_shuffle', 'label_status', 'label_row_num', 'label_row_title', 'label_row_dim', 'label_row_val',
-           'ab_title', 'ab_artist', 'ab_meta', 'ab_foot', 'ab_spin', 'ab_glyph', 'ab_play_text', 'label_title', 'img_ah_tint',
+           'ab_title', 'ab_artist', 'ab_meta', 'ab_label', 'ab_foot', 'ab_spin', 'ab_glyph', 'ab_play_text', 'label_title', 'img_ah_tint',
            'btn_more', 'vs_scrim', 'vs_card', 'vs_hair') + tuple(f'vs_item{i}' for i in range(8)) + tuple(f'vs_label{i}' for i in range(8)) + tuple(f'vs_tick{i}' for i in range(6)) + tuple(f'vs_sub{i}' for i in range(4)) + tuple(f'vs_glyph{i}' for i in range(4, 8))
 NAV_BTNS = ('btn_return', 'btn_backtoplayer', 'btn_select', 'btn_selall', 'sg_add', 'sg_del', 'btn_cancel')
 BAR_BLACK = O['NP_BAR_STOCK']
@@ -40,6 +40,7 @@ class AM(SG.SongsMachine):
     na_at_open = None     # Continue with Next Album's state as Now Playing opened (the load happens there)
     load_on_open = False  # run the payload's na_on_load for the queue load the open makes (mclLoadPlayList's hook)
     scoped = ARTIST       # the artist an artist's / composer's album page was reached through (loadAlbumList left it in the record)
+    artist_rows = None    # the names albums_show_artist finds a row for (-1 for the others); None: every name
 
     def tracks_of(self, album): return list((self.album_tracks or {}).get(album, []))
 
@@ -82,6 +83,11 @@ class AM(SG.SongsMachine):
             self.na_at_open = NA.state(self)
             if self.load_on_open: u.reg_write(UC_MIPS_REG_PC, PSYMS['na_on_load'])
             return
+        elif name == 'albums_show_label':   # the label's Albums page (patch/albums.c; mocked by label_machine): the name it was asked for and the window it is to close
+            self.calls.append(('albums_show_label', self.read_cstr(a0), a1))
+        elif name == 'albums_show_artist':   # the artist's Albums page (patch/albums.c; mocked by label_machine and artist_machine): the name it was asked for and the window it is to close
+            self.calls.append(('albums_show_artist', utf(self.read_cstr(a0)), a1))
+            if self.artist_rows is not None and utf(self.read_cstr(a0)) not in self.artist_rows: ret = -1   # no row: nothing changed
         else:
             return super()._hook(u, address, size, _)
         u.reg_write(UC_MIPS_REG_V0, ret & 0xffffffff); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
@@ -201,6 +207,11 @@ def asset_tests(ctx):
         expect(w.type == 'hscroll_label' and (w.x, w.y, w.w, w.h) == (17, y, 286, h) and w.get('sensitive') == 'false' and w.get('ellipses') == 'true' and w.get('yoyo') == 'true'
                and w.get('style:normal:font_size') == str(px) and w.get('style:normal:text_color') == colour and w.get('style:normal:text_align_h') == 'center',
                f'{name}: a centred {px} px {colour} hscroll_label at (17, {y}), 286 x {h}, insensitive (a drag over it scrolls the list), scrolling a long text')
+    lab = f('ab_label')
+    expect(lab.type == 'hscroll_label' and (lab.x, lab.y, lab.w, lab.h) == (17, 267, 286, 15) and lab.get('visible') == 'false' and lab.get('sensitive') == 'false'
+           and lab.get('ellipses') == 'true' and lab.get('only_parent_focus') == 'true' and lab.get('yoyo') != 'true' and lab.get('style:normal:font_size') == '15'
+           and lab.get('style:normal:text_align_h') == 'left',
+           'ab_label: a hidden, insensitive 15 px left-aligned hscroll_label on the meta line that cuts with an ellipsis and never scrolls (the payload places and colours it)')
     shuf, play, glyph, ptext = f('btn_shuffle'), f('btn_play'), f('ab_glyph'), f('ab_play_text')
     expect((shuf.x, shuf.y, shuf.w, shuf.h) == (42, 292, 44, 44) and shuf.get('style:normal:icon') == 'ah_shuffle' and shuf.get('style:pressed:icon') == 'ah_shuffle_down'
            and (play.x, play.y, play.w, play.h) == (96, 292, 180, 44) and play.get('style:normal:icon') == 'ah_pill' and play.get('style:pressed:icon') == 'ah_pill_down',
@@ -1276,4 +1287,288 @@ def more_tests(ctx):
     m.call(PSYMS['ab_on_destroy'], count=4000000)
 
 
-SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests]   # tools/check.py runs each as its own task
+LBF = '/mnt/mmc/.m1plus/labels'
+
+
+def label_machine(label='Kye Records', first=True, accent=None, bg=None, scheme=None, wall=None, **kw):
+    """An album whose first track (first=False: only its second) has the record label `label` in the labels table (None: no table), opened; albums_show_label mocked. accent, bg and
+    scheme are the appearance files' texts, wall the clock (a riso scheme's day or night)."""
+    m = album_machine(**kw)
+    if label is not None:
+        m.fs[LBF] = sibling('labels').table([('/mnt/mmc/m/0.flac', 10, 1 if first else 0), ('/mnt/mmc/m/1.flac', 11, 1)], [label])
+    if accent: m.fs['/mnt/data/m1plus/appearance-accent'] = accent
+    if bg: m.fs['/mnt/data/m1plus/appearance-background'] = bg
+    if scheme: m.fs['/mnt/data/m1plus/appearance-scheme'] = scheme
+    if wall is not None: m.wall = wall
+    m.handlers[PSYMS['albums_show_label']] = 'albums_show_label'
+    m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
+    r, _ = open_album(m)
+    assert r == 0
+    return m
+
+
+def geo(m, name):
+    w = m.widgets[name]
+    return tuple(m.props.get((w, k)) for k in ('x', 'y', 'w', 'h'))
+
+
+def label_tests(ctx):
+    """13. The record label on the metadata line: "1959 . 8 tracks . Kye Records", the label in the accent, the pair centred where ab_meta is, the label cut first; a tap on the line
+    opens the label's albums (albums_show_label, over the album page's window), a drag scrolls; without a label the line is today's and nothing is tappable."""
+    expect = ctx.expect
+    t = lambda m, n: utf(m.wtext.get(m.widgets[n], ''))
+    colours = lambda m: [s[2] for s in m.styled if s[0] == m.widgets['ab_label'] and s[1] == 'normal:text_color']
+    opens = lambda m: [c for c in m.calls if c[0] == 'albums_show_label']
+    mx, my, mw, mh = O['AH_TEXT_X'], O['AH_META_Y'], O['AH_TEXT_W'], O['AH_META_H']
+    m = label_machine()
+    head, lw = 8 * len('1959 · 8 tracks · '), 8 * len('Kye Records')
+    x0 = mx + (mw - (head + lw)) // 2
+    expect(t(m, 'ab_meta') == '1959 · 8 tracks · ' and t(m, 'ab_label') == 'Kye Records' and vis(m, 'ab_label') == (1, 0),
+           f'the line is "1959 · 8 tracks · " and the label, shown but insensitive ({t(m, "ab_meta")!r}, {t(m, "ab_label")!r}, {vis(m, "ab_label")})')
+    expect(geo(m, 'ab_meta') == (x0, my, head, mh) and geo(m, 'ab_label') == (x0 + head, my, lw, mh),
+           f'the pair is centred on the line at y {my}, the label right after the year and count ({geo(m, "ab_meta")}, {geo(m, "ab_label")})')
+    expect(abs((2 * x0 + head + lw) - (2 * mx + mw)) <= 1, 'the pair\'s centre is the line\'s')
+    expect(colours(m)[-1:] == [0xffeceeee], f'Neutral: the label is the #EEEEEC fill ({[hex(c) for c in colours(m)]})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = label_machine(accent=b'4\n')
+    expect(colours(m)[-1:] == [0xffe0c840] and t(m, 'ab_label') == 'Kye Records', f'Teal: the label is #40C8E0 ({[hex(c) for c in colours(m)]})')
+    # a light page (Light, a riso scheme by day): a coloured fill at AB_LABEL_DIM % (the accent alone is 1.0..2.9:1 on the paper); Neutral's fill is the palette's to flip
+    dim = lambda w: 0xff000000 | sum(((w >> s & 255) * O['AB_LABEL_DIM'] // 100) << s for s in (0, 8, 16))
+    for kw, want, what in ((dict(accent=b'4\n', bg=b'2\n'), dim(0xffe0c840), 'Light, Teal: dimmed'), (dict(bg=b'2\n'), 0xffeceeee, 'Light, Neutral: the fill, flipped by the palette'),
+                           (dict(scheme=b'5\n'), dim(0xff00e8ff), 'Purple & Yellow by day: dimmed'),
+                           (dict(scheme=b'5\n', wall=1800000000 + 12 * 3600), 0xff00e8ff, 'Purple & Yellow by night: the scheme\'s accent')):
+        lm = label_machine(**kw)
+        expect(colours(lm)[-1:] == [want], f'{what} ({[hex(c) for c in colours(lm)]}, want {want:#x})')
+        lm.call(PSYMS['ab_on_destroy'], count=4000000)
+    # the tap: anywhere on the line's band, the label's albums open with its name
+    calls = tap(m, 40, my + 7)
+    expect(opens(m) == [('albums_show_label', 'Kye Records', m.window)], f'a tap on the line opens the label\'s albums, the album page\'s window to close ({opens(m)})')
+    expect(not any(c[0] == 'navigator_to_with_context' for c in calls), 'and plays nothing')
+    m.calls.clear()
+    tap(m, 160, O['AH_TITLE_Y'] + 4)
+    tap(m, 160, my + 7, dy=40)
+    tap(m, 160, my + 7, dx=30)
+    expect(not opens(m) and not any(c[0] == 'albums_show_artist' for c in m.calls), 'a drag that starts on the line scrolls and opens nothing; a tap on the title opens nothing')
+    tap(m, 290, O['AH_ARTIST_Y'] + 4)
+    expect(not opens(m) and [c for c in m.calls if c[0] == 'albums_show_artist'] == [('albums_show_artist', ARTIST, m.window)],
+           'a tap on the artist line opens the artist (album-page artist_tests), not the label')
+    m.calls.clear()
+    tap(m, 160, row_y(1) + 20)
+    expect(not opens(m) and any(c[0] == 'navigator_to_with_context' for c in m.calls), 'a track\'s tap still plays it')
+    m.calls.clear()
+    click(m, 'btn_select')
+    tap(m, 160, my + 7)
+    expect(not opens(m), 'Select mode: the line is not a tap target')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # a long label: cut with an ellipsis (the widget's), the year and count whole, the pair the line's width
+    m = label_machine(label='The Long and Winding Record Company of Greater London')
+    expect(t(m, 'ab_meta') == '1959 · 8 tracks · ' and geo(m, 'ab_meta') == (mx, my, head, mh) and geo(m, 'ab_label') == (mx + head, my, mw - head, mh),
+           f'a long label is cut to the room the year and count leave ({geo(m, "ab_meta")}, {geo(m, "ab_label")})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # no label: today's line, the label hidden and insensitive, nothing to tap
+    for why, kw in (('no table', dict(label=None)), ('the first track has none', dict(first=False))):
+        m = label_machine(**kw)
+        expect(t(m, 'ab_meta') == '1959 · 8 tracks' and geo(m, 'ab_meta') in ((mx, my, mw, mh), (None,) * 4) and vis(m, 'ab_label') == (0, 0),
+               f'{why}: the line is today\'s, the label widget hidden and insensitive ({t(m, "ab_meta")!r}, {geo(m, "ab_meta")}, {vis(m, "ab_label")})')
+        tap(m, 160, my + 7)
+        expect(not opens(m), f'{why}: a tap on the line does nothing')
+        m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # a source's page (no labels table for its tracks): today's line
+    m = fake_machine(n=4)
+    m.call(PSYMS['album_open_src'], a0=m.src, a1=ALBUMS, a2=m.fake_row, count=900000000)
+    expect(vis(m, 'ab_label')[0] == 0 and t(m, 'ab_meta').endswith(' tracks'), f'a source\'s page has no label ({vis(m, "ab_label")}, {t(m, "ab_meta")!r})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # the open's cost with a table of 2,000 files and 300 labels that nothing else holds (lb_acquire reads and checks it) against no table (the instruction counts need PERF=1)
+    if PERF:
+        rows = [(f'/mnt/mmc/x/{i}.flac', 1000 + i, i % 300 + 1) for i in range(2000)] + [('/mnt/mmc/m/0.flac', 10, 1)]   # (label indexes from 1; 0 is none)
+        cost = {}
+        varied = [f'{"BCDFGHJKLMNPRSTVWZ"[k % 18]}{"aeiou"[k // 18 % 5]}{"nrstlm"[k // 90 % 6]}{k} Records' for k in range(300)]   # (names that differ early, as most do)
+        for what, data in (('none', None), ('table', sibling('labels').table(rows, [f'Label Records {k}' for k in range(300)])), ('varied', sibling('labels').table(rows, varied))):
+            m = album_machine()
+            if data: m.fs[LBF] = data
+            m.count()
+            r, _ = open_album(m)
+            cost[what] = m.icount
+            expect(r == 0 and t(m, 'ab_label') == {'none': '', 'table': 'Label Records 0', 'varied': varied[0]}[what], f'{what}: the page opens ({r}, {t(m, "ab_label")!r})')
+        print(f'album page open: {cost["none"]:,} payload instructions without a labels table; with 2,000 files / 300 labels +{cost["table"] - cost["none"]:,} (names sharing a prefix), '
+              f'+{cost["varied"] - cost["none"]:,} (names that differ early)')
+        expect(cost['varied'] - cost['none'] < 5000000 and cost['table'] - cost['none'] < 20000000, f'the table adds under 5M instructions to the open, 20M with shared prefixes ({cost})')
+        # the page opened again: the table kept since the last release (the file's state unchanged) is taken back, not read
+        again = {}
+        for what, data in (('none', None), ('table', sibling('labels').table(rows, [f'Label Records {k}' for k in range(300)]))):
+            m = album_machine()
+            if data: m.fs[LBF] = data; m.db = dict(m.db); m.db[LBF] = [7, 0, len(data)]
+            open_album(m); m.call(PSYMS['ab_on_destroy'], count=4000000)
+            m.count()
+            r, _ = open_album(m)
+            again[what] = m.icount
+            expect(r == 0 and t(m, 'ab_label') == ('Label Records 0' if data else ''), f'{what}: the page opens again ({r}, {t(m, "ab_label")!r})')
+        print(f'album page opened again: {again["none"]:,} payload instructions without a labels table; with the kept 2,000 files / 300 labels +{again["table"] - again["none"]:,}')
+        expect(again['table'] - again['none'] < 1000000, f'the kept table adds under 1M instructions to the open again ({again})')
+
+
+def artist_machine(artist, split=b'1\n', names=None, atype=0, **kw):
+    """An album whose tracks' artist field is `artist`, opened with Split Artists `split` (None: the file absent, on), the first track's name set `names` (track side \\x1e album side) in
+    the labels table, the Artists view (atype 0) or the Album Artists view (1); albums_show_artist mocked."""
+    m = album_machine(artist=artist, **kw)
+    if split is None: m.fs.pop(SPLIT_OFF[0], None)
+    else: m.fs[SPLIT_OFF[0]] = split
+    if names is not None: m.fs[LBF] = sibling('labels').table([('/mnt/mmc/m/0.flac', 10, 0, 1)], [], sets=[names])
+    m.setword(pod.DATA['ARTIST_TYPE'][0], atype)
+    m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
+    r, _ = open_album(m)
+    assert r == 0
+    return m
+
+
+def artist_tests(ctx):
+    """14. The artist line: Split Artists on, each name of the album (its first track's album artists, else its artists, else the field split as the sections split it) opens that
+    artist's albums (albums_show_artist, over the album page's window); the boundary between two names is the middle of the gap between them, the outer space the outer names'; a name the
+    text does not hold has no target (none found: the whole line is the first name's); a scrolling line follows the label's xoffset. Split Artists off and the Album Artists view: the whole
+    line opens the field. Nothing on the title, a drag, in select mode, on a source's page or a composer's album."""
+    expect = ctx.expect
+    ay, tx, tw = O['AH_ARTIST_Y'] + 8, O['AH_TEXT_X'], O['AH_TEXT_W']
+    opens = lambda m: [c[1] for c in m.calls if c[0] == 'albums_show_artist']
+    def at(m, x, y=ay, **kw):
+        m.calls.clear(); tap(m, x, y, **kw)
+        got = opens(m)
+        assert all(c[2] == m.window for c in m.calls if c[0] == 'albums_show_artist'), 'over the album page\'s window'
+        return got[0] if len(got) == 1 else got or None
+    org = lambda text: tx + (tw - 8 * len(text)) // 2   # (the mock measures 8 px a character; a line that fits is centred)
+    # the field split: the boundary is the middle of " & " (x 112..136 of the text: 124)
+    duo = 'Graham Lambkin & Jason Lescalleet'
+    m = artist_machine(duo)
+    x0 = org(duo)
+    expect((at(m, x0 + 123), at(m, x0 + 124), at(m, tx), at(m, tx + tw - 1)) == ('Graham Lambkin', 'Jason Lescalleet', 'Graham Lambkin', 'Jason Lescalleet'),
+           f'each name opens its own page; the middle of the gap splits them; the space left of the first and right of the last is theirs ({at(m, x0 + 123)}, {at(m, x0 + 124)})')
+    expect(at(m, x0 + 50, O['AH_TITLE_Y'] + O['AH_TITLE_H']) == 'Graham Lambkin' and at(m, x0 + 50, O['AH_ARTIST_Y'] + O['AH_ARTIST_H'] - 1) == 'Graham Lambkin',
+           'the band is the artist line: from under the title to the meta line')
+    expect(at(m, x0 + 50, O['AH_TITLE_Y'] + 4) is None and at(m, x0 + 50, O['AH_TITLE_Y'] + O['AH_TITLE_H'] - 1) is None and at(m, tx - 1) is None and at(m, tx + tw) is None,
+           'the title and the margins open nothing')
+    expect(at(m, x0 + 50, dx=30) is None and at(m, x0 + 50, dy=40) is None, 'a drag that starts on the line opens nothing')
+    tap(m, 160, row_y(1) + 20)
+    expect(not opens(m) and any(c[0] == 'navigator_to_with_context' for c in m.calls), 'a track\'s tap still plays it')
+    click(m, 'btn_select')
+    expect(at(m, x0 + 50) is None, 'Select mode: the line is not a tap target')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = artist_machine('Graham Lambkin, Jason Lescalleet')
+    x0 = org('Graham Lambkin, Jason Lescalleet')
+    expect((at(m, x0 + 119), at(m, x0 + 120)) == ('Graham Lambkin', 'Jason Lescalleet'), 'the field is split as the sections split it: the comma too')
+    for field in ('Simon & Garfunkel', 'Miles Davis'):
+        m = artist_machine(field)
+        expect(at(m, tx) == field and at(m, tx + tw - 1) == field, f'one name ({field!r}: an exception is one): the whole line is its target')
+    # the tags: the album side (ALBUMARTISTS) first, else the track side (ARTISTS); the line shows the album side (album_artist_tests), so its names are all in the text
+    tagged = 'Graham Lambkin, Jason Lescalleet & Kye'
+    m = artist_machine('Graham Lambkin & J. L. & Kye', names='Nobody\x1eGraham Lambkin\x1fJason Lescalleet\x1fKye')
+    x0 = tx   # (304 px: wider than the line, so it starts at the left)
+    expect(utf(m.wtext[m.widgets['ab_artist']]) == tagged and (at(m, x0 + 119), at(m, x0 + 120), at(m, x0 + 267), at(m, x0 + 268)) == ('Graham Lambkin', 'Jason Lescalleet', 'Jason Lescalleet', 'Kye'),
+           f'ALBUMARTISTS: the line is the tag names and each opens its own page ({at(m, x0 + 119)}, {at(m, x0 + 120)}, {at(m, x0 + 267)}, {at(m, x0 + 268)})')
+    m = artist_machine('Graham Lambkin & J. L. & Kye', names='Graham Lambkin\x1fJason Lescalleet\x1fKye\x1e')
+    x0 = org('Graham Lambkin & J. L. & Kye')
+    expect((at(m, x0 + 155), at(m, x0 + 156), at(m, tx + tw - 1)) == ('Graham Lambkin', 'Kye', 'Kye'),
+           f'ARTISTS: the field shown; a name the text does not hold ("Jason Lescalleet" as "J. L.") has no target, its neighbours meet in the middle ({at(m, x0 + 155)}, {at(m, x0 + 156)})')
+    m = artist_machine('Kye feat. Graham Lambkin', names='Graham Lambkin\x1fKye\x1e')
+    x0 = org('Kye feat. Graham Lambkin')
+    expect((at(m, x0 + 51), at(m, x0 + 52)) == ('Kye', 'Graham Lambkin'), 'ARTISTS (no album side): the track side\'s names, placed where the text has them')
+    m = artist_machine('Graham Lambkin', names='Darren Smith\x1eGraham Lambkin')
+    expect(at(m, tx) == 'Graham Lambkin', 'the album side wins over the track side')
+    m = artist_machine('Graham Lambkin', names='Someone Else\x1fAnother\x1e')
+    expect(at(m, tx) == 'Someone Else' and at(m, tx + tw - 1) == 'Someone Else', 'no name found in the text: the whole line is the first name\'s')
+    m = artist_machine('Graham Lambkin & Jason Lescalleet', names='\x1e\x1dGraham Lambkin & Jason Lescalleet')
+    x0 = org(duo)
+    expect((at(m, x0 + 123), at(m, x0 + 124)) == ('Graham Lambkin', 'Jason Lescalleet'), 'an album side of one value is split')
+    # a line that scrolls: from the line's left, less the label's xoffset
+    long = 'Graham Lambkin & Jason Lescalleet & Darren Harris'
+    m = artist_machine(long)
+    expect(at(m, 200) == 'Jason Lescalleet', 'a long line starts at the line\'s left (Jason at 136..264 of the text)')
+    m.props[(m.widgets['ab_artist'], 'xoffset')] = 100
+    expect(at(m, 200) == 'Darren Harris' and at(m, tx + 10) == 'Graham Lambkin', 'scrolled 100 px: the targets move with the text')
+    # Split Artists off, the Album Artists view: the whole line is the field
+    for why, kw in (('Split Artists off', dict(split=b'0\n')), ('the Album Artists view', dict(atype=1)), ('Split Artists on by default (no file), the Album Artists view', dict(split=None, atype=1))):
+        m = artist_machine(duo, **kw)
+        expect(at(m, tx) == duo and at(m, tx + tw - 1) == duo, f'{why}: the whole line opens the field ({at(m, tx)})')
+    # Split Artists off, the Artists view: the line is a target only when a stock Artists row holds the field, i.e. some track of the album carries it (case aside) as its artist
+    for field, track_artist, want in ((duo, duo.upper(), duo), (duo, 'Someone Else', None)):
+        m = album_machine(artist=field)
+        for r in m.songs: m.setword(r + O['REC_ARTIST'], m.cstr(track_artist))
+        m.fs[SPLIT_OFF[0]] = b'0\n'; m.setword(pod.DATA['ARTIST_TYPE'][0], 0)
+        m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
+        assert open_album(m)[0] == 0
+        expect(at(m, tx) == want and at(m, tx + tw - 1) == want, f'Split off, the tracks\' artist {track_artist!r}: {"the whole line opens the field" if want else "no target (no stock row)"} ({at(m, tx)})')
+    m = artist_machine(duo, split=None)
+    expect(at(m, tx) == 'Graham Lambkin', 'no setting file: on')
+    # an artist's album: the same; a composer's album and a source's page: nothing
+    for scope, want in ((O['CLASS_ARTISTS'], 'Bach'), (O['CLASS_COMPOSERS'], None)):
+        m = album_machine(); m.scoped = 'Bach'; m.fs[SPLIT_OFF[0]] = b'1\n'
+        m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
+        arow = m.record(album='', artist='Bach', path='', title='Bach', name='', rid=7)
+        m.artist_albums = {'Bach': [m.row]}
+        m.call(PSYMS['cc_open_album'], a0=m.new_deque([arow]), a1=scope, a2=0, count=900000000)
+        expect(at(m, tx) == want, f'{"an artist" if want else "a composer"}\'s album: {"its artist" if want else "nothing"} ({at(m, tx)})')
+        m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = fake_machine(n=4)
+    m.fs[SPLIT_OFF[0]] = b'1\n'
+    m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
+    m.call(PSYMS['album_open_src'], a0=m.src, a1=ALBUMS, a2=m.fake_row, count=900000000)
+    expect(at(m, tx) is None and at(m, tx + tw - 1) is None, 'a source\'s page: nothing')
+
+
+def album_artist_tests(ctx):
+    """15. The artist line is the album's artist (docs/modules/labels.md "Album artist"): the first track's album side (ALBUMARTISTS / album artist), joined "A & B", "A, B & C",
+    a split single value as it is; else the field (no entry, no album side). Gentle Fire's Explorations (the tracks' artist the composer) and Sub Rosa's Spectra Ex Machina
+    (a compilation whose first track names its reader) as tagged."""
+    expect = ctx.expect
+    tx, tw = O['AH_TEXT_X'], O['AH_TEXT_W']
+    line = lambda m: utf(m.wtext[m.widgets['ab_artist']])
+    def at(m, x):
+        m.calls.clear(); tap(m, x, O['AH_ARTIST_Y'] + 8)
+        got = [c[1] for c in m.calls if c[0] == 'albums_show_artist']
+        return got[0] if len(got) == 1 else got or None
+    for field, names, want, why in (('Christian Wolff', 'Christian Wolff\x1eGentle Fire', 'Gentle Fire', 'Explorations: aART / ALBUMARTISTS Gentle Fire, the first track by Christian Wolff'),
+                                    ('Sir Arthur Conan Doyle', 'Sir Arthur Conan Doyle\x1e\x1dVarious Artists', 'Various Artists', 'Spectra Ex Machina: TPE2 Various Artists (one value)'),
+                                    ('Anna', 'Anna\x1eAnna\x1fBen', 'Anna & Ben', 'two album artists'),
+                                    ('Anna', '\x1eAnna\x1fBen\x1fCara', 'Anna, Ben & Cara', 'three album artists'),
+                                    ('Graham Lambkin, Jason Lescalleet', '\x1e\x1dGraham Lambkin, Jason Lescalleet', 'Graham Lambkin, Jason Lescalleet', 'a split single value as it is'),
+                                    ('Miles Davis', 'Miles Davis\x1e', 'Miles Davis', 'no album side: the field'),
+                                    ('Miles Davis', None, 'Miles Davis', 'no labels entry: the field')):
+        m = artist_machine(field, names=names)
+        expect(line(m) == want, f'{why}: the line says {want!r} ({line(m)!r})')
+        m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # its taps: Split Artists on, each name; the Album Artists view, the name shown; Split off in the Artists view, the name when a track of the album carries it
+    m = artist_machine('Christian Wolff', names='Christian Wolff\x1eGentle Fire')
+    expect(at(m, tx) == 'Gentle Fire' and at(m, tx + tw - 1) == 'Gentle Fire', f'Split Artists on: the line opens Gentle Fire ({at(m, tx)})')
+    m = artist_machine('Christian Wolff', names='Christian Wolff\x1eGentle Fire', atype=1)
+    expect(at(m, tx) == 'Gentle Fire', f'the Album Artists view: the line opens Gentle Fire ({at(m, tx)})')
+    # several album artists in the Album Artists view: the first name's row, else the field's (never the joined text)
+    for rows, want in ((None, 'Anna'), ({'Anna; Ben'}, ['Anna', 'Anna; Ben'])):
+        m = artist_machine('Anna; Ben', names='Anna; Ben\x1eAnna\x1fBen', atype=1)
+        m.artist_rows = rows
+        expect(line(m) == 'Anna & Ben' and at(m, tx) == want, f'the Album Artists view, "Anna & Ben", rows {rows}: tries {want} ({at(m, tx)})')
+    # Split off in the Artists view: the album artist's row when it has one, else the field's when a track carries it
+    for last, rows, want in (('Christian Wolff', None, 'Gentle Fire'), ('Christian Wolff', {'Christian Wolff'}, ['Gentle Fire', 'Christian Wolff']),
+                             ('Gentle Fire', {'Gentle Fire'}, 'Gentle Fire')):
+        m = album_machine(artist='Christian Wolff')
+        m.setword(m.songs[-1] + O['REC_ARTIST'], m.cstr(last))
+        m.fs[SPLIT_OFF[0]] = b'0\n'; m.setword(pod.DATA['ARTIST_TYPE'][0], 0)
+        m.fs[LBF] = sibling('labels').table([('/mnt/mmc/m/0.flac', 10, 0, 1)], [], sets=['Christian Wolff\x1eGentle Fire'])
+        m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
+        m.artist_rows = rows
+        assert open_album(m)[0] == 0
+        expect(line(m) == 'Gentle Fire' and at(m, tx) == want, f'Split off, the Artists view, the last track by {last}, rows {rows}: tries {want} ({at(m, tx)})')
+    # the line is the album row's first track's (the grid's), not the first listed track's
+    m = album_machine(artist='Anna')
+    m.setword(m.row + O['REC_PATH'], m.cstr('/mnt/mmc/m/3.flac'))
+    m.fs[LBF] = sibling('labels').table([('/mnt/mmc/m/0.flac', 10, 0, 1), ('/mnt/mmc/m/3.flac', 10, 0, 2)], [], sets=['Anna\x1eWrong', 'Anna\x1eRight'])
+    m.handlers[PSYMS['albums_show_artist']] = 'albums_show_artist'
+    assert open_album(m)[0] == 0
+    expect(line(m) == 'Right', f"the line follows the album row's first track, not the list's first ({line(m)!r})")
+    # the table is held for the page's life and released with it
+    m = artist_machine('Christian Wolff', names='Christian Wolff\x1eGentle Fire')
+    held = lambda: m.call(PSYMS['lb_names'], a0=m.cstr('/mnt/mmc/m/0.flac'), count=400000) != 0
+    up = held()
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    expect(up and not held(), f'the labels table is held while the page is up and released with it ({up})')
+
+
+SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, label_tests,
+            artist_tests, album_artist_tests]   # tools/check.py runs each as its own task

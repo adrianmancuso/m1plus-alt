@@ -984,7 +984,7 @@ static void *rp_bitmap(void *win, const char *name) {
     return b;
 }
 
-/* The tile of a station without a logo (the grid's placeholder bitmap): a #2C2C2E card with the grey radio glyph, its corners as the covers' are (grid_round: blended into black, cut in the alpha in the list mode). */
+/* The tile of a station without a logo (the grid's placeholder bitmap): a #2C2C2E card with the grey radio glyph, its corners as the covers' are (grid_round: blended into the page's colour, cut in the alpha in the list mode). */
 static void rp_placeholder(void) {
     unsigned *px, *gl;
     int s, gs, i, x, y, k, o;
@@ -1017,14 +1017,17 @@ static void rp_placeholder(void) {
         for (y = 0; y < rp.g.round; ++y)
             for (x = 0; x < rp.g.round; ++x) {
                 unsigned *q = px + (k & 2 ? s - 1 - y : y) * s + (k & 1 ? s - 1 - x : x),
-                         a = 255u - rp.g.corner[y * rp.g.round + x];
+                         a = 255u - rp.g.corner[y * rp.g.round + x], ch;
+                int sh;
                 if (a == 255) continue;
                 if (rp.g.blend) { /* the list's: cut in the alpha, the pressed row's fill shows behind */
                     *q = (*q & 0xffffff) | a << 24;
                     continue;
                 }
-                *q = 0xff000000u | (*q & 255) * a / 255 | (*q >> 8 & 255) * a / 255 << 8 |
-                     (*q >> 16 & 255) * a / 255 << 16;
+                /* into the page's colour, as grid_round (grid_under moves it later) */
+                for (ch = 0, sh = 0; sh < 24; sh += 8)
+                    ch |= ((*q >> sh & 255) * a + (rp.g.under >> sh & 255) * (255 - a)) / 255 << sh;
+                *q = 0xff000000u | ch;
             }
     bitmap_unlock_buffer(rp.g.placeholder);
 }

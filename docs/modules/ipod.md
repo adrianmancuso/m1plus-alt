@@ -33,7 +33,7 @@ decorative insensitive picture over it.
 |---|---|
 | Title bar | 24 px, four-stop gradient (`#FDFDFD`, `#E7E7E7`, `#D8D8D8`, `#ABABAB`), 1 px divider `#6A6A6A`; title on the left (16 px, x 8), no clock; play-state glyph and battery on the right |
 | Text rows | seven 30 px rows (24 + 7 x 30 = 234, never cut at the bottom); 18 px, padding 8 px (`IP_TEXT_X`); every text cut with an ellipsis |
-| Cover rows | four 54 px rows (Albums, an artist's albums, Playlists); the cover fills the row's left 54 px, text at x 62 |
+| Cover rows | four 54 px rows (Albums, an artist's albums, Playlists); the cover fills the row's left 54 px, text at x 62. An album's second line is the album's artist ([labels](labels.md#album-artist), the table held while an album level is in the stack, so an album and back read it once) |
 | Selection | five blue stops `#3EABE3`..`#1584D3`, highlight and rule lines, white text and chevron; only the selected row has a chevron |
 | Split menus | list x 0..160 (`IP_SPLIT_X`), cover pane x 160..320, no rule between, soft shadow over the pane's left edge |
 | Battery | read from `*system_bar` (`pgbar_battery`, `img_battery`): 24 x 12 frame, green fill (red at 20 % or less), full green while charging; no bar, no fill |

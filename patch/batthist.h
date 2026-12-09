@@ -14,6 +14,15 @@
 #define BH_STATUS \
     "/sys/class/power_supply/battery/status" /* the kernel's power_supply status text: Charging, Full, Not charging, Discharging, Unknown */
 
+#define BH_EXPORT_ON \
+    "/mnt/mmc/m1plus-battery-copy" /* opt-in: an empty file on the card makes every write of BH_DATA also write BH_EXPORT (tools/batthist_dump.py) */
+#define BH_EXPORT \
+    "/mnt/mmc/m1plus-battery-history.bin" /* the card copy: BH_DATA's bytes; kept when the setting goes off */
+#define BH_EXPORT_TMP "/mnt/mmc/m1plus-battery-history.tmp"
+
+#define BH_RISE \
+    3 /* percent the gauge may rise on battery before it counts as a charge nobody saw (the player off or a USB disk on the charger): a new run */
+
 #define BH_BUCKETS 96 /* 96 buckets of BH_SECS = the last 24 hours */
 #define BH_SECS \
     900 /* one bucket: a quarter hour of wall clock (UTC, so the same bucket edges in every time zone with a 15 minute offset) */

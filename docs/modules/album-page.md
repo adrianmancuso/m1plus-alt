@@ -37,12 +37,42 @@ list so an enclosing view cannot intercept the whole navigation band.
 | Cover | 160 × 160 at (80, 50), 10 px corners |
 | Album | Centered 22 px white at y 224 |
 | Artist | Centered 18 px grey at y 247 |
-| Metadata | 15 px at y 267: year and track count, or track count alone |
+| Metadata | 15 px at y 267: year and track count, or track count alone. With a record label (the first track's, [labels](labels.md) `lb_path`): `1995 · 9 tracks · Kye Records`, `ab_meta` (`#9C9C9C`) sized to its text and `ab_label` in the accent (`pal_fill()`; on a light page, Light or a riso scheme by day, a coloured fill at `AB_LABEL_DIM` 45 % of each channel, 4.7:1 or more on the paper) after it, the pair centred in 286 px; a long label is cut with an ellipsis, the year and count never. No label, a source's page or tracks still loading: the line alone, `ab_label` hidden and insensitive |
 | Playback | Shuffle target 44 × 44 at x 42 with a 40 px disc (the pill's height); Play target 180 × 44 at x 96 (12 px after the disc); y 292. A playlist's page (the Songs page with its header) copies this group (`patch/common.c` `m1_pill_place` / `m1_pill_paint`; [Songs](songs.md)) |
 | Tracks | Number column (24 px, 34 from track 100) and white title at the list title size (21 px) in a 22 px line 20 px down the 64 px row (`AB_TEXT_Y`, centred over the hairline), 20% white press fill, 13% white hairline. The playing track keeps its white title; a 12 px wave (`ah_wave`, `#EEEEEC`, four round bars, the rows' `np_row_playing` scaled; static) replaces its number, right-aligned in the number column, 1 px above the centre of the title's line so it sits on the centre of the capitals (`AB_WAVE`, `AB_WAVE_Y`) |
 | Footer | `ab_foot` (`13 tracks, 49 minutes`): 15 px `#AAAAAA` left-aligned label at x 12 (`AB_NUM_X`, the number column's left edge), `AB_FOOT_GAP` 14 px under the last row, 20 px high; only when the duration is known (52 px of content), else none |
 
 Each track ends with a grey "..." (24 px `#8C8C8C`, a 44 px tap zone at x 266..310) that opens the Play Next / Play After / Add to Playlist menu ([rowmenu](rowmenu.md)); the title ends at **x 269**, 10 px before the glyph's ink, so it never runs under it. A press held 500 ms on a track opens the same menu. Select mode has neither. The window's last two children are the menu's `rm_scrim` and `rm_card`, above the glass navbar.
+
+When the line names a label, a tap anywhere on its band (content y 265..291, the full width)
+opens that label's albums (`albums_show_label(name, ab.win)`). With no Albums page open that is a
+new label page and Back returns to the album page. With our Albums page open it swaps in place to
+the label, comes to the top and this page closes; Back there returns to the Albums page's previous
+view ([albums](albums.md#by-sections)). A drag scrolls,
+and select mode, no label or the title line open nothing.
+
+The artist line of a library page is the album's artist (`ab_line`: the album side of the album
+row's first track, `REC_PATH`, copied before the track list replaces the row, so the line matches
+the grid; joined by [labels](labels.md#album-artist) `lb_album_join`), else the class row's artist
+field; a composer's album and a source's page keep the field. The taps below read the line as shown.
+
+A tap on the artist line (content y 246..265, x 17..303; the line stays grey) opens that artist's
+albums (`albums_show_artist(name, ab.win)`), with Back as for the label. With Split Artists on (not
+Album Artists) the names are `as_album_names` ([artists](artists.md#split-index)): the first track's
+album side, else its track side, else the field split as the sections split it, at most 8. Each name
+found in the text (whole words, case aside) owns its own width. The boundary between two names is the
+middle of the separator gap, and the outer space belongs to the first and last name. A line wider
+than 286 px uses the label's scroll offset (`xoffset`). One name, or none found, makes the whole
+line open the first name. Split off or Album Artists: the whole line opens the first album artist's
+row (the album side's first name), and when that has none (`albums_show_artist` -1) the field's
+row, so a joined "A & B" is never the target. In the Artists view a name is tried only when a
+track of the album carries it as its artist (that track's Artists row exists), and the line is no
+target when neither is carried; in Album Artists the rows are not known without a query that would
+replace the page's list, so both are tried (no row: nothing). A source's page, a composer's album (`CLASS_14`), select mode, loading and a
+drag open nothing. Preview: `tools/preview/preview_albumartist.py`. A library page holds the labels
+table (`lb_acquire` / `lb_release`) while it is open, with or without the label widget. Reading it when nothing else holds it adds
+about 0.4M payload instructions to the open's 7.3M with 2,000 files and 300 labels; a table kept
+since the last release ([labels](labels.md)) is taken back for a few hundred.
 
 Year is the first track year in 1000..2999.
 Track numbers use a wider column from 100 onward. CUE titles use the file name.

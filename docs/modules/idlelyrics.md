@@ -49,7 +49,7 @@ blits it at (28, 20). Nothing is decoded in the paint.
 - **Lyrics.** The existing engine, retargeted: anchor at 0.35 x 372 = 130 px, the chosen Lyrics Text
   Size (pitch and gap per [lyrics](lyrics.md) "Text size"). The engine's view height scales the
   anchor, edge fades and offset bound.
-- **Touch.** A tap anywhere closes the page; a vertical drag over 10 px browses as on Now Playing and
+- **Touch.** A tap anywhere closes the page; a vertical drag over 10 px browses ([lyrics](lyrics.md)) and
   returns after 3 s. No tap seeks (`ly.noseek`). Listeners return `RET_OK` and grab nothing, so the
   pull-down and window manager see every drag. Hardware keys keep their stock actions.
 - **Closing.** `il_close` calls `window_close(il.win)`, not `navigator_back`: when another page's

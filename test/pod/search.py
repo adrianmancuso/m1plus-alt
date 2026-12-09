@@ -606,8 +606,14 @@ def tap_tests(ctx):
     songs = [('Alpha one', 'Ann', 'First'), ('Alpha two', 'Bob', 'Second'), ('Beta', 'Ann', 'First')]
     def albums_widgets(m):   # the Albums page's widgets (an artist's tap opens it)
         for n in ('view_grid', 'albums_scrollview', 'label_status', 'label_row_title', 'label_row_sub', 'label_grid_title', 'label_grid_sub', 'btn_coverflow', *VS_WIDGETS): m.widget(n)
+    def artist_page(m, name):
+        """Our Albums page opened on the artist `name` by sections (the Artists view: patch/albums.c al_open, as_sections), showing the name; not the flat page (the stock artist query,
+        loadAlbumList with the name)."""
+        return ('window_open', 'm1plus_albums') in m.calls and any(c[0] == 'as_sections' for c in m.calls) and \
+            any(c[0] == 'widget_set_text_utf8' and c[2] == name for c in m.calls) and not any(c[0] == 'loadAlbumList' and c[1] == ARTISTS and c[3] == name for c in m.calls)
     def fresh(**kw):
         m = opened(songs, ['Alphaville', 'Ann'], [('Alpha Album', 'Ann'), ('Gamma', 'Bob')], playlists=['Alpha Mix'], **kw)
+        m.watch[PSYMS['as_sections']] = 'as_sections'
         albums_widgets(m)
         m.artist_albums['Alphaville'] = [m.record(album='X', artist='Alphaville', path='/mnt/mmc/a/1.flac', rid=7)]
         typed(m, 'alpha')
@@ -637,21 +643,27 @@ def tap_tests(ctx):
            'the album page gets its cover task list once, from the album list (init, then the thread released), and only from the tap: the page\'s queries (the library read) never touch it')
     m = fresh()
     tap(m, y_of(0))        # the artist
-    expect(('window_open', 'm1plus_albums') in m.calls and ('window_open', 'm1plus_cover') not in m.calls
-           and any(c[0] == 'loadAlbumList' and c[1] == ARTISTS and c[3] == 'Alphaville' for c in m.calls), 'an artist: the Albums page scoped to that artist (albums_open_artist)')
+    expect(artist_page(m, 'Alphaville') and ('window_open', 'm1plus_cover') not in m.calls, 'an artist: the Albums page scoped to that artist by sections (albums_open_artist, as_sections), not the flat stock query')
+    m = fresh(); m.setword(pod.DATA['ARTIST_TYPE'][0], 1)
+    tap(m, y_of(0))
+    expect(('window_open', 'm1plus_albums') in m.calls and not [c for c in m.calls if c[0] == 'as_sections'] and any(c[0] == 'loadAlbumList' and c[1] == ARTISTS and c[3] == 'Alphaville' for c in m.calls),
+           'in the Album Artists view: the flat page (the stock artist query), no sections')
     m = fresh(); m.windows['m1plus_albums'] = 0
     tap(m, y_of(0))
-    expect(('window_open', 'm1plus_cover') in m.calls and any(c[0] == 'loadAlbumList' and c[1] == ARTISTS and c[3] == 'Alphaville' for c in m.calls), 'the Albums window will not open: Cover Flow on that artist')
+    at = m.calls.index(('window_open', 'm1plus_cover')) if ('window_open', 'm1plus_cover') in m.calls else None
+    expect(at is not None and ('widget_set_text_utf8', m.widgets.get('label_title'), 'Alphaville') in m.calls[at:],
+           'the Albums window will not open: Cover Flow on that artist (by sections, so its title, not a stock artist query)')
     m = fresh()
     tap(m, y_of(2))        # the playlist
     expect(any(c[0] == 'window_open' and c[1] == 'm1plus_songs' for c in m.calls) or any(c[0] == 'navigator_to_with_context' for c in m.calls), 'a playlist opens our Songs page (or the stock one)')
     # the artist that is the second stock row opens itself, not row 0
     m = opened(songs, ['Zed', 'Alphaville'], [('Alpha Album', 'Ann')])
+    m.watch[PSYMS['as_sections']] = 'as_sections'
     m.artist_albums['Alphaville'] = [m.record(album='X', artist='Alphaville', path='/mnt/mmc/a/1.flac', rid=7)]
     albums_widgets(m)
     typed(m, 'alpha')
     tap(m, ROW_H // 2)
-    expect(any(c[0] == 'loadAlbumList' and c[3] == 'Alphaville' for c in m.calls), 'the tap opens the artist it shows, not the stock row 0')
+    expect(artist_page(m, 'Alphaville'), 'the tap opens the artist it shows, not the stock row 0')
     # a drag, an abort, a press that leaves the row
     m = fresh()
     tap(m, 70, dy=15)

@@ -551,7 +551,7 @@ def run(ctx):
     m = info(stock_en, rec=REC); sv = m.widgets['slide_view']
     m.call(PSYMS['np_info_scroll'], a0=50); m.tick()
     expect(offs(m) == 50, 'on the info page the tick leaves the offset alone')
-    m.props[(sv, 'value')] = 1; m.tick()
+    m.props[(sv, 'value')] = 0; m.tick()
     expect(offs(m) == 0, 'the slide view on another page: the content goes to the top (the tick)')
     m.props[(sv, 'value')] = mn.I_PAGE; m.call(PSYMS['np_info_scroll'], a0=50)
     m.props[(sv, 'value')] = 0; fn, ctx = m.bound[(sv, O['EVT_VALUE_CHANGED'])]; m.call(fn, a0=ctx, a1=0, count=2000000)
@@ -1063,6 +1063,24 @@ def run(ctx):
         m.call(PSYMS['np_info_scroll'], a0=top)
         expect(sorted(fades(m)[0]) == list(range(16)), 'at the end only the top 16 rows')
         expect(fades(m)[0][0][0] & 0xffffff == mn.fade_color(tint_rgb, 0), 'the fade is the page colour at that row')
+    # under a riso scheme by night the scrim and the gradient are fades the image hook shows as the night paper: the rows darken toward the paper, not toward black (then mapped)
+    paper = O['SCH1_NIGHT']; paper = (paper >> 16 & 255, paper >> 8 & 255, paper & 255)   # offsets.inc 0xRRGGBB
+    bgr = lambda t: t[0] | t[1] << 8 | t[2] << 16
+    m = NowMachine(); m.fs['/mnt/data/m1plus/appearance-scheme'] = b'1\n'; m.wall = 1800000000 + 12 * 3600
+    m.page(); m.src(2); m.jpeg(P2, pix=half, size=(4, 4))
+    m.info_page(stock_en); m.play([m.record(**REC)], 0); m.init()
+    for _ in range(mn.I_RELAY): m.tick()
+    m.call(PSYMS['np_info_scroll'], a0=1); got, n = fades(m)
+    ink = m.call(PSYMS['pal_map'], a0=0xff000000 | bgr(mn.tone(*avg)), count=200000)
+    ink = (ink & 255, ink >> 8 & 255, ink >> 16 & 255)
+    def night(y):
+        row = mn.I_TOP + y; sy = row - mn.SCRIM[1]
+        ks = 255 - mn.scrim_alpha(sy) if 0 < sy < mn.SCRIM[3] else 255; kg = 255 - mn.tint_alpha(row, 450)
+        t = [(c * ks + p * (255 - ks)) // 255 for c, p in zip(ink, paper)]
+        return bgr(tuple((c * kg + p * (255 - kg)) // 255 for c, p in zip(t, paper)))
+    rows = sorted(got)
+    expect(n == 32 and paper != (0, 0, 0) and all(got[y][0] & 0xffffff in (night(y), night(y) - 0x10000) for y in rows) and got[0][0] & 0xffffff != mn.fade_color(mn.tone(*avg), 0),
+           f'Navy & Coral by night: each fade row is the tone darkened toward the night paper {paper} ({got[rows[0]][0]:#x}, want {night(rows[0]):#x})')
     m = info({'label_info': 'FLAC|44.1kHz|16bit|950kbps'}, rec=REC)
     expect(fades(m) == ({}, 0), 'content that fits has no fades')
     m = info(stock_en, rec=REC); m.fills = []; m.call(PSYMS['np_on_info_fade'], a0=0, a1=0, count=100000)
@@ -1105,7 +1123,17 @@ def run(ctx):
     expect(imm == [264] * 4 and all(word(stock, a) in (0x240700fe, 0x240600fe) for a in mod_lockscreen.COVER_IMM), 'demo writes the cover file at 264 px (the four pinned words)')
     expect(rect('btn_return') == (100, 0, 120, 44) and f('btn_return').get('style') == 'img_btn_style' and f('btn_return').get('style:normal:bg_image') == 'np_grabber',
            'Back is the grabber: 120x44, the pill in its image')
-    expect(rect('slide_indicator') == (145, 296, 30, 4) and f('slide_indicator').get('size') == '4', 'micro dots: 4 px, centred under the art')
+    expect(rect('slide_indicator') == (151, 296, 18, 4) and f('slide_indicator').get('size') == '4' and f('slide_indicator').get('spacing') == '10' and f('slide_indicator').get('max') == '2',
+           'micro dots: two (the cover and the info page), 4 px, 10 apart, centred under the art')
+    # no lyrics page (the user's request): the slide_view is the cover page and the info page, so a swipe goes cover <-> info; view_lyrics keeps its widgets and names
+    # (stock fills view_lrc / scroll_lrc / label_lyricmsg by name; the idle lyrics page reads scroll_lrc) but sits hidden and insensitive outside the slide_view
+    sv, svv, lyv = f('slide_view'), f('slide_view_view'), f('view_lyrics')
+    expect([c.name for c in sv.children] == ['view', 'view_info'] and mn.I_PAGE == O['NPI_PAGE'] == 1 == int(f('slide_indicator').get('max')) - 1,
+           'the slide_view holds two pages, the cover and the info (index 1 = NPI_PAGE), and the dots count two')
+    expect(lyv in svv.children and svv.children.index(lyv) < svv.children.index(sv) and lyv.get('visible') == 'false' and lyv.get('sensitive') == 'false'
+           and all(f(n) in list(lyv.walk()) for n in ('view_lrc', 'scroll_lrc', 'label_lyricmsg', 'np_lyrics', 'img_mqa', 'img_np_scrim_lyrics')),
+           'view_lyrics is a hidden, insensitive child of slide_view_view under the slide_view, and still holds the stock lyric widgets and np_lyrics')
+    expect(lyv not in list(sv.walk()), 'no page of the slide_view is the lyrics view')
     expect(rect('scrlabel_title') == (28, 305, 182, 24) and rect('scrlabel_artist') == (28, 329, 182, 22), 'title and artist in the 28 px text column left of the buttons')
     expect(mn.TITLE_PX == 20 and mn.META_PX == 18 and mn.TITLE_H >= mn.TITLE_PX + 4 and mn.ARTIST_H >= mn.META_PX + 4
            and mn.TITLE_Y + mn.TITLE_H == mn.ARTIST_Y and (mn.TITLE_Y + mn.ARTIST_Y + mn.ARTIST_H) / 2 == mn.BTN_Y + mn.BTN // 2 + 0.0
@@ -1196,7 +1224,7 @@ def run(ctx):
         expect(f(pg).children[0] is s and rect(nm) == box and s.get('sensitive') == 'false' and s.get('image') == img,
                f'{nm}: the first child of {pg} (under the text), insensitive, at {box}, image {img} (the lyrics page has its own, lighter scrim: test/pod/lyrics.py)')
     expect(all(w.name not in ('img_np_scrim_lyrics', 'img_np_scrim_info') or [p for p in ui.walk() if w in p.children][0].name in ('view_lyrics', 'view_info') for w in ui.walk() if w.name),
-           'the scrim is on the lyrics and info pages only: the art page keeps the full tint')
+           'the scrim is on the (hidden) lyrics view and the info page only: the art page keeps the full tint')
     expect(not os.path.exists(os.path.join(xx, 'np_artmask.png')) and 'img_np_artmask' not in [w.name for w in ui.walk()], 'there is no static corner mask: the payload paints the corners (square without it)')
     sizes = {n: asset_image(n).size for n in ('np_grabber', 'np_play', 'np_pause', 'np_next', 'np_prev', 'np_fav', 'np_unfav', 'np_more', 'np_random', 'np_playqueue')}
     expect(sizes['np_grabber'] == (120, 44) and sizes['np_fav'] == sizes['np_unfav'] == sizes['np_more'] == (44, 44) and sizes['np_play'] == sizes['np_pause'] == (44, 44) and sizes['np_next'] == sizes['np_prev'] == (44, 44),

@@ -57,6 +57,7 @@
 #include "viewsort.h"
 #include "scroll.h"
 #include "covercache.h"
+#include "labels.h"
 #include "common.h"
 #include "grid.h"
 #include "azlist.h"
@@ -439,9 +440,10 @@ static tile_t *rv_tile(int a) {
     tile_t *t;
     rv_window(&lo, &hi);
     t = grid_tile(&sg.rg, a, lo, hi, &fresh);
-    if (fresh) {
+    if (fresh) { /* the album and its artist (labels.h lb_album_artist: the table is held while the rows are) */
+        char aa[LB_ALBUM_ARTIST];
         void *rec = rv_rec(a);
-        grid_set(t, cc_str(rec, REC_ALBUM), cc_str(rec, REC_ARTIST), cc_album_key(rec));
+        grid_set(t, cc_str(rec, REC_ALBUM), lb_album_artist(rec, aa, sizeof aa), cc_album_key(rec));
     }
     return t;
 }
@@ -1101,10 +1103,11 @@ static int rv_load(void) {
     void *list;
     unsigned i, j, n, nlib = sg.albums ? deque_size(sg.albums) : 0;
     int flag = *(int *)SORT_FLAG;
+    if (!sg.rrow) lb_acquire(); /* the tiles' album artists: held while the rows are (rv_leave, the page's destroy) */
     free(sg.rrow);
     sg.rrow = (unsigned *)calloc(RV_MAX, sizeof(unsigned));
     sg.rn = 0;
-    if (!sg.rrow) return 0;
+    if (!sg.rrow) return lb_release(), 0;
     *(int *)SORT_FLAG = RV_SORT_TIME_DESC;
     list = loadLocalClassList(CLASS_ALL_SONGS) > 0 ? *(void **)PDEQ_SHOWLIST : (void *)0;
     *(int *)SORT_FLAG = flag;
@@ -1173,6 +1176,7 @@ static void rv_leave(void) {
     m1_timer_stop(&sg.more_timer);
     sg_build_end();
     sg.rv = 0, sg.rn = 0;
+    if (sg.rrow) lb_release();
     free(sg.rrow);
     sg.rrow = (unsigned *)0;
     grid_free(&sg.rg);
@@ -1666,6 +1670,7 @@ static int sg_on_destroy(void *ctx, void *e) {
     grid_free(&sg.g);
     grid_free(&sg.hg);
     grid_free(&sg.rg);
+    if (sg.rrow) lb_release();
     free(sg.rrow);
     free(sg.htmp);
     if (sg.albums) deque_destroy(sg.albums);

@@ -58,9 +58,9 @@ after a download.
   Select. Recently Added and Year orders sort by the album records' own creation time and year.
   Playlist tiles show the sync's `songCount` at once. An artist's albums show the album
   records' year.
-- **Artists**: rows and the artist page use the library's artist layout. The picture is the
+- **Artists**: rows and the artist page use the library's artist layout, plus a picture: the
   server's artist image (`getArtists` / `search3` give a `coverArt` id `ar-<id>_<time>`),
-  fetched like any cover and cropped square like a local photo. While it is on its way the row
+  fetched like any cover and cropped to a circle ([artists](artists.md#source-artists-pictures)). While it is on its way the row
   shows the placeholder with a spinner; a missing picture is the placeholder alone. The Play /
   Shuffle pills play the artist's songs through the All Songs record. The artist page has the
   88 px circle header once the picture is there and the plain header (no circle, no placeholder)

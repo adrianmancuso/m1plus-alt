@@ -25,7 +25,7 @@ mix exists and the switch is on, height `DM_SEC_H` 272.
 | header `pod_dm_head` | label at (10, 17), 269 x 22 (stops 6 px before the busy mark), 20 px white, key `Made for You`; same air as "Recently Played" |
 | busy mark `pod_dm_busy` | 16 x 16 image at (285, 20), `dm_sync` (the status bar's sync glyph, `#AAAAAA`), hidden in the asset, static. Shown while a job runs |
 | card `pod_dm_card` | `view` 296 x 220 at (12, 44), the width of the shelf's two covers. It paints art and text itself and takes the taps |
-| corners | 12 px (`DM_R`), blended into black once in the bitmap |
+| corners | 12 px (`DM_R`), blended into the page colour (`m1_under`) in the bitmap, re-blended in paint when it changes |
 | art | 296 x 220 RGBA bitmap, opaque, 260 KB, made by the generator below |
 | title | "Daily Mix", two lines, 36 px white, x 18, boxes 38 high at y 84 / 122, 260 wide. Split at the first space; a title without a space (Tagesmix, 每日精选) is one line on the bottom box |
 | artists | up to 2 lines, 16 px `#EBEBEB`, x 18, y 164 / 184, 204 wide: "A, B, C and more", at most 3 names (`DM_MAX_NAMES`), fewer when it would not wrap into 2 lines; if not even one name fits, its text is wrapped and cut with an ellipsis |

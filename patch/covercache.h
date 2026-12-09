@@ -78,7 +78,7 @@ cc_cmap_t *cc_cmap_build(cc_cmap_stat_t *st);
  * map NULL ok. */
 unsigned cc_cmap_key(cc_cmap_t *map, const char *album);
 void cc_cmap_free(cc_cmap_t *map);
-/* box 0 nearest sampling, 1 the area average of the centred square, 2 the same square cut as an artist picture is (pv_square: landscape centred, portrait a third of the extra height from the top). */
+/* box 0 nearest sampling, 1 the area average of the centred square, 2 the same square cut as a person's picture is (landscape centred, portrait a third of the extra height from the top). */
 int cc_decode(void *w, const char *url, int unload, unsigned size, int box, unsigned *out);
 /* cc_decode for a picture that must not be cropped: the whole picture fitted inside size x size over the word bg (cc_fit). 1 when out was written. */
 int cc_decode_fit(void *w, const char *url, int unload, unsigned size, unsigned bg, unsigned *out);
@@ -189,22 +189,15 @@ int cc_build_dur(
 #define CC_MAX_JOBS 4000 /* the job array is bounded (Cover Flow's MAX_ALBUMS) */
 #define CC_MAX_LEN_JOBS \
     30000 /* a CC_DURATIONS set's bound (a job is 16 bytes and a path copy); a longer library is measured in more passes */
-/* CC_LABELS is a set like CC_DURATIONS (cc_build_add_dur queues a file, nothing is written to the card), but the worker reads each file's record label (patch/labels.c lb_probe):
- * the owner merges what finished (cc_build_lbl, i < cc_build_done) into the labels table. */
-int cc_build_lbl(int i, unsigned *key, unsigned *size,
-                 const char **label); /* the finished job i: 1 (label "" = none), or 0 */
+/* CC_LABELS is a set like CC_DURATIONS (cc_build_add_dur queues a file, nothing is written to the card), but the worker reads each file's record label and name set (patch/labels.c
+ * lb_probe): the owner merges what finished (cc_build_lbl, i < cc_build_done) into the labels table. */
+int cc_build_lbl(int i, unsigned *key, unsigned *size, const char **label,
+                 const char **names); /* the finished job i: 1 (label, names "" = none), or 0 */
 #define CC_MAX_LBL_JOBS \
-    4000 /* a CC_LABELS set's bound (each job holds a label of LB_MAX bytes: 512 KB); a longer library is read in more passes */
+    4000 /* a CC_LABELS set's bound (each job holds a label of LB_MAX bytes and a name set of LB_NAMES: 2 MB); a longer library is read in more passes */
 int cc_build_open(unsigned capacity, int mode); /* 1: an empty job set held; 0: another set is held, or no memory */
 int cc_build_add(const char *track,
                  unsigned key); /* 1 added; 0 skipped (CC_MISSING and the file exists); -1 full or no memory */
-/* An album's artist for the artist photos (patch/artistphoto.h): the album's track folder is kept for the purity check, and the artist gets one job (1) unless it has a result already (0), or the set
- * is full (-1). Call it for EVERY album of the library, before cc_build_start. force: check the artist again whatever it has (an artists-rebuild request). The snapshot is bounded (AP_LIB_MAX
- * albums; cc_build_artist_ok is 0 once it overflowed or ran out of memory, and the artist jobs then write nothing). Not in a CC_DURATIONS set. */
-int cc_build_add_artist(const char *track, const char *artist, int force);
-int cc_build_artist_ok(void);
-/* One re-check job of the artist with key (patch/artistphoto.c ap_recheck); tracks = the first track path of each of its albums, one per line (copied). 1 added, -1 full or no memory. */
-int cc_build_add_recheck(const char *tracks, unsigned key);
 int cc_build_add_file(
     const char *track, const char *dst,
     unsigned

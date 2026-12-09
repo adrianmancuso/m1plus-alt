@@ -1,11 +1,15 @@
-"""Record labels (patch/labels.c): the tag reader over synthetic FLAC, Ogg Vorbis, Opus, MP3 (ID3v2.2-2.4), M4A, WAV and AIFF files, and the table file (format,
-lookup, merge, a changed size, labels shared and dropped, prune, corrupt files, clear). The compiled payload runs under Unicorn."""
+"""Record labels (patch/labels.c): the tag reader over synthetic FLAC, Ogg Vorbis, Opus, MP3 (ID3v2.2-2.4), M4A, WAV and AIFF files (the label and the name sets of
+ARTISTS / ALBUMARTISTS, their limits), and the table file (format, lookup, merge, a changed size, labels and sets shared and dropped, prune, corrupt files, the
+older format, clear). The compiled payload runs under Unicorn."""
 import struct
 from harness import *   # noqa: F401,F403  (test/patch.py initialises the harness before loading a module)
 
 LBF, LBT = '/mnt/mmc/.m1plus/labels', '/mnt/mmc/.m1plus/labels.tmp'
-MAGIC = 0x324c314d
-LB_MAX = 128
+MAGIC = 0x334c314d   # "M1L3"
+OLD_MAGIC = 0x324c314d   # "M1L2": the table before name sets
+LB_MAX, LB_NAMES = 128, 384
+ADD = 8 + LB_MAX + LB_NAMES   # lb_add_t
+SIDE, NAME, SPLIT = '\x1e', '\x1f', '\x1d'
 
 
 def key(path): return fnv(O['FNV_SEED'], path) or 1
@@ -112,39 +116,49 @@ def aiff(*chunks, form=b'AIFF'):
 def utf8(m, a): return bytes(m.u.mem_read(a, 512)).split(b'\0')[0].decode() if a else None
 
 
-def probe(m, path):
+def probe(m, path, names=None):
+    """(the label's length, the label) of lb_probe; names: also the name set, read into a buffer of that many bytes (0: none asked for)."""
     out = m.alloc(LB_MAX)
     m.u.mem_write(out, b'\xee' * LB_MAX)
-    n = fn(m, 'lb_probe', m.cstr(path), out, LB_MAX)
-    return n, utf8(m, out)
+    nb = m.alloc(LB_NAMES) if names else 0
+    if nb: m.u.mem_write(nb, b'\xee' * LB_NAMES)
+    m.setword(STACK + 16, names or 0)
+    n = fn(m, 'lb_probe', m.cstr(path), out, LB_MAX, nb)
+    return (n, utf8(m, out)) if names is None else (n, utf8(m, out), utf8(m, nb))
 
 
 # ---- the table file -------------------------------------------------------------------------------------------------------------------------
-def parse(data):
-    """{key: (size, label)} of a table file, or None when it is not valid (the payload's own checks)."""
-    if len(data) < 20: return None
-    magic, n, nl, pb, check = struct.unpack_from('<5I', data)
-    if magic != MAGIC or len(data) != 20 + 12 * n + pb or check != fnv_plain(data[20:]): return None
-    ents = [struct.unpack_from('<III', data, 20 + 12 * i) for i in range(n)]
-    names = data[20 + 12 * n:].split(b'\0')[:-1]
-    if len(names) != nl or any(ents[i][0] >= ents[i + 1][0] for i in range(n - 1)) or any(e[2] > nl for e in ents): return None
-    if len(set(e[2] for e in ents if e[2])) != nl: return None   # every label in the pool is named
-    return {k: (s, names[l - 1].decode() if l else '') for k, s, l in ents}
+HDR = 28
 
 
-def table(rows, names, magic=MAGIC, check=None, sort=True):
-    """The file's bytes for [(path, size, label index)] and the pool's names."""
-    ents = [(key(p), s, l) for p, s, l in rows]
+def parse(data, sets=False):
+    """{key: (size, label)} of a table file ({key: (size, label, name set)} with sets), or None when it is not valid (the payload's own checks)."""
+    if len(data) < HDR: return None
+    magic, n, nl, pb, ns, sb, check = struct.unpack_from('<7I', data)
+    if magic != MAGIC or len(data) != HDR + 16 * n + pb + sb or check != fnv_plain(data[HDR:]): return None
+    ents = [struct.unpack_from('<4I', data, HDR + 16 * i) for i in range(n)]
+    names = data[HDR + 16 * n:HDR + 16 * n + pb].split(b'\0')[:-1]
+    setl = data[HDR + 16 * n + pb:].split(b'\0')[:-1]
+    if len(names) != nl or len(setl) != ns or any(ents[i][0] >= ents[i + 1][0] for i in range(n - 1)) or any(e[2] > nl or e[3] > ns for e in ents): return None
+    if len(set(e[2] for e in ents if e[2])) != nl or len(set(e[3] for e in ents if e[3])) != ns or len(set(setl)) != ns: return None   # every string in a pool is named, once
+    return {k: (s, names[l - 1].decode() if l else '') + ((setl[t - 1].decode() if t else '',) if sets else ()) for k, s, l, t in ents}
+
+
+def table(rows, names, magic=MAGIC, check=None, sort=True, sets=()):
+    """The file's bytes for [(path, size, label index[, set index])], the label pool's names and the set pool's strings."""
+    ents = [(key(r[0]), r[1], r[2], r[3] if len(r) > 3 else 0) for r in rows]
     if sort: ents.sort()
     pool = b''.join(n.encode() + b'\0' for n in names)
-    body = b''.join(struct.pack('<III', *e) for e in ents) + pool
-    return struct.pack('<5I', magic, len(ents), len(names), len(pool), fnv_plain(body) if check is None else check) + body
+    spool = b''.join(n.encode() + b'\0' for n in sets)
+    body = b''.join(struct.pack('<4I', *e) for e in ents) + pool + spool
+    return struct.pack('<7I', magic, len(ents), len(names), len(pool), len(sets), len(spool), fnv_plain(body) if check is None else check) + body
 
 
-def merge(m, rows):
-    a = m.alloc(136 * len(rows) + 4)
-    m.u.mem_write(a, b''.join(struct.pack('<II', key(p), s) + l.encode().ljust(LB_MAX, b'\0') for p, s, l in rows))
-    r = fn(m, 'lb_merge', a, len(rows))
+def merge(m, rows, count=40000000):
+    """lb_merge of [(path, size, label[, name set])]."""
+    a = m.malloc(ADD * len(rows) + 4)
+    m.u.mem_write(a, b''.join(struct.pack('<II', key(r[0]), r[1]) + r[2].encode().ljust(LB_MAX, b'\0') + (r[3] if len(r) > 3 else '').encode().ljust(LB_NAMES, b'\0') for r in rows))
+    r = fn(m, 'lb_merge', a, len(rows), count=count)
     return r - (1 << 32) if r >= 1 << 31 else r
 
 
@@ -158,11 +172,9 @@ def names(m):
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------
-def probe_tests(ctx):
-    """1. The reader: each format's label field, which field wins, text encodings, trimming and cutting, files without one, bounded reads."""
-    expect = ctx.expect
-    m = Machine()
-    cases = {
+def label_cases():
+    """The reader's label cases: {what: (the file's bytes, its label)}."""
+    return {
         'FLAC LABEL': (flac('TITLE=One', 'LABEL=Warp Records', 'ARTIST=Aphex Twin'), 'Warp Records'),
         'FLAC lower-case key': (flac('label=Ninja Tune'), 'Ninja Tune'),
         'FLAC ORGANIZATION': (flac('ORGANIZATION=Blue Note'), 'Blue Note'),
@@ -223,6 +235,13 @@ def probe_tests(ctx):
         'an empty file': (b'', ''),
         'garbage': (b'\xff' * 50, ''),
     }
+
+
+def probe_tests(ctx):
+    """1. The reader: each format's label field, which field wins, text encodings, trimming and cutting, files without one, bounded reads."""
+    expect = ctx.expect
+    m = Machine()
+    cases = label_cases()
     for what, (data, want) in cases.items():
         path = '/mnt/mmc/Music/' + str(abs(hash(what))) + '.x'
         m.fs[path] = data
@@ -349,6 +368,8 @@ def table_tests(ctx):
         'a label index past the pool': table([('/a.flac', 10, 3)], pool),
         'a pool short of its count': table(rows, pool)[:-2],
         'an empty name in the pool': table([('/a.flac', 10, 1)], ['']),
+        'a name twice in the pool': table(rows, ['A', 'A']),
+        'a name twice in the pool, case aside': table(rows, ['Warp', 'WARP']),
         'garbage': b'\xff' * 64,
     }
     for what, data in bad.items():
@@ -361,6 +382,12 @@ def table_tests(ctx):
     m = Machine(); m.fs[LBF] = table(rows, pool)
     fn(m, 'lb_acquire')
     expect(lookup(m, '/a.flac', 10) == 'A' and lookup(m, '/b.flac', 20) == 'B', 'a valid file written by the test reads')
+    fn(m, 'lb_release')
+    # many distinct names: the duplicate check is not quadratic (a pairwise check of 4000 names is ~8M compares)
+    many = [f'Label {i:04d}' for i in range(4000)]
+    m = Machine().count(); m.fs[LBF] = table([('/a.flac', 10, 4000)], many)
+    before = m.icount; fn(m, 'lb_acquire', count=400000000); cost = m.icount - before
+    expect(lookup(m, '/a.flac', 10) == 'Label 3999' and fn(m, 'lb_count') == 4000 and cost < 3000000, f'4000 distinct names read, the check linear ({cost} instructions)')
     fn(m, 'lb_release')
 
     # the card out: nothing read, nothing written
@@ -382,4 +409,326 @@ def table_tests(ctx):
     fn(m, 'lb_release')
 
 
-SECTIONS = [probe_tests, table_tests]
+# ---- name sets ----------------------------------------------------------------------------------------------------------------------------
+FORMATS = ('FLAC', 'Ogg Vorbis', 'Opus', 'MP3 v2.3', 'MP3 v2.4', 'WAV', 'AIFF', 'M4A')
+SINGLE = ('ALBUMARTIST',)   # a single value written to ID3 as TPE2 and to MP4 as aART
+
+
+def tagged(fmt, *tags):
+    """A file of fmt with tags: (key, [values]) a multi-value tag (Vorbis fields, one ID3 TXXX of NUL-separated values, one MP4 ---- item of several
+    data boxes), (key, value) a single value (ALBUMARTIST: ID3 TPE2, MP4 aART)."""
+    if fmt in ('FLAC', 'Ogg Vorbis', 'Opus'):
+        fields = [f'{k}={v}' for k, vs in tags for v in (vs if isinstance(vs, list) else [vs])]
+        return {'FLAC': flac, 'Ogg Vorbis': ogg_vorbis, 'Opus': opus}[fmt](*fields)
+    if fmt == 'M4A':
+        def item(k, vs):
+            if not isinstance(vs, list) and k in SINGLE: return box('aART', box('data', struct.pack('>II', 1, 0) + vs.encode()))
+            datas = b''.join(box('data', struct.pack('>II', 1, 0) + v.encode()) for v in (vs if isinstance(vs, list) else [vs]))
+            return box('----', box('mean', b'\0' * 4 + b'com.apple.iTunes') + box('name', b'\0' * 4 + k.encode()) + datas)
+        return m4a(*(item(k, vs) for k, vs in tags))
+    ver = 3 if fmt in ('MP3 v2.3', 'AIFF') else 4
+    def fr(k, vs):
+        if not isinstance(vs, list) and k in SINGLE: return frame(ver, 'TPE2', b'\3' + vs.encode())
+        return frame(ver, 'TXXX', b'\3' + k.encode() + b'\0' + b'\0'.join(v.encode() for v in (vs if isinstance(vs, list) else [vs])))
+    frames = [frame(ver, 'TIT2', b'\0Song')] + [fr(k, vs) for k, vs in tags]
+    if fmt == 'WAV': return wav(chunk('fmt ', b'\0' * 16, 1), chunk('data', b'\0' * 101, 1), chunk('id3 ', id3(ver, *frames, after=b''), 1))
+    if fmt == 'AIFF': return aiff(chunk('COMM', b'\0' * 18, 0), chunk('SSND', b'\0' * 201, 0), chunk('ID3 ', id3(ver, *frames, after=b''), 0))
+    return id3(ver, *frames)
+
+
+def io(m): return tuple(sum(1 for c in m.calls if c[0] == k) for k in ('open', 'read', 'lseek'))
+
+
+def names_probe_tests(ctx):
+    """3. The name sets: ARTISTS, ALBUMARTISTS / ALBUM ARTISTS and the single-value album artist tags in every format, multi-value encodings, the
+    split mark, precedence; the label unchanged and the file's reads the same with or without the names."""
+    expect = ctx.expect
+    m = Machine()
+    cases = [
+        ('two ARTISTS values', [('ARTISTS', ['A', 'B'])], '', 'A' + NAME + 'B' + SIDE),
+        ('ALBUMARTISTS and album artists', [('AlbumArtists', ['X']), ('album artists', ['Y', 'X'])], '', SIDE + 'X' + NAME + 'Y'),
+        ('one comma-joined ALBUMARTISTS: split later', [('ALBUMARTISTS', 'Graham Lambkin, Jason Lescalleet')], '', SIDE + SPLIT + 'Graham Lambkin, Jason Lescalleet'),
+        ('the single album artist alone: split later', [('ALBUMARTIST', 'The Shadow Ring')], '', SIDE + SPLIT + 'The Shadow Ring'),
+        ('ALBUMARTISTS beats ALBUMARTIST before it', [('ALBUMARTIST', 'Z'), ('ALBUMARTISTS', ['P', 'Q'])], '', SIDE + 'P' + NAME + 'Q'),
+        ('ALBUMARTISTS beats ALBUMARTIST after it', [('ALBUMARTISTS', ['P', 'Q']), ('ALBUMARTIST', 'Z')], '', SIDE + 'P' + NAME + 'Q'),
+        ('both sides and the label', [('ARTISTS', ['A', 'B']), ('LABEL', 'Kye'), ('ALBUMARTISTS', ['A'])], 'Kye', 'A' + NAME + 'B' + SIDE + SPLIT + 'A'),
+        ('a repeated value once', [('ARTISTS', ['A', 'A', 'B'])], '', 'A' + NAME + 'B' + SIDE),
+        ('UTF-8 names', [('ARTISTS', ['Éliane Radigue', '灰野敬二'])], '', 'Éliane Radigue' + NAME + '灰野敬二' + SIDE),
+        ('ARTIST is not ARTISTS', [('ARTIST', 'Solo'), ('ALBUMARTISTSX', ['n'])], '', ''),
+        ('no name tags', [('TITLE', 'x')], '', ''),
+    ]
+    for fmt in FORMATS:
+        for what, tags, label, want in cases:
+            path = f'/mnt/mmc/Music/n{abs(hash((fmt, what)))}.x'
+            m.fs[path] = tagged(fmt, *tags)
+            n, got_label, got = probe(m, path, LB_NAMES)
+            expect(got == want and got_label == label and n == len(label.encode()), f'{fmt}, {what}: {want!r} (got {got!r}, label {got_label!r})')
+
+    def v4(*frames): return id3(4, frame(4, 'TIT2', b'\0Song'), *frames)
+    ff = {
+        'TXXX:ARTISTS UTF-16, a BOM per value and a trailing NUL': (v4(frame(4, 'TXXX', b'\1' + text(1, 'ARTISTS') + text(1, 'Ünder') + text(1, 'B 𝄞') + b'\0\0')), 'Ünder' + NAME + 'B 𝄞' + SIDE),
+        'TXXX:ARTISTS UTF-16BE': (v4(frame(4, 'TXXX', b'\2' + text(2, 'ARTISTS') + text(2, 'A') + text(2, 'B'))), 'A' + NAME + 'B' + SIDE),
+        'TXXX:ARTISTS UTF-8, a trailing NUL': (v4(frame(4, 'TXXX', b'\3ARTISTS\0A\0B\0')), 'A' + NAME + 'B' + SIDE),
+        'TXXX:ARTISTS Latin-1': (v4(frame(4, 'TXXX', b'\0ARTISTS\0Soci\xe9t\xe9\0B')), 'Société' + NAME + 'B' + SIDE),
+        'TXXX:ALBUM ARTISTS UTF-16 desc': (v4(frame(4, 'TXXX', b'\1' + text(1, 'ALBUM ARTISTS') + text(1, 'X') + text(1, 'Y'))), SIDE + 'X' + NAME + 'Y'),
+        'TXXX:ALBUMARTIST single': (v4(frame(4, 'TXXX', b'\3ALBUMARTIST\0Solo')), SIDE + SPLIT + 'Solo'),
+        'TPE2 UTF-16': (v4(frame(4, 'TPE2', b'\1' + text(1, 'Kye'))), SIDE + SPLIT + 'Kye'),
+        'TPE2: the first value': (v4(frame(4, 'TPE2', b'\3One\0Two')), SIDE + SPLIT + 'One'),
+        'v2.2 TP2 and TXX': (id3(2, frame(2, 'TP2', b'\0Solo'), frame(2, 'TXX', b'\0ARTISTS\0A\0B')), 'A' + NAME + 'B' + SIDE + SPLIT + 'Solo'),
+        'a v2.4 unsynchronised frame is skipped': (v4(frame(4, 'TXXX', b'\3ARTISTS\0A\0B', flags=0x0002)), ''),
+        'a v2.4 grouped frame is skipped': (v4(frame(4, 'TXXX', b'\3ARTISTS\0A\0B', flags=0x0040)), ''),
+        'a v2.4 compressed TPE2 is skipped': (v4(frame(4, 'TPE2', b'\3Solo', flags=0x0008)), ''),
+        'a v2.3 compressed frame is skipped': (id3(3, frame(3, 'TXXX', b'\3ARTISTS\0A\0B', flags=0x0080)), ''),
+        'names after the TXXX:LABEL': (v4(txxx(4, 'LABEL', 'L'), frame(4, 'TXXX', b'\3ARTISTS\0A\0B')), 'A' + NAME + 'B' + SIDE),
+        'names after a 200 KB APIC': (v4(frame(4, 'APIC', b'\0image/jpeg\0\3\0' + b'\xaa' * 200000), frame(4, 'TXXX', b'\3ARTISTS\0A\0B')), 'A' + NAME + 'B' + SIDE),
+        'M4A UTF-16 data': (m4a(box('----', box('mean', b'\0' * 4 + b'com.apple.iTunes') + box('name', b'\0' * 4 + b'ARTISTS') + box('data', struct.pack('>II', 2, 0) + 'スペクトル'.encode('utf-16-be')) + box('data', struct.pack('>II', 1, 0) + b'B'))), 'スペクトル' + NAME + 'B' + SIDE),
+        'M4A a binary data box is not a name': (m4a(box('----', box('mean', b'\0' * 4 + b'com.apple.iTunes') + box('name', b'\0' * 4 + b'ARTISTS') + box('data', struct.pack('>II', 0x15, 0) + b'\1'))), ''),
+        'M4A names after a 300 KB cover': (m4a(freeform('ARTISTS', 'A'), cover=300000), SPLIT + 'A' + SIDE),
+        'FLAC names after a 300 KB picture': (flac('ARTISTS=A', 'ARTISTS=B', picture=300000), 'A' + NAME + 'B' + SIDE),
+        'an empty file': (b'', ''),
+    }
+    for what, (data, want) in ff.items():
+        m.fs['/f.x'] = data
+        got = probe(m, '/f.x', LB_NAMES)[2]
+        expect(got == want, f'{what}: {want!r} (got {got!r})')
+    expect(probe(m, '/mnt/mmc/none.flac', LB_NAMES) == (0, '', ''), 'a missing file: no names')
+
+    # the label is as the label-only probe reads it, and the file's opens, reads and seeks are the same with the names asked for or not
+    same = io_same = True
+    for what, (data, want) in list(label_cases().items()) + [(f'{fmt} names', (tagged(fmt, ('ARTISTS', ['A', 'B']), ('ALBUMARTIST', 'C'), ('LABEL', 'L')), 'L')) for fmt in FORMATS]:
+        m.fs['/s.x'] = data
+        a = probe(m, '/s.x'); ca = io(m)
+        b = probe(m, '/s.x', LB_NAMES); cb = io(m)
+        if a != (len(want.encode()), want) or b[:2] != a: same = False; print('  label', what, a, b)
+        if ca != cb: io_same = False; print('  io', what, ca, cb)
+    expect(same, 'every label case reads the same label with the names asked for')
+    expect(io_same, 'and the same opens, reads and seeks')
+
+    # an ID3 tag's small frames cost one read together (the frames were read one by one)
+    m.fs['/w.mp3'] = id3(4, *[frame(4, f'T{c}XX' if c == 'X' else f'TIT{c}', b'\3' + bytes([48 + c % 10]) * 30) for c in range(2, 10)], frame(4, 'TXXX', b'\3ARTISTS\0A\0B'), tpub(4, 'Warp'), frame(4, 'TPE2', b'\3C'))
+    r = probe(m, '/w.mp3', LB_NAMES)
+    expect(r == (4, 'Warp', 'A' + NAME + 'B' + SIDE + SPLIT + 'C') and io(m)[1] <= 2, f'a tag of 11 frames: two reads ({io(m)}, {r})')
+    m.fs['/w.m4a'] = m4a(freeform('ARTISTS', 'A'), freeform('LABEL', 'Warp'), box('aART', box('data', struct.pack('>II', 1, 0) + b'C')), cover=300000)
+    r = probe(m, '/w.m4a', LB_NAMES)
+    expect(r == (4, 'Warp', SPLIT + 'A' + SIDE + SPLIT + 'C') and io(m)[1] <= 11, f'an M4A item list after its cover: a read per box to the list, one for the list ({io(m)}, {r})')
+
+
+def names_limit_tests(ctx):
+    """4. The limits: past LB_PER values, a name over LB_NAME bytes or a side past the set's room, the side is empty (never a cut name); controls
+    are spaces; a set too long for both sides keeps the shorter."""
+    expect = ctx.expect
+    m = Machine()
+    a127, e127 = 'a' * 127, 'é' * 63 + 'a'
+    cases = {
+        '8 values kept': ([('ARTISTS', [f'N{i}' for i in range(8)])], NAME.join(f'N{i}' for i in range(8)) + SIDE),
+        '9 values: the side is empty': ([('ARTISTS', [f'N{i}' for i in range(9)]), ('ALBUMARTISTS', ['X', 'Y'])], SIDE + 'X' + NAME + 'Y'),
+        'a 127 byte name kept whole': ([('ARTISTS', [a127, 'B'])], a127 + NAME + 'B' + SIDE),
+        'a 127 byte UTF-8 name kept whole': ([('ARTISTS', [e127, 'B'])], e127 + NAME + 'B' + SIDE),
+        'a 128 byte name: the side is empty': ([('ARTISTS', ['a' * 128, 'B']), ('ALBUMARTISTS', ['X', 'Y'])], SIDE + 'X' + NAME + 'Y'),
+        'a 128 byte UTF-8 name: not cut, the side is empty': ([('ARTISTS', ['é' * 64])], ''),
+        'a 128 byte single album artist: none': ([('ALBUMARTIST', 'b' * 128), ('ARTISTS', ['A', 'B'])], 'A' + NAME + 'B' + SIDE),
+        'a side past the set: empty': ([('ARTISTS', ['n' * 70] * 1 + [str(i) * 70 for i in range(1, 6)]), ('ALBUMARTISTS', ['X', 'Y'])], SIDE + 'X' + NAME + 'Y'),
+        'both sides at 383 bytes kept': ([('ARTISTS', [a127, 'b' * 127]), ('ALBUMARTISTS', ['c' * 63, 'd' * 63])], a127 + NAME + 'b' * 127 + SIDE + 'c' * 63 + NAME + 'd' * 63),
+        'both sides past the set: the longer dropped': ([('ARTISTS', ['a' * 120, 'b' * 120]), ('ALBUMARTISTS', ['c' * 80, 'd' * 80])], SIDE + 'c' * 80 + NAME + 'd' * 80),
+        'controls as spaces, never a separator': ([('ARTISTS', ['A\tB', 'C\x1fD', 'E\x1eF\x1dG'])], 'A B' + NAME + 'C D' + NAME + 'E F G' + SIDE),
+        'trimmed, empty values skipped': ([('ARTISTS', ['', '  ', ' A '])], SPLIT + 'A' + SIDE),
+    }
+    for fmt in ('FLAC', 'MP3 v2.4', 'M4A'):
+        for what, (tags, want) in cases.items():
+            m.fs['/n.x'] = tagged(fmt, *tags)
+            got = probe(m, '/n.x', LB_NAMES)[2]
+            expect(got == want, f'{fmt}, {what}: {want!r} (got {got!r})')
+    m.fs['/u.mp3'] = id3(4, frame(4, 'TXXX', b'\1' + text(1, 'ARTISTS') + text(1, 'é' * 200) + text(1, 'B')), frame(4, 'TXXX', b'\0ALBUMARTISTS\0' + b'\xe9' * 64 + b'\0X'))
+    expect(probe(m, '/u.mp3', LB_NAMES)[2] == '', 'UTF-16 and Latin-1 names over 127 UTF-8 bytes are not cut: the sides are empty')
+    # a field the 64 KB read cuts gives no name (what is there could be half a character)
+    m.fs['/c.flac'] = flac('ARTISTS=Lead', 'COMMENT=' + 'x' * 65450, 'ARTISTS=' + 'é' * 50)
+    expect(probe(m, '/c.flac', LB_NAMES)[2] == SPLIT + 'Lead' + SIDE, 'a field cut by LB_READ is not a name')
+    # a small buffer: what does not fit is dropped whole
+    m.fs['/s.flac'] = flac('ARTISTS=Alpha', 'ARTISTS=Beta', 'ALBUMARTISTS=Gamma')
+    expect(probe(m, '/s.flac', 14)[2] == SIDE + SPLIT + 'Gamma', 'a buffer too small for both sides keeps the shorter')
+    expect(probe(m, '/s.flac', 5)[2] == '', 'a buffer too small for either: none')
+
+
+def old_table(rows, names):
+    """An "M1L2" table (before name sets): a 20 byte header and {key, size, label} entries."""
+    ents = sorted((key(p), s, l) for p, s, l in rows)
+    pool = b''.join(n.encode() + b'\0' for n in names)
+    body = b''.join(struct.pack('<III', *e) for e in ents) + pool
+    return struct.pack('<5I', OLD_MAGIC, len(ents), len(names), len(pool), fnv_plain(body)) + body
+
+
+def set_of(m, path): return utf8(m, fn(m, 'lb_names', m.cstr(path)))
+
+
+def names_table_tests(ctx):
+    """5. The table's set pool: merge and lookup, read back, sets shared and pruned, an M1L2 table rebuilt, corrupt pools, the set limit."""
+    expect = ctx.expect
+    S1, S2, S3 = 'A' + NAME + 'B' + SIDE + SPLIT + 'A', SIDE + SPLIT + 'Solo', 'Ü' + SIDE
+    m = Machine()
+    expect(fn(m, 'lb_current') == 0, 'no table: not current')
+    fn(m, 'lb_acquire')
+    r = merge(m, [('/a.flac', 10, 'Warp', S1), ('/b.flac', 20, '', S2), ('/c.flac', 30, 'Warp', S1), ('/d.flac', 40, 'Mego', '')])
+    expect(r == 0 and fn(m, 'lb_current') == 1, 'a merge writes a current table')
+    expect((set_of(m, '/a.flac'), set_of(m, '/b.flac'), set_of(m, '/c.flac'), set_of(m, '/d.flac'), set_of(m, '/z.flac')) == (S1, S2, S1, None, None),
+           'each file\'s set; none for a file without one or without an entry')
+    expect(lookup(m, '/a.flac', 10) == 'Warp' and lookup(m, '/b.flac', 20) == '' and lookup(m, '/d.flac', 40) == 'Mego', 'the labels as before')
+    t = parse(m.fs[LBF], sets=True)
+    expect(t == {key('/a.flac'): (10, 'Warp', S1), key('/b.flac'): (20, '', S2), key('/c.flac'): (30, 'Warp', S1), key('/d.flac'): (40, 'Mego', '')}, f'the file holds them ({t})')
+    expect(struct.unpack_from('<7I', m.fs[LBF])[4] == 2, 'one set shared by two files is stored once')
+    fn(m, 'lb_release'); fn(m, 'lb_acquire')
+    expect((set_of(m, '/a.flac'), set_of(m, '/b.flac'), set_of(m, '/d.flac')) == (S1, S2, None), 'read back by the next acquire')
+
+    # a set no entry names leaves the pool; after the read the hash still finds the sets
+    merge(m, [('/a.flac', 11, 'Warp', S3), ('/c.flac', 31, 'Warp', S2)])
+    t = parse(m.fs[LBF], sets=True)
+    expect(t is not None and set(v[2] for v in t.values()) == {S2, S3, ''} and struct.unpack_from('<7I', m.fs[LBF])[4] == 2, f'the unused set is dropped ({t})')
+    merge(m, [('/e.flac', 5, '', S3)])
+    expect(struct.unpack_from('<7I', m.fs[LBF])[4] == 2 and set_of(m, '/e.flac') == S3, 'a set already there is found again after the prune')
+    fn(m, 'lb_pass_begin'); fn(m, 'lb_pass_seen', m.cstr('/b.flac')); fn(m, 'lb_pass_end')
+    expect(parse(m.fs[LBF], sets=True) == {key('/b.flac'): (20, '', S2)}, 'a pass drops the files nobody named, and their sets')
+    expect(fn(m, 'lb_ready') == 1, 'held with entries: ready')
+    fn(m, 'lb_release')
+    expect(fn(m, 'lb_ready') == 0, 'released: not ready')
+    m2 = Machine(); fn(m2, 'lb_acquire')
+    expect(fn(m2, 'lb_ready') == 0, 'held, no table on the card: not ready (a NULL lookup says nothing)')
+
+    # an album side as shown (lb_album_join): a cut never ends inside a separator or a character
+    out = m.malloc(64)
+    join = lambda side, size: utf8(m, fn(m, 'lb_album_join', m.cstr(side), out, size))
+    three = 'Anna' + NAME + 'Ben' + NAME + 'Cara'
+    got = [join(three, s) for s in (64, 17, 16, 8, 7, 6, 5)]
+    expect(got == ['Anna, Ben & Cara', 'Anna, Ben & Cara', 'Anna, Ben & Car', 'Anna, B', 'Anna', 'Anna', 'Anna'] and fn(m, 'lb_album_len', m.cstr(three)) == 16,
+           f'cut at sizes 64 .. 5: whole separators, a name cut, a separator with nothing after it dropped ({got})')
+    got = [join('ÜÜ', 4), join('Ab' + NAME + 'ÜÜ', 8)]
+    expect(got == ['Ü', 'Ab & Ü'], f'a cut inside a two-byte character drops it ({got})')
+
+    # an M1L2 table is ignored and rebuilt
+    m = Machine(); m.fs[LBF] = old_table([('/a.flac', 10, 1)], ['A'])
+    expect(fn(m, 'lb_current') == 0, 'an M1L2 table is not current (the Home pass reads the library again)')
+    fn(m, 'lb_acquire')
+    expect(lookup(m, '/a.flac', 10) is None and fn(m, 'lb_count') == 0, 'an M1L2 table is not read')
+    merge(m, [('/a.flac', 10, 'A', S1)])
+    expect(parse(m.fs[LBF], sets=True) == {key('/a.flac'): (10, 'A', S1)} and fn(m, 'lb_current') == 1, 'the next merge writes an M1L3 table')
+    fn(m, 'lb_release')
+
+    # corrupt set pools
+    rows = [('/a.flac', 10, 1, 1), ('/b.flac', 20, 0, 2)]
+    good = table(rows, ['A'], sets=[S1, S2])
+    flip = bytearray(good); flip[-3] ^= 1
+    bad = {
+        'a set pool byte changed': bytes(flip),
+        'a set index past the pool': table([('/a.flac', 10, 1, 3)], ['A'], sets=[S1, S2]),
+        'a set twice in the pool': table(rows, ['A'], sets=[S1, S1]),
+        'an empty set in the pool': table([('/a.flac', 10, 1, 1)], ['A'], sets=['']),
+        'a set pool short of its count': table(rows, ['A'], sets=[S1, S2])[:-len(S2.encode()) - 1],
+        'a set pool longer than it says': good + b'x',
+    }
+    for what, data in bad.items():
+        m = Machine(); m.fs[LBF] = data
+        fn(m, 'lb_acquire')
+        expect(lookup(m, '/a.flac', 10) is None and set_of(m, '/a.flac') is None, f'{what}: ignored')
+        fn(m, 'lb_release')
+    m = Machine(); m.fs[LBF] = good
+    fn(m, 'lb_acquire')
+    expect((lookup(m, '/a.flac', 10), set_of(m, '/a.flac'), set_of(m, '/b.flac')) == ('A', S1, S2), 'a valid file written by the test reads')
+    fn(m, 'lb_release')
+
+    # past LB_MAX_SETS distinct sets a new one is none; the label is kept and the file is valid
+    m = Machine()
+    fn(m, 'lb_acquire')
+    n = 16385
+    rows = [(f'/s/{i:05d}.flac', i + 1, 'L', f'A{i}' + SIDE) for i in range(n)]
+    ok = all(merge(m, rows[j:j + 2048], count=2_000_000_000) == 0 for j in range(0, n, 2048))
+    t = parse(m.fs[LBF], sets=True)
+    expect(ok and t is not None and struct.unpack_from('<7I', m.fs[LBF])[4] == 16384 and len(t) == n, 'the table holds 16384 sets and every entry')
+    expect(set_of(m, rows[-1][0]) is None and lookup(m, rows[-1][0], n) == 'L' and set_of(m, rows[0][0]) == 'A0' + SIDE and set_of(m, rows[-2][0]) == f'A{n - 2}' + SIDE,
+           'the 16385th set is none, its label kept')
+    fn(m, 'lb_release'); fn(m, 'lb_acquire')
+    expect(set_of(m, rows[16383][0]) == 'A16383' + SIDE and set_of(m, rows[-1][0]) is None, 'and the full table reads back (its sum checks)')
+    expect(t and t[key(rows[-1][0])] == (n, 'L', ''), 'the 16385th entry is stored as read with no set (not read again until its size changes)')
+    fn(m, 'lb_release')
+
+    # past LB_SET_POOL (1 MB) bytes a new set is none, stored empty with its label; a set that still fits is kept; the file is valid and reads back
+    m = Machine()
+    fn(m, 'lb_acquire')
+    big = lambda i: f'{i:05d}' + 'a' * 122 + NAME + 'b' * 127 + NAME + 'c' * 126 + SIDE   # 383 bytes, 384 with its NUL
+    full = (1 << 20) // 384   # 2730 fit, 256 bytes left
+    rows = [(f'/p/{i:05d}.flac', i + 1, 'P', big(i)) for i in range(full + 1)] + [('/p/small.flac', 7, 'P', 'S' * 200 + SIDE)]
+    ok = all(merge(m, rows[j:min(j + 1024, full)], count=2_000_000_000) == 0 for j in range(0, full, 1024))   # (the over-limit set and the small one then, alone)
+    ok = ok and merge(m, rows[full:full + 1], count=2_000_000_000) == 0 and merge(m, rows[full + 1:], count=2_000_000_000) == 0
+    t = parse(m.fs[LBF], sets=True)
+    hdr = struct.unpack_from('<7I', m.fs[LBF])
+    expect(ok and t is not None and len(t) == len(rows) and hdr[4] == full + 1 and hdr[5] == full * 384 + 202, f'the pool full: {full} large sets and the small one, every entry (sets {hdr[4]}, {hdr[5]} bytes)')
+    over = rows[full]
+    expect(t and t[key(over[0])] == (over[1], 'P', '') and set_of(m, over[0]) is None and lookup(m, over[0], over[1]) == 'P',
+           'the set past the pool is stored empty, its label kept (not read again until its size changes)')
+    expect(set_of(m, '/p/small.flac') == 'S' * 200 + SIDE and set_of(m, rows[full - 1][0]) == big(full - 1), 'a set that still fits is kept, the last large one too')
+    fn(m, 'lb_release'); fn(m, 'lb_acquire')
+    expect(set_of(m, rows[0][0]) == big(0) and set_of(m, over[0]) is None and set_of(m, '/p/small.flac') == 'S' * 200 + SIDE, 'and the full pool reads back (its sum checks)')
+    fn(m, 'lb_release')
+
+
+def kept_tests(ctx):
+    """6. The table kept after the last release: taken back while the file's state (size, mtime) is the same and nothing changed it in memory; never seen while nobody holds it."""
+    expect = ctx.expect
+    rows, pool = [('/a.flac', 10, 1), ('/b.flac', 20, 2)], ['A', 'B']
+    def st(m, mtime, data=None):
+        m.db = dict(m.db); m.db[LBF] = [mtime, 0, len(m.fs[LBF] if data is None else data)]
+    def opened(m): return len([c for c in m.calls if c[0] == 'open' and c[1] == LBF])
+    m = Machine(); m.fs[LBF] = table(rows, pool); st(m, 5)
+    fn(m, 'lb_acquire')
+    expect(opened(m) == 1 and lookup(m, '/a.flac', 10) == 'A', 'the first acquire reads the file')
+    fn(m, 'lb_release')
+    expect(lookup(m, '/a.flac', 10) is None and fn(m, 'lb_count') == 0 and fn(m, 'lb_names', m.cstr('/a.flac')) == 0, 'released: the kept table is not seen')
+    fn(m, 'lb_acquire')
+    expect(opened(m) == 0 and lookup(m, '/a.flac', 10) == 'A' and lookup(m, '/b.flac', 20) == 'B' and names(m) == ['A', 'B'], 'acquired again, the file the same: taken back, not read')
+    fn(m, 'lb_release')
+    # the file written elsewhere (a new state): read again
+    m.fs[LBF] = table([('/a.flac', 10, 1)], ['C']); st(m, 6)
+    fn(m, 'lb_acquire')
+    expect(opened(m) == 1 and lookup(m, '/a.flac', 10) == 'C' and lookup(m, '/b.flac', 20) is None, 'a new mtime: read again')
+    fn(m, 'lb_release')
+    m.fs[LBF] = table([('/a.flac', 10, 1), ('/b.flac', 20, 1)], ['D']); st(m, 6)
+    fn(m, 'lb_acquire')
+    expect(opened(m) == 1 and lookup(m, '/b.flac', 20) == 'D', 'a new size in the same second: read again')
+    fn(m, 'lb_release')
+    # a merge: the table kept is the one written
+    fn(m, 'lb_acquire'); merge(m, [('/c.flac', 30, 'E')]); fn(m, 'lb_release')
+    fn(m, 'lb_acquire')
+    expect(lookup(m, '/c.flac', 30) == 'E' and lookup(m, '/b.flac', 20) == 'D', 'after a merge the next acquire has the merged entries')
+    fn(m, 'lb_release')
+    # a clear: nothing kept
+    fn(m, 'lb_clear')
+    m.fs[LBF] = table(rows, pool); st(m, 6, m.fs[LBF])
+    fn(m, 'lb_acquire')
+    expect(opened(m) == 1 and lookup(m, '/a.flac', 10) == 'A', 'after a clear the next acquire reads the file')
+    fn(m, 'lb_release')
+    # a pass that dropped entries: the kept table is not the file's
+    v = fn(m, 'lb_version')
+    fn(m, 'lb_acquire'); fn(m, 'lb_pass_begin'); fn(m, 'lb_pass_seen', m.cstr('/a.flac')); fn(m, 'lb_pass_end'); fn(m, 'lb_release')
+    expect(fn(m, 'lb_version') != v, 'a pass that dropped entries changes the version')
+    fn(m, 'lb_acquire')
+    expect(lookup(m, '/b.flac', 20) is None and lookup(m, '/a.flac', 10) == 'A', 'and the next acquire has what the pass left')
+    fn(m, 'lb_release')
+    # no state (no card, or the file does not stat): read each time
+    m = Machine(); m.fs[LBF] = table(rows, pool)
+    fn(m, 'lb_acquire'); fn(m, 'lb_release'); fn(m, 'lb_acquire')
+    expect(opened(m) == 1 and lookup(m, '/a.flac', 10) == 'A', 'a file that does not stat: read each time')
+    fn(m, 'lb_release')
+    # the kept table is capped (LB_KEEP_MAX, 512 KiB of file: about 27k tracks): a file at the cap is kept, a larger one is read each time and nothing stays resident
+    for n, want in ((32000, 0), (33000, 1)):
+        data = table([(f'/a{i}.flac', 10, 1) for i in range(n)], pool)
+        m = Machine(); m.fs[LBF] = data; st(m, 5)
+        fn(m, 'lb_acquire', count=400000000); fn(m, 'lb_release'); fn(m, 'lb_acquire', count=400000000)
+        expect((len(data) <= 512 << 10) == (want == 0) and opened(m) == want and lookup(m, '/a7.flac', 10) == 'A',
+               f'a file of {len(data)} bytes: the second acquire opens it {want} time(s) ({opened(m)})')
+        fn(m, 'lb_release')
+    # nested holds: kept only at the last release
+    m = Machine(); m.fs[LBF] = table(rows, pool); st(m, 5)
+    fn(m, 'lb_acquire'); fn(m, 'lb_acquire'); fn(m, 'lb_release')
+    expect(lookup(m, '/a.flac', 10) == 'A', 'still held: the table is seen')
+    fn(m, 'lb_release')
+    expect(lookup(m, '/a.flac', 10) is None, 'the last release: not seen')
+
+
+SECTIONS = [probe_tests, table_tests, names_probe_tests, names_limit_tests, names_table_tests, kept_tests]

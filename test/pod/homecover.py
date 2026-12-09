@@ -15,7 +15,6 @@ START_MS, POLL_MS, RESUME_MS = O['RC_RESOLVE_MS'], 500, 1000   # (HC_RESUME_MS i
 def key_of(i): return album_key(f'Artist {i}', f'Album {i}')
 
 
-def artist_file(name): return '/mnt/mmc/.m1plus/artists/a%08x-44.jpg' % (fnv(O['FNV_SEED'], name.strip().lower()) or 1)   # (patch/artistphoto.c ap_key for a name that needs no folding)
 
 
 REQ = '/mnt/data/m1plus/covers-rebuild'
@@ -26,9 +25,9 @@ LABELS = '/mnt/mmc/.m1plus/labels'
 def hash_of(n): return sum(key_of(i) for i in range(n)) & 0xffffffff
 
 
-def stamp_text(n, covers=True, tracks=True, h=None, artists=True):
+def stamp_text(n, covers=True, tracks=True, h=None):
     h = hash_of(n) if h is None else h
-    return (f'covers {n} {h:08x}\n' if covers else '') + (f'tracks {n} {h:08x}\n' if tracks else '') + (f'artists {n} {h:08x}\n' if artists else '')
+    return (f'covers {n} {h:08x}\n' if covers else '') + (f'tracks {n} {h:08x}\n' if tracks else '')
 
 
 def home_machine(n=8, missing=(), empty=(), rebuild=False, stamp='stale', start=True, songs=False, labels=True):
@@ -39,7 +38,7 @@ def home_machine(n=8, missing=(), empty=(), rebuild=False, stamp='stale', start=
     m.fs[SORT_FILE] = b'0\n'
     if stamp == 'stale': stamp = stamp_text(n, h=hash_of(n) ^ 0x10)
     if stamp is not None: m.fs[STAMP] = stamp.encode()
-    if labels: m.fs[LABELS] = struct.pack('<5I', 0x324c314d, 0, 0, 0, O['FNV_SEED'])   # an empty record labels table (patch/labels.c): its absence makes the tracks line stale
+    if labels: m.fs[LABELS] = struct.pack('<7I', 0x334c314d, 0, 0, 0, 0, 0, O['FNV_SEED'])   # an empty record labels table (patch/labels.c): its absence, or an older format's, makes the tracks line stale
     m.dirs.add('/mnt/mmc/.m1plus')
     m.db = {DB: [100, 0, 4096]}
     if rebuild: m.fs[REQ] = b'1\n'   # Settings > Library > Rebuild Covers was confirmed
@@ -55,9 +54,6 @@ def home_machine(n=8, missing=(), empty=(), rebuild=False, stamp='stale', start=
         if i not in missing:
             p = art_file(key_of(i))
             m.present.add(p); m.files[p] = 0 if i in empty else 4096
-    for i in range(n):   # every artist has its result (an empty -44 file): the artist photo pass finds nothing to queue (test/pod/artistphoto.py covers it)
-        p = artist_file(f'Artist {i}')
-        m.present.add(p); m.files[p] = 0
     if start: m.call(PSYMS['homecover_start'], a0=m.window, count=2000000)
     return m
 
@@ -188,7 +184,7 @@ def tests(ctx):
         expect(len([c for c in new if c[0] == 'access' and '.m1plus/covers' in str(c[1])]) <= 128, 'at most 64 albums, two cache files each (picture, .bad), checked a step')
         if not [c for c in new if c[0] == 'timer_add' and c[1] == START]: break
         expect(not texts(m, new) and pill_up(m), 'no count while the scan runs (the waiting pill is up)')
-    expect(steps == 9 and texts(m, new) == ['Preparing covers 0/1'] and build_state(m)['total'] == 1, f'300 albums: five steps for the covers, the artist photo check goes on in steps of 64 albums (four more), then the line ({steps})')
+    expect(steps == 5 and texts(m, new) == ['Preparing covers 0/1'] and build_state(m)['total'] == 1, f'300 albums: five steps, then the line ({steps})')
     # a destroy in the middle of a scan drops the set
     m = home_machine(300, missing={250}); fired(m, 'hc_on_start', 400000000)
     hook(m, 'hc_on_destroy')
@@ -716,7 +712,17 @@ def covlist_tests(ctx):
     expect(m.call(PSYMS['homecover_list_open'], a0=3, count=6000000) == 0xffffffff, 'a second list while one is up is refused')
     m.call(PSYMS['cv_on_destroy'], a0=0, a1=0, count=3000000)
     freed = [c for c in m.calls if c[0] in ('free', 'deque_destroy')]
-    expect([c[0] for c in freed] == ['deque_destroy', 'free', 'free'], f'destroy frees the album copy, the order and the rows ({[c[0] for c in freed]})')
+    expect([c[0] for c in freed][:3] == ['deque_destroy', 'free', 'free'], f'destroy frees the album copy, the order and the rows ({[c[0] for c in freed]})')
+    # the rows' album artists (labels.h lb_album_artist): the first track's album side, the table held while the page is up
+    m = world(); count(m)
+    first = m.read_cstr(m.word(m.showlist[2] + O['REC_PATH']))
+    m.fs['/mnt/mmc/.m1plus/labels'] = sibling('artists').names_table({first: 'Artist 2\x1eGentle Fire'})
+    open_list(m, 3)
+    texts = paint(m)
+    held = m.call(PSYMS['lb_names'], a0=m.cstr(first), count=400000) != 0
+    m.call(PSYMS['cv_on_destroy'], a0=0, a1=0, count=3000000)
+    expect(texts[4:] == ['Gentle Fire', 'Artist 4', 'Artist 6', 'Artist 7'] and held and not m.call(PSYMS['lb_names'], a0=m.cstr(first), count=400000),
+           f'a row is its album\'s artist (its first track\'s album side), the table held until the page goes ({texts}, {held})')
     open_list(m, 3)
     expect(('window_open', 'm1plus_covlist') in m.calls, 'a list can be opened again after the first closed')
     m.call(PSYMS['cv_on_destroy'], a0=0, a1=0, count=3000000)
@@ -961,7 +967,7 @@ def check_tests(ctx):
     new = hook(m, 'hc_on_background'); new = hook(m, 'hc_on_foreground')
     expect(not pill_up(m) and reads_nothing(new), 'and the new database state is remembered: the next foreground is quiet')
     m.db[DB] = [102, 0, 4096]
-    m.showlist.append(m.record(album='Album 6', artist='Artist 6', path='/mnt/mmc/m/6/1.flac', rid=7)); m.present.add('/mnt/mmc/m/6/1.flac'); m.present.add(artist_file('Artist 6')); m.files[artist_file('Artist 6')] = 0
+    m.showlist.append(m.record(album='Album 6', artist='Artist 6', path='/mnt/mmc/m/6/1.flac', rid=7)); m.present.add('/mnt/mmc/m/6/1.flac')
     new = hook(m, 'hc_on_background'); new = hook(m, 'hc_on_foreground')
     expect(not pill_up(m), 'database changed again: still silent')
     new = scan(m)
@@ -1006,12 +1012,11 @@ def check_tests(ctx):
     m.setword(PSYMS['cb'] + 4 * 5, cap)
     new = fired(m, 'hc_on_poll', 400000000)
     expect('covers' not in m.fs.get(STAMP, b'').decode() and ('timer_add', START, 20) in new, 'a truncated pass is not stamped and chains a second pass')
-    expect('artists' not in m.fs.get(STAMP, b'').decode(), 'and has no artists line either (its artist photos wait for the last chunk)')
     scan(m, 200)
     expect(build_state(m)['total'] == 2 and m.call(PSYMS['cc_build_truncated']) == 0, 'the second pass queues the two that did not fit')
     finish_worker(m, [cap, cap + 1])
     fired(m, 'hc_on_poll', 400000000)
-    expect(m.fs[STAMP].decode().startswith(f'covers {cap + 2} ') and f'artists {cap + 2} ' in m.fs[STAMP].decode(), 'the pass that ends untruncated writes the covers line and the artists line')
+    expect(m.fs[STAMP].decode().startswith(f'covers {cap + 2} '), 'the pass that ends untruncated writes the covers line')
 
     # 7c. A failed copy is not an empty library: no line, the pill hides. Stock answers empty to a failed query too, so empty is made safe instead (7e).
     m = home_machine(3, stamp=None); m.deque_fail = True
@@ -1021,6 +1026,13 @@ def check_tests(ctx):
     expect('tracks' not in m.fs[STAMP].decode() and not pill_up(m), 'no songs although there are albums: a failed read, no tracks line, the pill hides')
     m = home_machine(3, stamp=stamp_text(3, tracks=False), songs=True); m.deque_fail = False; scan(m); fired(m, 'hc_on_dscan'); fired(m, 'hc_on_dscan')   # (the durations, then the labels)
     expect(m.fs[STAMP].decode() == stamp_text(3), 'songs read: the tracks line is written')
+    songs_read = {}
+    for what, old in (('this format', False), ('M1L2', True)):   # (an M1L2 table is from before name sets: lb_current says no)
+        m = home_machine(3, stamp=stamp_text(3), songs=True)
+        if old: m.fs[LABELS] = struct.pack('<5I', 0x324c314d, 0, 0, 0, O['FNV_SEED'])
+        new = scan(m); new += fired(m, 'hc_on_dscan'); new += fired(m, 'hc_on_dscan')
+        songs_read[what] = bool([c for c in new if '1.cue' in str(c)]) and m.fs[STAMP].decode() == stamp_text(3)
+    expect(songs_read == {'this format': False, 'M1L2': True}, f'a matching stamp: the songs are read again only when the labels table is an older format ({songs_read})')
 
     # 7d. A chain of chunks resumes from a cursor: 4002 albums missing, the first 4000 tracks gone (the worker leaves no file): the second chunk queues the other two, then the line is written, no third pass.
     m = home_machine(cap + 2, missing=range(cap + 2))   # (the default stamp is of another library: it has a covers line)
@@ -1109,7 +1121,7 @@ def check_tests(ctx):
 
     # 7e. An empty album list may be a failed query (stock cannot tell): stamped as 0 albums (no real library matches it) and asked again, silently, at every foreground.
     m = home_machine(0, stamp=None); scan(m)
-    expect(m.fs[STAMP].decode() == 'covers 0 00000000\ntracks 0 00000000\nartists 0 00000000\n' and not pill_up(m), 'an empty library is stamped 0/0 (all three lines) and the pill hides')
+    expect(m.fs[STAMP].decode() == 'covers 0 00000000\ntracks 0 00000000\n' and not pill_up(m), 'an empty library is stamped 0/0 (both lines) and the pill hides')
     for _ in range(2):
         hook(m, 'hc_on_background'); new = hook(m, 'hc_on_foreground')
         expect(not pill_up(m) and adds(new) == [('timer_add', START, START_MS)], 'the next foreground asks again, without the pill')
@@ -1148,9 +1160,9 @@ def check_tests(ctx):
     # 11. Clear Cover Cache forgets the covers line, Clear Track Durations the tracks line; the pill is waiting at the next Home open.
     m = home_machine(3, stamp=stamp_text(3), start=False)
     m.call(PSYMS['homecover_stamp_drop'], a0=1, count=2000000)
-    expect(m.fs[STAMP].decode() == stamp_text(3, covers=False), 'drop(1) keeps the tracks and artists lines')
+    expect(m.fs[STAMP].decode() == stamp_text(3, covers=False), 'drop(1) keeps the tracks line only')
     m.call(PSYMS['homecover_stamp_drop'], a0=2, count=2000000)
-    expect(m.fs[STAMP].decode() == stamp_text(3, covers=False, tracks=False), 'drop(2) leaves the artists line (Clear Cover Cache and Clear Track Durations do not touch it)')
+    expect(STAMP not in m.fs, 'drop(2) leaves no line: the file goes')
     m = home_machine(2, stamp=stamp_text(2), start=False)
     m.fs['/mnt/mmc/.m1plus/covers'] = b''
     m.call(PSYMS['homecover_clear'], count=2000000)
@@ -1388,4 +1400,86 @@ def reset_tests(ctx):
     expect(m.tr('Reset All Settings') != 'Reset All Settings' and m.tr(CONFIRM) != CONFIRM and m.tr('Settings reset. Restart to apply.') != 'Settings reset. Restart to apply.', 'the three texts are translated')
 
 
-SECTIONS = [tests, dots_tests, pill_tests, rebuild_tests, check_tests, resume_tests, clear_tests, cache_tests, covlist_tests, files_tests, unsupported_tests, reset_tests]
+def label_names_pass_tests(ctx):
+    """The record labels pass stores each song's name tags (patch/homecover.c hc_lbl_save, patch/covercache.c cc_build_lbl): the table is M1L3 with the set of every tagged
+    file, a second pass over the same files queues nothing, and an M1L2 table makes every file be read once."""
+    expect = ctx.expect
+    LB, DU = sibling('labels'), sibling('durations')
+    tagged = [LB.tagged(f, ('ARTISTS', ['A', 'B']), ('ALBUMARTISTS', ['A'])) for f in ('FLAC', 'MP3 v2.4', 'M4A')]
+    paths = [f'/mnt/mmc/m/{i}/1.{ext}' for i, ext in enumerate(('flac', 'mp3', 'm4a'))]
+
+    def machine(table=None, durations=True):
+        m = home_machine(3, stamp=stamp_text(3, tracks=False), start=False, labels=False)
+        m.durations = {}
+        m.class_lists.pop(O['CLASS_ALL_SONGS'], None)   # the albums' records double as the library's songs
+        for i, (p, data) in enumerate(zip(paths, tagged)):
+            m.showlist[i] = m.record(album=f'Album {i}', artist=f'Artist {i}', path=p, rid=i + 1)
+            m.present.add(p); m.fs[p] = data; m.files[p] = len(data); m.durations[p] = 100 + i
+        if durations: m.fs[DU.DUR] = DU.table((p, len(d), 100 + i) for i, (p, d) in enumerate(zip(paths, tagged)))
+        if table is not None: m.fs[LABELS] = table
+        m.call(PSYMS['homecover_start'], a0=m.window, count=2000000)
+        return m
+
+    def run(m):
+        """The song scans and the worker, to the end of the pass: the jobs queued."""
+        scan(m)
+        for _ in range(60):
+            new = fired(m, 'hc_on_dscan', 400000000)
+            if not [c for c in new if c[0] == 'timer_add' and c[1] == PSYMS['hc_on_dscan']]: break
+        jobs = build_state(m)['total']
+        if jobs:
+            m.call(PSYMS['cc_worker'], count=200000000)
+            fired(m, 'hc_on_dpoll', 400000000)
+        return jobs
+
+    m = machine()
+    m.calls = []
+    jobs = run(m)
+    big = [c for c in m.calls if c[0] == 'calloc' and c[1] and c[1] % LB.ADD == 0]
+    expect(jobs == 3 and not big and [c for c in m.calls if c[0] == 'calloc' and c[1] == 3 * 16],
+           f'the save takes the worker\'s reads one at a time: no copy of them (no calloc of a multiple of lb_add_t, {LB.ADD} bytes: {big}), the {3 * 16}-byte entry array alone')
+    ents = LB.parse(m.fs[LABELS], sets=True)
+    want = {}
+    for p, data in zip(paths, tagged):
+        pm = Machine(); pm.fs[p] = data
+        n, lab, names = LB.probe(pm, p, names=LB.LB_NAMES)
+        want[LB.key(p)] = (len(data), '', names)
+    expect(jobs == 3 and ents == want, f'the pass queued the three songs and wrote an M1L3 table whose sets are the probe\'s ({jobs} jobs, {ents} against {want})')
+    expect(all(s[2].startswith('A' + LB.NAME + 'B' + LB.SIDE) for s in want.values()), 'and the ARTISTS side holds both names')
+    expect(m.fs[STAMP].decode() == stamp_text(3), 'the tracks line is written')
+
+    m2 = machine(table=m.fs[LABELS])
+    expect(run(m2) == 0 and 'pthread_create' not in m2.names(), 'a second pass with nothing changed queues no job')
+
+    m3 = machine(table=struct.pack('<5I', 0x324c314d, 0, 0, 0, O['FNV_SEED']))
+    jobs = run(m3)
+    expect(jobs == 3 and LB.parse(m3.fs[LABELS], sets=True) == want, f'an M1L2 table: every file is read once and the table is rewritten as M1L3 ({jobs} jobs)')
+    m4 = machine(table=m3.fs[LABELS])
+    expect(run(m4) == 0, 'and the pass after it queues none')
+
+
+# The instructions lb_probe took per file with the label alone (the 3-argument reader of commit 832ab5a, riso-schemes), over the two files below.
+LABEL_ONLY_COST = {'FLAC': 7383, 'MP3': 11904}
+# The budget over it: 1.15 x, except a FLAC, whose name fields (three values to take, trim, compare and join) are a larger share of a short file's work: measured 1.23 x.
+BUDGET = {'FLAC': 1.25, 'MP3': 1.15}
+
+
+def label_pass_perf_tests(ctx):
+    """PERF=1: the name sets cost at most 15 % over the label-only probe per file (25 % for a FLAC of 40 fields; an MP3 of 30 frames)."""
+    if not PERF: return
+    expect = ctx.expect
+    LB = sibling('labels')
+    files = {
+        'FLAC': LB.flac(*[f'FIELD{i}=value number {i}' for i in range(36)], 'ARTISTS=A', 'ARTISTS=B', 'ALBUMARTISTS=A', 'LABEL=Warp Records'),
+        'MP3': LB.id3(3, *[LB.frame(3, 'TXXX', b'\3' + f'F{i}'.encode() + b'\0value') for i in range(26)], LB.txxx(3, 'ARTISTS', 'A'), LB.txxx(3, 'ALBUMARTISTS', 'A'), LB.tpub(3, 'Warp'), LB.frame(3, 'TIT2', b'\0Song')),
+    }
+    for what, data in files.items():
+        p = f'/mnt/mmc/m/0/1.{what.lower()}'
+        m = Machine(); m.fs[p] = data; m.count()
+        LB.probe(m, p, names=LB.LB_NAMES)
+        cost = m.icount
+        print(f'PERF label pass {what}: {cost:,} instructions with names (label only: {LABEL_ONLY_COST[what]:,})')
+        expect(cost <= LABEL_ONLY_COST[what] * BUDGET[what], f'{what}: {cost:,} instructions with the names, at most {BUDGET[what]} x {LABEL_ONLY_COST[what]:,}')
+
+
+SECTIONS = [tests, dots_tests, pill_tests, rebuild_tests, check_tests, resume_tests, clear_tests, cache_tests, covlist_tests, files_tests, unsupported_tests, reset_tests, label_names_pass_tests, label_pass_perf_tests]

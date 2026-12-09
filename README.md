@@ -17,7 +17,7 @@
 
 ## Features
 
-- **Browse:** Cover Flow, album grids and lists, artist photos, A–Z indexes, playlists and folders.
+- **Browse:** Cover Flow, album grids and lists, A–Z indexes, playlists and folders.
 - **Search:** music and podcasts with an on-screen QWERTY keyboard, also in Tidal.
 - **Home:** Daily Mix, Recently Played and a floating mini player.
 - **Now Playing:** cover-colour backgrounds, rounded artwork, three lyrics sizes, an idle display, Continue Playing into the next album, Cassette, Vinyl and Lyrics Mode.

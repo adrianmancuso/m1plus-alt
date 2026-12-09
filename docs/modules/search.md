@@ -32,7 +32,9 @@ Window 320 x 450 (numbers in `patch/search.h`).
 - **Rows** (60 px, no headers): 44 px thumbnail at x 12 (round for an artist, 4 px corners
   otherwise), title 21 px white and grey line 18 px `#AAAAAA` from x 68, chevron at x 288 on
   artists, albums, playlists and labels (none on songs), hairline x 68..310. Grey line: `Artist`,
-  `Album · <artist>`, `Song · <artist>`, `Playlist`, `Label`.
+  `Album · <artist>`, `Song · <artist>`, `Playlist`, `Label`. An album's artist is the album's
+  ([labels](labels.md#album-artist), the table held while the library's page is open). Matching
+  still reads the row's artist field.
 - **Empty state**: keyboard up, the recent searches or a blank list. `No Results` for a query with
   no match.
 

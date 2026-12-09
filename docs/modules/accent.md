@@ -166,6 +166,7 @@ the Show page's Latest Episode pill, Now Playing's and Radio's transport buttons
 | Own progress fills (Home cache pill, Podcasts refresh dialog, Update download popup) | role `#EBEBEC` becomes the accent; the track stays neutral |
 | Pressed rows of bottom sheets and floating cards | role `#FFFFFD10` (white at 6 % alpha over glass) becomes the accent at 22 % alpha, so the glass shows through |
 | Index rail selected-letter disc | `pal_fill()`; the letter on it stays black (the rule of every accent fill) |
+| Album page record label (`ab_label`, [album page](album-page.md)) | text colour `pal_fill()` set when the page reads its tracks: the one accent-coloured text, a tap target; on a light page (`pal_light`) a coloured fill is dimmed to `AB_LABEL_DIM` % per channel |
 | Per-row select mark (Songs, album page, Folders, Playlists, Podcasts) | tinted when baked: white becomes the accent, the black tick stays; follows at the next open |
 | EQ value parts (10-Band thumbs, band slider fill, graph curve and fill) | baked with the accent (`tb_acc()`); tracks, grid, cards, value pill stay; not followed under an open page |
 | Podcasts progress ring and Navidrome download ring | the arc is tinted in our own RGBA copy, not by name; the marks inside it stay |
@@ -229,7 +230,7 @@ decides both, whatever their files hold. Classic goes through the paths above, b
 ## Greyscale covers
 
 The Greyscale scheme (`appearance-scheme` 8) is Black + Neutral with only the image hook on: every
-decoded image named by a path or URL (`/` or `:`: covers, artist photos, podcast and radio covers) comes back
+decoded image named by a path or URL (`/` or `:`: covers, source artists' pictures, podcast and radio covers) comes back
 with every pixel its Rec. 601 luma, alpha kept (`grey_rule`, model `grey_pixel`). Premultiplied
 pixels grey as stored, since luma is linear. Theme images, the style hook and lock screen wallpapers
 (`/mnt/mmc/lockscreenimage/`, excluded) stay as they are.
@@ -277,7 +278,11 @@ at the three places the painter gets them instead of editing assets.
 One UI-thread timer (`LIGHT_TICK_MS`, a minute) exists while the background is not Black or the
 accent is not Neutral. Each tick re-evaluates Auto's hour, the kill switch and the bad-boot note.
 A change goes through `pal_apply`: cached images dropped, open tinted pages relit, the window
-manager repainted. Nothing runs per paint but a flag test. This is the payload's one global timer.
+manager repainted. Opaque rounded covers (the grids' tiles, the Daily Mix card) and the Now Playing
+corners are blended into `m1_under()`, the page colour (`pal_map` of black; black on an exempt
+window). A page's own paint re-blends its kept bitmaps in place when that colour changes, exactly
+as a fresh blend. Fades painted over a tinted page (Now Playing's info edges, the Show page's list
+top) darken the mapped tone toward that colour too (`m1_shade_under`); Black gives the old bytes. Nothing runs per paint but a flag test. This is the payload's one global timer.
 
 ## Safety
 

@@ -1,7 +1,7 @@
 # Albums
 
 **Sources:** `patch/albums.c`, `patch/viewsort.c` (the "..." card), `patch/grid.c`,
-`patch/covercache.c`, `patch/azlist.c`, `tools/pod_ui.py` (`navbar(albums=True)`,
+`patch/covercache.c`, `patch/azlist.c`, `patch/artsplit.c` (sections), `tools/pod_ui.py` (`navbar(albums=True)`,
 `view_sort_card`). **Tests:** `test/pod/albums.py`, `test/pod/artists.py` (scoped page),
 `test/pod/sort.py`, `test/coverflow.py`. **Preview:** the Albums panels in
 `tools/preview/preview_icons.py`.
@@ -25,10 +25,12 @@ only its "All songs" row).
 A tap on a row of the Artists page (`albums_open_artist(list, row, scope)`) opens the same window
 and mode on that artist's or composer's albums.
 
-- The page holds a copy of the artist's row and the album list and cache keys from
-  `coverflow_artist_albums` (`loadAlbumList(0xf004 / 0xf005, artist)`; each album keyed like the
-  library album of the same name; the case-insensitive index from 24 albums is shared with Cover
-  Flow's scoped page, [artists](artists.md)).
+- The page holds a copy of the artist's row. An Artists-view artist's page is
+  [by sections](#by-sections). A composer's page and every page in the Album Artists view take the
+  flat album list and cache keys from `coverflow_artist_albums`
+  (`loadAlbumList(0xf004 / 0xf005, artist)`; each album keyed like the library album of the same
+  name; the case-insensitive index from 24 albums is shared with Cover Flow's scoped page,
+  [artists](artists.md)).
 - **"All songs" tile.** The stock trailing "All songs" row (id -2) is kept as the last tile with two
   albums or more, dropped with one. Same tile size, the placeholder disc (key 0: no cache file,
   never scanned or built), "All Songs" (stock key `local_allsong`) over the artist's name. Its tap
@@ -43,32 +45,96 @@ and mode on that artist's or composer's albums.
   freed on destroy. The large title is the name (296 px, ellipsis; the small title is fitted to 110
   px); an empty list says "No albums".
 
+### By sections
+
+`as_sectioned(row, scope)` (`patch/artsplit.c`) holds for an Artists row (stock or split) in the
+Artists view that is not Unknown Artist. Such a page is built from `as_sections`
+([artists](artists.md#sections)), whatever the Split Artists setting, and shows its albums under
+headings in this order, each only when it has albums: **Members**, **Albums**, **Collaborations**,
+**Appears on**, **Groups**, **Also known as**.
+
+- The page's sort applies inside each section; `as_sect_order` partitions the sorted order by
+  section, stably. The All Songs tile stays last, under the last section's heading. On a group with
+  members and no album it gets its own **Songs** heading, never Members'. A page of All Songs alone
+  has no heading.
+- Grid: each section starts a row of its own (`al.gstart`); a heading is `SG_HDR_H` (28 px) above
+  it and the section at the window's top stays pinned. List: the headings sit between the rows. No
+  rail (`az.norail`). With Section Headers off the sections' order stays, without headings. Headings
+  are not tappable. The heading keys (`al_sec_keys`) are translated in 13 languages.
+- Second line (`al_tile`, grid and list): under **Albums** the album's year, as on a flat artist
+  page; under Collaborations, Appears on, Groups and Also known as the album's artist
+  ([labels](labels.md#album-artist) `lb_album_artist`), as on the library's Albums page, or the year
+  when that is empty.
+- **Members** (a group's page only): one tile or row per member the library names
+  ([artists](artists.md#sections)), in `groups.txt` order, with the placeholder cover and no second
+  line. A tap swaps the page to that member in place, from its top: with Split Artists on, or off
+  for a member with no stock Artists row, on his Members record (a split row: his songs, Play and
+  All Songs from `as_tracks`); off with a stock row, on that row (`al_stock_artist`). Back returns to the group where it was scrolled. The back stack
+  (`al_back_t`: an artist row with its scope and sections flag, a label name, or neither for all
+  albums, and the scroll offset) keeps the last `AL_BACK` (4) pages, the oldest dropped; it is
+  shared with label hops.
+- An album tap opens the library album's own page by its library row:
+  `cc_open_album(NULL, 0, lrow[row])` (class `0xf003`, the whole album), so an Appears on, Groups
+  or Also known as album plays whole.
+- On foreground the sections are made again only when an input changed (`as_sect_same` against the
+  stamp `as_sections` left, [artists](artists.md#sections)): `groups.txt`, the labels table or
+  `lb_version`, the exceptions file, the Split Artists setting, or, after a database write, the
+  library's albums (count and keys in order). A failed library read (`cc_list_failed`) keeps the
+  page, its rows and their library rows.
+- **Next Album** notes the page's albums in display order past the Members records
+  (`order + nmem`), in the library scope (scope 0, no artist row): each album is then resolved by
+  its library album name, as it opened. Members and All Songs are never noted. After the last album
+  of one section comes the first of the next; the note ends after the last section.
+- **Cover Flow** (the page's button, or a tap on the Artists page with no Albums window) shows the
+  same albums in the same order (`load_sections` in `patch/coverflow.c`): no Members, the All
+  albums card last (counted unless there is exactly one album). A tap opens the library row and
+  notes Next Album as the page does.
+
 A record label's albums (`albums_open_label`) use the unscoped page on a filtered copy of the
 library list: [labels](labels.md#labels-page). Its header adds the label folder's logo and about
 text under the large title ([labels](labels.md#label-folder)).
 
+An album page's label tap calls `albums_show_label(name, album window)`. With our library page
+open (any view: all albums, an artist, another label) the single window swaps in place (`al_show`):
+the view shown is pushed, the label's albums are shown as `albums_open_label` shows them (title, no
+Search row, Cover Flow hidden and insensitive, the saved mode), the window is restacked over the
+album page (`window_manager_switch_to`) and the album page closes. Back returns to the pushed view
+where it was scrolled. The same label (ASCII case aside) pushes nothing; only the album page
+closes. The restack's own foreground does not read the list again (`al.fresh`). With no page open
+it is `albums_open_label`; a source's page refuses. `al_show` sets everything that differs by view:
+the labels table hold and folder, pills (bound once), name header and circle, Cover Flow, the "..."
+icon and small title end, the card's rows and Search slot, the sort, the list and its library rows.
+
+An album page's artist tap calls `albums_show_artist(name, album window)` the same way. The row is
+the name's split row (`as_name_row`) with Split Artists on, else (off, or Album Artists) the
+library's Artists row of that name (none: -1, nothing closes). Our open page swaps in place onto the
+artist (by sections when `as_sectioned` says so) and Back returns. The artist shown already only
+closes the album page. With no page open it is `albums_open_artist`; a window that will not open
+(-1) falls back to Cover Flow on the artist, and an asset that is not ours (-2) backs out with
+nothing else opened and the album page left as it was. A source's page refuses.
+
 ### Artist header
 
-An **artist's** or **composer's** page has the artist header in place of the large title. A
-composer's never has the circle (no photo is looked up for a composer). The library page keeps the
-large title.
+An **artist's** or **composer's** page has the artist header in place of the large title. Only a
+source's artist with the server's picture has the circle; every library artist and composer has the
+header without it. The library page keeps the large title.
 
 | Part | Geometry |
 |---|---|
-| circle | `AL_PHOTO_D` 88 px at x `AL_PHOTO_X` 116 (centred), y `AL_PHOTO_Y` 8; only with a photo in the cache |
+| circle | `AL_PHOTO_D` 88 px at x `AL_PHOTO_X` 116 (centred), y `AL_PHOTO_Y` 8; a source's artist with its picture only |
 | name | `al_name`, 22 px white in a 286 px box at x 17, y `AL_NAME_Y` 110 (`PH_NAME_X/_W/_H`), ellipsis; `al_title` hidden and insensitive |
 | pills | Play and Shuffle at y 148 (`AL_HEAD_PILL_Y`, moved with `widget_move`) |
 | rows start | `AL_HEAD_END` 188 (`al_top()`: 188, plus `GRID_ROW_GAP` in the list) |
 | small title | shows from `AL_HEAD_COLLAPSE` 132 |
-| no photo | the same widgets `PH_SHIFT` 96 higher: name y 14, pills y 52, block ends `AL_PILLS_END` 92, small title from 36; `albums.c` asserts the relations (`_Static_assert`) |
+| no circle | the same widgets `PH_SHIFT` 96 higher: name y 14, pills y 52, block ends `AL_PILLS_END` 92, small title from 36; `albums.c` asserts the relations (`_Static_assert`) |
 
 - Every offset goes through `al_top()` (paint, hit test, loader window, `al_first`, `al_set_mode`,
   content height).
-- The circle is the artist's -168 photo, or the lead artist's (`ap_lookup`,
-  [artists](artists.md) "Artist photos"). The loader's first tick (`al_head_load`, before covers, not
-  while the list moves) decodes it (`cc_decode` box 2: the centred square of a square or landscape
-  file, a portrait one cut from its top third as `pv_square` does) and cuts the circle (`ap_circle`).
-  A photo that does not decode takes the circle away (`al_layout(0)`: no placeholder on this page).
+- The circle is the source's picture of the artist ([artists](artists.md#source-artists-pictures)).
+  The loader's first tick (`al_head_load`, before covers, not while the list moves) decodes it
+  (`cc_decode` box 2: the centred square of a square or landscape file, a portrait one cut from its
+  top third) and cuts the circle (`grid_circle`). A picture that does not decode takes the circle
+  away (`al_layout(0)`: no placeholder on this page).
 - A touch on the circle, name or pills' block opens nothing. A page without `al_name` (an asset that
   is not ours) keeps the large title and the pills at y 52.
 
@@ -79,8 +145,9 @@ large title.
 | Window | `ui/m1plus_albums.bin`; 320 x 450 px with a 50 px navbar |
 | Scrolling | `albums_listview` > `albums_scrollview` > `view_grid`, plus `scroll_bar_m` |
 | Large title | `al_title`, first child of `view_grid`: 32 px white at x 12, 296 wide, `SG_TITLE_H` 52 px high, insensitive; "Albums", or the artist's name. It scrolls with the content, so every row, cell and hit test starts `AL_TOP` (= `SG_TITLE_H`) down; `al_coff()` (offset less 52) is what paint, loader and `al_first` use. A touch on it opens nothing. A mode switch keeps the first album at the top |
-| Small title | `label_title` in the navbar, hidden at rest; shown from `SG_COLLAPSE` 46 (`m1_title_gone`; 204 under the photo header, 36 without a photo) from the scroll_view's `EVT_SCROLL`, with `img_nb_fade` while the offset is above 0. Without scroll events it stays shown |
-| Grid | two 144 px covers, 12 px margins, 8 px column gap; 190 px cells on a 200 px pitch; album 18 px white, artist 15 px grey, one ellipsized line each; corners 8 px blended into black |
+| Small title | `label_title` in the navbar, hidden at rest; shown from `SG_COLLAPSE` 46 (`m1_title_gone`; 132 under a source artist's circle, 36 under a header without one) from the scroll_view's `EVT_SCROLL`, with `img_nb_fade` while the offset is above 0. Without scroll events it stays shown |
+| Artist line | the album's artist ([labels](labels.md#album-artist) `lb_album_artist`): a local page holds the labels table from open to destroy; a source's page shows the row's artist |
+| Grid | two 144 px covers, 12 px margins, 8 px column gap; 190 px cells on a 200 px pitch; album 18 px white, artist 15 px grey, one ellipsized line each; corners 8 px blended into the page colour (`m1_under`) |
 | List | 64 px rows, 52 px covers at (10, 6), text from x 74 to x 278 (`LIST_TEXT_W_CHEV`), title 21 px, artist 18 px; hairline to x 310 (`LIST_HAIR_END`); grey chevron at x 288 (`LIST_CHEV_X`) marks that a row opens a page; corners 4 px in the bitmap alpha |
 | Navbar | Back, small title (x 58 to 168), one glass capsule: Cover Flow 168, "..." 214, Now Playing 260 (46 / 46 / 60 px). No Search button (it is the card's first row). A library source without Cover Flow (`LS_CAP_COVERFLOW`) hides 168, the "..." takes the left cap at 214 and the title runs to 214; without `LS_CAP_SEARCH` the card has sorts and Grid / List only |
 | Mode file | `/mnt/data/m1plus/albums-view`: 1 grid, 0 list; otherwise `ALBUMS_DEFAULT_GRID` |
@@ -195,8 +262,11 @@ Title and Artist A-Z, Recently Added and Year newest first.
   by value, symbols and scripts with no initial first under "#"; ties keep the stock position; with no memory for the keys, the stock list, backwards for Z-A).
   Stock's own title comparator puts symbol-led titles after Z and kana after Latin, which no section
   labelling can show.
-- **Artist**: the album row's artist, then title, each by the name order
-  ([artists](artists.md) "Order and the album Artist rule"). Unknown Album (id -1) is last.
+- **Artist**: the album's artist as shown (a local row's first-track album side joined by
+  `lb_album_join`, else the row's artist; [labels](labels.md#album-artist)), then title, each by the name order
+  ([artists](artists.md) "Order and the album Artist rule"). Unknown Album (id -1) is last. The
+  sort holds the labels table while it builds its keys; 4,000 albums cost about 39.8M payload
+  instructions with an album side each, against 32.8M without a table.
 - **Recently Added** ranks each album by its newest song (`time_create`), **Year** by the earliest
   year tag (1000..2999) among its tracks, newest first, albums with no year last. Both read the
   library song list once (`loadLocalClassList(0xf001)` under `sort_flag` 3; the flag and browsing
@@ -214,13 +284,8 @@ of its row count.
 
 | Page | Card |
 |---|---|
-| a library artist (`al_can_find`: not a composer, not a source, not Unknown Artist) | Find Artist Photo (slot 6, glyph `pod_ic_vsphoto`), hairline, Grid, List, Title, Recently Added, Year: six rows, 300 px, `vs_glass6` |
-| a composer, or a source's artist | the same without the action row: five rows, `vs_glass5` |
+| an artist or composer (library or source) | Grid, List, Title, Recently Added, Year: five rows, 250 px, `vs_glass5` |
 
-- Find Artist Photo closes the card and calls `onlineart_open_artist(name)`
-  ([onlineart](onlineart.md) "Artist photos"). `al.finding` is set while that page is up, and
-  `al_on_fg` compares `ap_epoch()` with the value kept: a picked photo switches the header in place
-  (`al_recheck_done`).
 - A row still reports its own number (Recently Added 2, Year 3). When the saved order is Artist the
   page shows Title order and ticks Title (`cc_scoped_sort`); a tap on that ticked row reverses the
   direction and saves Title. A row of this card writes `albums-sort`, so it changes the library
@@ -311,22 +376,10 @@ missing is not repeated in that page's life.
 
 **A source's artist page** (`al.src`, [subsonic](subsonic.md) "What the user sees") decides the layout
 by the server's picture: `al_head_url` asks `src->cover` for the artist record (key 0; `al_has_photo`
-is 1 when the file is there). There is no cache worker re-check. A picture on its way gives the plain
-header and arms the shared cover poll; when the file is there `al_layout(1)` switches the circle in
-place. None (-1) is remembered in `al.rk` 2. Never a placeholder circle on this page.
-
-## Artist photo re-check
-
-The header layout is decided when the page opens from the cache (`al_has_photo`: `ap_lookup` finds a
-non-empty -168 file, the artist's or the lead artist's). Once the page's own cover build is over, or
-at once when it had nothing to build (`al_recheck`, once per open), the page asks the cover worker
-to look at this artist again (`ap_recheck`, [artists](artists.md) "Re-check on open"): the job holds
-the first track of each of the artist's albums (the page's album copy; no library query) and uses the
-page's set and its 500 ms poll (`al_on_build`), so a page that closes cancels it. A busy worker
-means no re-check. When the set is over `al_recheck_done` asks the cache again: a photo that
-appeared or went switches the layout in place (`al_layout`: name and pills move by `PH_SHIFT`, the
-content is resized, the offset kept inside it); a replaced photo (`ap_epoch` moved) is read again.
-The Artists page behind compares `ap_epoch` when it is in front again (`ar_on_fg`).
+is 1 when the file is there). A picture on its way gives the plain header and arms the shared cover
+poll; when the file is there `al_layout(1)` switches the circle in place (name and pills move by
+`PH_SHIFT`, the content is resized, the offset kept inside it). None (-1) is remembered in
+`al.nopic`. Never a placeholder circle on this page.
 
 ## Input
 

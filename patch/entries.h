@@ -203,6 +203,15 @@ void st_opened(void *win, int page); /* the page's window is up: a refresh timer
 void st_front(void); /* back in front: the timer again */
 void st_gone(void); /* the window is destroyed: the timer is removed */
 
+/* patch/castpage.c: Settings > Network Services > Play On (docs/modules/cast.md) */
+void castpage_opened(void *win, int page); /* the window is up: the search (Wi-Fi up) and the 200 ms timer */
+void castpage_show(void *win); /* page_refresh's part: the rows, the checks, the status line */
+void castpage_front(void); /* back in front: the timer, and the search the page's leaving cancelled */
+void castpage_gone(void); /* the window is destroyed: the search cancelled, the timer removed */
+void castpage_tap(int arg); /* a card row: 0 This Player (cast_end), 1 .. 8 a renderer (cast_begin) */
+void castpage_search(void); /* Search Again */
+const char *castpage_target(void); /* the renderer being cast to, NULL when not casting */
+
 /* patch/netservice.c: Settings > Network Services and Wi-Fi Transfer (stock's airplayflag, dlnaflag and the Wi-Fi file transfer page) */
 int ns_airplay(void);
 int ns_airplay_toggle(
@@ -267,7 +276,6 @@ int ps_bootmem_toggle(void);
 
 /* patch/onlineart.c */
 int onlineart_open(void);
-int onlineart_open_artist(const char *name);
 
 /* patch/language.c: Settings > General > Language, stock's language word */
 int lang_get(void); /* the row of stock's language page that is loaded, 0 .. 12 */

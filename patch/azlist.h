@@ -45,6 +45,7 @@ typedef struct {
     const char *const *sec_text;
     const char *sec_act;
     void *st_act;
+    int named; /* az_named_sections: sec_text is indexed by sec_letter[s] (the section's kind), not by s */
 } az_t;
 
 /* The rail's footprint on the rows: SG_RAIL_INSET while the rail is shown (sections and the Index Rail switch on), else 0. Every row of an A-Z page subtracts it from the list-row spec's
@@ -80,6 +81,10 @@ void az_sections(az_t *az, const unsigned char *rank, unsigned stride);
 void az_year_sections(az_t *az, const unsigned short *year);
 /* The Albums grid's sections in the Year order: years grouped by az_year_key, each on a new row of per albums; az counts grid rows (az->row is the caller's row pitch), start[] the first album of each section. */
 void az_decade_sections(az_t *az, const unsigned short *year, int n, int per, unsigned *start);
+/* Named sections (the artist page: Members, Albums, Collaborations, ...): a section per run of equal sec[i] over n items, its header text[sec[i]] (a TR key). per 1: the list, sec_start[s] is
+ * the section's first row (az->count is the caller's); per > 1: the grid as az_decade_sections (each section on a new row of per items, az->count its rows, start[s] its first item). More
+ * sections than SG_MAX_SEC: none. */
+void az_named_sections(az_t *az, const unsigned char *sec, int n, int per, unsigned *start, const char *const *text);
 int az_year_key(int year); /* a year's rail entry: its decade from 1900, its century before, 0 for none */
 
 /* Geometry. */

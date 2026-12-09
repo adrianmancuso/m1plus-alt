@@ -49,6 +49,7 @@ class PM(pulldown.SM):
 
     def __init__(self, ui=None):
         super().__init__(True)
+        self.fs[SPLIT_OFF[0]] = SPLIT_OFF[1]   # Split Artists off (the stock lookup) unless a test sets it
         self.handlers[pod.PLAYMORE_INIT + 12] = 'stock_playmore_resume'
         self.handlers[0x4a9924] = 'stock_power_refresh'   # powermanager_page's static refresh: any call from OUR code is a failure (stock's own handler is modelled in switch_to)
         self.fg_bound = set()           # Power windows whose init bound EVT_WINDOW_TO_FG (0x12d) to 0x4a9b2c, which calls 0x4a9924 (pinned in pod.PLAYMORE_PINS)

@@ -41,6 +41,7 @@ def scoped_tests(ctx):
     """An artist's Cover Flow: the artist's albums in the shelf order, the All albums card left out, the artist scope and a copy of the artist row."""
     expect = ctx.expect
     m = NA.snap(artists_machine()); m.fs[NA.FILE] = b'1\n'
+    m.setword(pod.DATA['ARTIST_TYPE'][0], 1); m.album_artists = []   # (Album Artists: the flat shelf and its artist scope; the sectioned note is test/pod/albums.py sections_nextalbum_tests)
     m.call(PSYMS['artists_open'], count=20000000); m.call(PSYMS['ar_open'], a0=0, count=8000000)
     put_value(m, 1); m.call(PSYMS['on_changed'], count=2000000)
     m.tap(O['CF_CX'])

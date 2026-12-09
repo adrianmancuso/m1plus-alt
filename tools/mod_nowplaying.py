@@ -24,7 +24,9 @@ label_index ("%d/%d"), label_info, label_album/genre/year/size/location ("%s:%s"
 slider_play, img_repeata/b (moved by code to x = 12 + pos*296/len, y = 364; five pinned immediates make it x =
 28 + pos*264/len, y = 370: the bar's centre + 7), img_hr, img_mqa, btn_fav/more/playmode/prev/play/next/queue/
 return, image_wait, slide_view, slide_indicator, view_lrc, scroll_lrc, label_lyricmsg, view_local/view_dlna,
-app_gesture. Every one keeps its name; the new widgets are img_np_tint, np_remaining and np_elapsed.
+app_gesture. Every one keeps its name; the new widgets are img_np_tint, np_remaining and np_elapsed. The slide_view holds the
+cover page and the info page only: view_lyrics (with view_lrc, scroll_lrc, label_lyricmsg, img_mqa) is a hidden, insensitive
+child of slide_view_view (stock never looks it up by name).
 
 Files (every image is new and referenced only from these two files):
   ui/playing_page.bin      geometry and inline styles
@@ -85,7 +87,7 @@ I_TITLE_Y, I_TITLE_PX, I_ARTIST_Y, I_ALBUM_Y, I_META_PX = 38, 20, 62, 82, 16
 I_TITLE_LH = 24                                    # a second title line is this far under the first, and the artist, album and rows move down by it
 I_TAP_PX = 10                                      # a vertical drag of this much scrolls the info content (patch/offsets.inc NPI_TAP_PX)
 I_FADE = 16                                        # rows of the soft edge at the top and bottom of the info view
-I_PAGE = 2                                         # the info page's index in the slide_view (the page shows when its value is this)
+I_PAGE = 1                                         # the info page's index in the slide_view (the page shows when its value is this): pages are the cover and the info
 I_PAD = 2                                          # an own label's box is its line plus this above and below
 I_BADGE_H, I_BADGE_GAP = 18, 8                     # HI-RES / DSD badge: a picture on the Format row, I_BADGE_GAP left of the value
 I_BADGE_W = {'HI-RES': 49, 'DSD': 35}              # the text's width in Inter 11 px + 12
@@ -203,7 +205,8 @@ ART_X, ART_Y = M, 28
 SHADOW_PAD, SHADOW_SIGMA, SHADOW_DY, SHADOW_ALPHA = 24, 7.0, 4, 140
 SHADOW_SIZE = ART + 2 * SHADOW_PAD
 SLIDE_H = 352                    # slide pages 0..352 hold art, dots, title and artist; lyrics and info end at 288
-DOTS = (145, 296, 30, 4)         # 3 dots of size 4, 10 apart, centred in the window
+DOT_N = 2                        # the slide_view's pages (cover, info): the indicator's max
+DOTS = ((W - (DOT_N * 4 + (DOT_N - 1) * 10)) // 2, 296, DOT_N * 4 + (DOT_N - 1) * 10, 4)   # DOT_N dots of size 4, 10 apart, centred in the window
 TITLE_Y, TITLE_H, ARTIST_Y, ARTIST_H, TEXT_W = 305, 24, 329, 22, 182   # the 46 px block is centred on the star / More discs (y 310..346, centre 328)
 BTN, FAV_X, MORE_X, BTN_Y = 44, 210, 254, 306       # star and More: 44 px targets right of the text, 32 px discs in the PNGs; the More disc ends at W - M (292), as the text starts at M
 RETURN = (100, 0, 120, 44)       # the grabber pill is drawn in the button (np_grabber), over the art's top 16 px
@@ -473,7 +476,7 @@ def apply_ui(root):
     assert cover in page1.children, 'the cover is not on page 1'
     page1.children.insert(page1.children.index(cover) + 1, shadow)
 
-    # ---- page 2: lyrics (below the grabber, above the dots); page 3: info (album, genre, year, size, location)
+    # ---- the lyrics view (stock's page 2; moved out of the slide_view below); page 2: info (album, genre, year, size, location)
     lrc = find(root, 'view_lrc'); move(lrc, M, LYR_Y, W - 2 * M, LYR_H)
     # our own lyrics (patch/lyrics.c, docs/modules/lyrics.md): a scroll_view (it clips its children) on the stock list's rectangle, empty in the asset, sensitive (it takes the touches: patch/lyrics.c listeners; neither axis slidable, so it never scrolls itself); the
     # payload fills it with a pool of labels and hides view_lrc. Without the payload the stock list shows and this box is empty.
@@ -481,6 +484,10 @@ def apply_ui(root):
     lyr.children.insert(lyr.children.index(lrc) + 1, awtk_ui.Widget('scroll_view', M, LYR_Y, W - 2 * M, LYR_H, [('name', 'np_lyrics'), ('floating', 'false')]))
     msg = find(root, 'label_lyricmsg'); move(msg, 0, LYR_Y + (LYR_H - 28) // 2, W, 28); text_style(msg, META_PX, GREY, 'center')
     mqa = find(root, 'img_mqa'); move(mqa, mqa.x, 22, mqa.w, mqa.h)
+    # no lyrics page: view_lyrics leaves the slide_view (a swipe goes cover <-> info) for slide_view_view, under the slide_view, hidden and insensitive. Its widgets keep their names: stock
+    # still finds view_lrc, scroll_lrc and label_lyricmsg by name and fills them, and the idle lyrics page (patch/idlelyrics.c) reads scroll_lrc through the engine.
+    sv.children.remove(lyr); svv.children.insert(svv.children.index(sv), lyr)
+    lyr.set('visible', 'false'); lyr.set('sensitive', 'false')
     # ---- the info page (patch/nowplaying.c np_header / np_quality / np_row): stock's six labels stay as the data source, at the place their line has, 16 / 17 px, left aligned, so the page
     # without the payload still reads; the payload hides them (hidden and insensitive) and shows its own labels, moved by measured text. Text and hairlines only, no card.
     cy = lambda y: y - I_TOP                       # page y -> the scroll_view's
@@ -530,7 +537,7 @@ def apply_ui(root):
     svv.children += [rem, el]
     for w in (pt, pl, rem, el): w.set('sensitive', 'false')   # decoration; patch/nowplaying.c swaps the stock times and ours
     dots = find(root, 'slide_indicator'); move(dots, *DOTS)
-    dots.set('size', str(DOTS[3])); dots.set('spacing', '10')
+    dots.set('size', str(DOTS[3])); dots.set('spacing', '10'); dots.set('max', str(DOT_N)); dots.set('value', '0')
     dots.set('style:normal:selected_fg_color', DOT_ON); dots.set('style:normal:fg_color', DOT_OFF)
 
     # ---- transport row
@@ -621,7 +628,12 @@ def check_touch(root):
         if w.name and w.name.startswith(('np_i_', 'img_np_hair')) and w.name != 'np_i_scroll': assert w.get('sensitive') == 'false', f'{w.name} must be insensitive'
     sc = find(root, 'np_i_scroll'); assert sc.get('sensitive') != 'false', 'np_i_scroll takes the touches'
     assert all(sc.get(k, 'false') == 'false' for k in ('xslidable', 'yslidable')), 'np_i_scroll never scrolls itself'
-    assert [c.name for c in sv.children].index('view_info') == I_PAGE, 'the info page is the third page of the slide_view'
+    assert [c.name for c in sv.children] == ['view', 'view_info'] and I_PAGE == 1 == DOT_N - 1, 'the slide_view holds the cover page and the info page only'
+    lyr = find(root, 'view_lyrics')
+    assert lyr.get('visible') == 'false' and lyr.get('sensitive') == 'false' and parent_of(root, lyr) is not sv, 'view_lyrics is out of the slide_view, hidden and insensitive'
+    for x, y in ((W // 2, LYR_Y + LYR_H // 2), (M + 4, LYR_Y + 4), (W // 2, 22 + 8)):
+        t = hit(root, (0, 0, W, H), x, y)
+        assert not inside(t, lyr), f'touch at ({x},{y}) lands on {t.name or t.type} inside the hidden lyrics view'
     for x, y in ((W // 2, I_TOP + 10), (W // 2, I_BOTTOM - 10), (I_X + 4, I_TOP + 120)):
         t = hit(find(root, 'view_info'), (0, 0, W, H), x, y)      # (the page alone: hit() reaches the slide_view's first page only from the root)
         assert inside(t, sc), f'touch at ({x},{y}) on the info page lands on {t.name or t.type}, not np_i_scroll'

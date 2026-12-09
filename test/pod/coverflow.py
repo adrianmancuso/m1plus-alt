@@ -1148,6 +1148,7 @@ def volkeys_tests(ctx):
     expect(shelf_value(m) == 0, 'landscape: volume up is the previous one')
     # the artist shelf (same page code): three albums and the All albums card
     am = artists_machine()
+    am.setword(pod.DATA['ARTIST_TYPE'][0], 1); am.album_artists = []   # (Album Artists: the flat shelf of the stock artist query, test/pod/artists.py flat)
     am.fs[VFILE] = b'1\n'
     am.call(PSYMS['artists_open'], count=5000000); am.call(PSYMS['ar_open'], a0=0, count=8000000)
     expect(('window_open', 'm1plus_cover') in am.calls, 'an artist opens the Cover Flow page')

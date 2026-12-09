@@ -61,6 +61,8 @@ const char *const *m1_artist_split_exceptions(void);
  * the bracket a cut leaves behind: "A (feat. B)" gives "A" and "B"), empty and repeated parts dropped. Inside () and [] only feat/ft/featuring/vs/versus split, and a symbol splits there only after
  * one of them in the same brackets. Returns the count (1 for a field with no separator, 0 when there is nothing to share). Reads `field` only: the spans must not outlive it. docs/modules/artists.md "Separators". */
 int m1_artist_split(const char *field, m1_artist_span *out, int max, const m1_split_opts *opts);
+/* The artist key: FNV of the name trimmed, ASCII case folded, without a leading "The ". 0 for a blank name. Groups, sections and the online lookups compare artists by it. */
+unsigned m1_artist_key(const char *name);
 int m1_card_mounted(
     void); /* the SD card is mounted (statfs: /mnt/mmc is another file system than /mnt); never write under /mnt/mmc otherwise */
 /* a (na bytes) then b (nb) into path in dir (CARD_DIR or a folder in it) on the card, atomically (tmp, fsync, rename, fsync of dir);
@@ -124,6 +126,21 @@ void m1_corner_fill(unsigned char *tab, unsigned r);
  * coordinates): cover row 0 is window row row0, under the gradient (a_top, a_bot, rows). Returns nothing. */
 void m1_corners(void *canvas, const unsigned char *tab, unsigned r, unsigned side, unsigned color, int row0,
                 unsigned a_top, unsigned a_bot, unsigned rows);
+/* The colour a page paints where nothing else does (0x..BBGGRR): black as the palette maps it (Light's or a riso scheme's paper, the Tinted wash), 0 while the palette is off or
+ * the top window is one it exempts (pal_under). A picture whose rounded corners are blended into the page (an opaque tile) is blended into this, and moved when it changes. */
+unsigned m1_under(void);
+/* Each channel c * keep / 255 + u * (255 - keep) / 255 (truncated as one sum): c under a black fade of alpha 255 - keep that the palette shows as u; u 0 gives m1_shade's numbers. */
+unsigned m1_mix_under(unsigned c, unsigned u, unsigned keep);
+/* A window colour already mapped (ink: ui_ink's, 0x..BBGGRR) on row y under the black gradient (a_top, a_bot, rows), which the palette shows as u (m1_under): darkened toward u,
+ * never a role colour, for canvas_set_fill_color as it is (no ui_ink). With the palette off (ink the colour, u 0) it is m1_shade's colour. */
+unsigned m1_shade_under(unsigned ink, unsigned u, unsigned y, unsigned a_top, unsigned a_bot, unsigned rows);
+/* The four r px corners of a w x h picture (px: w words a row) blended into u (0x..BBGGRR) by tab (m1_corner_fill's coverage outside the arc): each channel v * a / 255 +
+ * u * (255 - a) / 255 with a = 255 - coverage, each term rounded (u 0: the blend into black of before, to the byte), alpha 255. Pixels the arc leaves whole are skipped.
+ * m1_round_move: corners blended into `from` re-blended into `to` (each channel - from's term + to's term, rounded as m1_round_into rounds them, clamped): a fresh blend into `to`
+ * to the byte, after any number of moves. */
+void m1_round_into(unsigned *px, unsigned w, unsigned h, const unsigned char *tab, unsigned r, unsigned u);
+void m1_round_move(unsigned *px, unsigned w, unsigned h, const unsigned char *tab, unsigned r, unsigned from,
+                   unsigned to);
 /* The status bar in a page's top-edge colour (Now Playing, the album page). color is 0x..BBGGRR as the page shows it on row 0;
  * m1_bar_color darkens it until the bar's white glyphs keep 4.5:1 (luminance cap NP_BAR_LUM_MAX) and returns a color_t word.
  * m1_bar_tint: the bar takes it and win owns the bar; 1 on success, 0 (nothing owed) when there is no bar or the style call fails.

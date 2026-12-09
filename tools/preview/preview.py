@@ -246,18 +246,19 @@ def pulldown_page(s, data):
 def shot_bars(work):
     """The status bar while a Screenshot is pending (the camera shown, Wi-Fi and a connected Bluetooth lit), with the 12 h and the 24 h
     clock, then the same bar as it is for the capture (the camera hidden), then with Battery Percentage on (100%, 87%, 5%, and 87% with the
-    camera too), drawn from the tree's own system_bar.bin; 3x."""
+    camera too), then Number Only (87%, 63% charging in green, 5% low in red), drawn from the tree's own system_bar.bin; 3x."""
     import preview_theme as PT
     t = PT.Tree(work)
     rows = []
     P, C, L = 'bar_power', 'bar_charge', 'bar_lowpower'
-    # (clock, camera, percentage text (None: the setting off), fill level, battery picture, SyncLink lit)
-    for clock, shot, pct, fill, state, sync in (('12:59 PM', True, None, 86, P, False), ('12:59', True, None, 86, P, False), ('12:59 PM', False, None, 86, P, False),
+    # (clock, camera, percentage text (None: the setting off), fill level, battery picture, SyncLink lit, Number Only)
+    for clock, shot, pct, fill, state, sync, *only in (('12:59 PM', True, None, 86, P, False), ('12:59', True, None, 86, P, False), ('12:59 PM', False, None, 86, P, False),
                                                 ('12:59 PM', False, 100, 100, P, False), ('12:59', False, 87, 87, P, False), ('12:59 PM', False, 5, 5, P, False),
                                                 ('12:59 PM', False, 63, 63, C, False), ('12:59 PM', False, 0, 0, L, False), ('12:59 PM', False, 100, 100, P, True),
-                                                ('12:59 PM', True, 87, 87, P, True)):
+                                                ('12:59 PM', True, 87, 87, P, True), ('12:59 PM', False, 87, 87, P, True, True), ('12:59 PM', False, 63, 63, C, True, True),
+                                                ('12:59', False, 5, 0, L, False, True)):
         im = Image.new('RGBA', (320, PT.BAR), (0, 0, 0, 255))
-        PT.status_bar(im, t, pct=fill, shot=shot, clock=clock, label=None if pct is None else f'{pct}%', state=state, synclink=sync); rows.append(im)
+        PT.status_bar(im, t, pct=fill, shot=shot, clock=clock, label=None if pct is None else f'{pct}%', state=state, synclink=sync, only=bool(only)); rows.append(im)
     sheet = Image.new('RGB', (320, len(rows) * PT.BAR + 6 * (len(rows) - 1)), (0x2A, 0x2A, 0x2A))
     for i, im in enumerate(rows): sheet.paste(im.convert('RGB'), (0, i * (PT.BAR + 6)))
     return sheet.resize((sheet.width * 3, sheet.height * 3), Image.NEAREST)
@@ -296,6 +297,8 @@ def main():
         run('preview_lockscreen.py', raw, os.path.join(outdir, 'lock-mini.png'), f'large={raw}/ui/screensaver_page.bin', f'mini={raw}/ui/screensaver_page.bin,mini',
             f'mini idle={raw}/ui/screensaver_page.bin,mini,idle', '--wallpaper', 'stock')
         run('preview_lockscreen.py', raw, os.path.join(outdir, 'lock-mini-busy.png'), f'mini={raw}/ui/screensaver_page.bin,mini', '--wallpaper', 'busy')
+        run('preview_lockscreen.py', raw, os.path.join(outdir, 'lock-number-only.png'), f'Number Only={raw}/ui/screensaver_page.bin,only,idle,pct=87',   # lock-number-only.png: Battery Percentage's Number Only (docs/modules/battery.md)
+            f'charging={raw}/ui/screensaver_page.bin,only,idle,charging,pct=63', f'low={raw}/ui/screensaver_page.bin,only,idle,low,pct=5', '--wallpaper', 'stock')
         run('preview_cover.py', work, p('cf.png'), p('land.png'))
         run('preview_battery.py', work, p('bat.png'))
         lock, cf, bat, land = (Image.open(p(n + '.png')).convert('RGB') for n in ('lock', 'cf', 'bat', 'land'))
