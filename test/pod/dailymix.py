@@ -357,7 +357,7 @@ def asset_tests(ctx):
     sv_n = menu.find('pod_scrollview')
     sec = sv_n.find('pod_daily')
     kids = [c.name for c in sv_n.children]
-    expect(kids[-3:] == ['pod_daily', 'pod_shelf', 'pod_pad'], f'the section sits after the rows and before the shelf ({kids[-4:]})')
+    expect(kids[-4:] == ['pod_daily', 'pod_shelf', 'pod_favshelf', 'pod_pad'], f'the section sits after the rows and before the shelf ({kids[-4:]})')
     expect(sec.type == 'view' and (sec.x, sec.y, sec.w, sec.h) == (0, 0, U.SH_W, D.DM_SEC_H) and sec.get('visible') == 'false' and sec.get('sensitive') == 'false',
            'pod_daily is a 310 x 272 view, hidden and insensitive in the asset')
     expect([c.name for c in sec.children] == ['pod_dm_head', 'pod_dm_busy', 'pod_dm_card', 'pod_dm_play', 'pod_dm_title', 'pod_dm_sub'], 'its children: the header, the busy mark, the card, the disc, the two style labels')

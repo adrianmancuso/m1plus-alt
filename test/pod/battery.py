@@ -361,7 +361,57 @@ def run(ctx):
     m = lm(kill=True); m.call(PSYMS['bp_light_off'], 0, count=200000); m.call(PSYMS['bp_light_on'], 5, count=200000)
     expect(m.names() == ['access', 'toolSetBackLight'] and ('toolSetBackLight', 5) in m.calls, f'with the kill switch present no paint ({m.names()})')
 
-    # 10. Number Only (the setting's "2"): the outline and fill hidden (and insensitive) in the status bar, the pull-down's bar and on the lock screen, the number moved where the icon was;
+    # 10. The status bar clock until the time is set (docs/modules/battery.md "The clock"): the same tick hides bar_dclock (visible and sensitive off) while the
+    #     wall clock is before 2022 or after 2050 (stock's Set Date range), shows it again once set, and then never looks again; the pull-down's copy follows at its init
+    CLOCK = DEFS['BP_CLOCK']
+    SET_MIN, SET_END = 1640995200, 2556144000   # 2022-01-01 00:00 UTC, 2051-01-01 00:00 UTC
+
+    def clock_machine(wall, **kw):
+        mm = machine(**kw); mm.wall = wall; ck = mm.widget(CLOCK)
+        return mm, ck
+
+    def clock_calls(mm, ck): return [c[:3] for c in mm.calls if c[0] in ('widget_set_visible', 'widget_set_sensitive') and c[1] == ck]
+
+    expect(CLOCK == 'bar_dclock' and (DEFS['BP_CLOCK_MIN'], DEFS['BP_CLOCK_END']) == (SET_MIN, SET_END), 'the stock clock widget and the range (2022 .. 2050)')
+    for what, root in (('system_bar', bar), ('pull-down', dd.find('view_sysbar'))):
+        ck = root.find(CLOCK)
+        expect(ck is not None and ck.type == 'digit_clock' and ck.get('visible') in (None, 'true') and sum(c.name == CLOCK for c in root.walk()) == 1, f'{what}: one {CLOCK}, a digit_clock, visible in the asset')
+    for wall in (1800000000, SET_MIN, SET_END - 1):
+        m, ck = clock_machine(wall); tick(m)
+        expect(clock_calls(m, ck) == [] and ('widget_lookup', CLOCK) not in m.calls, f'wall {wall}: a set clock, nothing looked up or touched')
+        m.wall = 0; m.calls = []; tick(m)
+        expect(clock_calls(m, ck) == [] and ('widget_lookup', CLOCK) not in m.calls, f'wall {wall}: once seen set, never checked again')
+    for wall in (0, 946684800, SET_MIN - 1, SET_END, 0xffffffff):
+        m, ck = clock_machine(wall); tick(m)
+        expect(clock_calls(m, ck) == [('widget_set_visible', ck, 0), ('widget_set_sensitive', ck, 0)] and ('widget_lookup', CLOCK) in m.calls,
+               f'wall {wall}: the time is not set, the status bar clock is hidden and insensitive ({clock_calls(m, ck)})')
+    m, ck = clock_machine(0, setting=None); tick(m); m.calls = []; tick(m)
+    expect(m.names() == ['get_battery_capacity', 'access'] and m.icount < 400, f'unset, steady state: hidden once, then only the wall clock read ({m.names()}, {m.icount} instructions)')
+    m.wall = SET_MIN; m.calls = []; tick(m)
+    expect(clock_calls(m, ck) == [('widget_set_visible', ck, 1), ('widget_set_sensitive', ck, 1)], f'the time is set: the next tick shows the clock again ({clock_calls(m, ck)})')
+    m.wall = 0; m.calls = []; tick(m)
+    expect(clock_calls(m, ck) == [] and m.names() == ['get_battery_capacity', 'access'], 'and then it is never hidden again')
+    # the kill switch: stock (the clock shown, nothing checked)
+    m, ck = clock_machine(0); m.present.add(KILL); tick(m)
+    expect(clock_calls(m, ck) == [] and ('widget_lookup', CLOCK) not in m.calls, 'the kill switch from the start: the clock is stock\'s, untouched')
+    m, ck = clock_machine(0); tick(m); m.present.add(KILL); m.calls = []; tick(m)
+    expect(clock_calls(m, ck) == [('widget_set_visible', ck, 1), ('widget_set_sensitive', ck, 1)], 'the kill switch after a hide: the clock is shown again')
+    m.present.discard(KILL); m.calls = []; tick(m)
+    expect(clock_calls(m, ck) == [('widget_set_visible', ck, 0), ('widget_set_sensitive', ck, 0)], 'the kill switch removed: hidden again')
+    # no status bar window yet: nothing, and the next tick with one hides the clock
+    m, ck = clock_machine(0); bar_w = m.word(pod.DATA['SYSTEM_BAR'][0]); m.setword(pod.DATA['SYSTEM_BAR'][0], 0); tick(m)
+    expect(clock_calls(m, ck) == [], 'no status bar window: nothing hidden')
+    m.setword(pod.DATA['SYSTEM_BAR'][0], bar_w); m.calls = []; tick(m)
+    expect(clock_calls(m, ck) == [('widget_set_visible', ck, 0), ('widget_set_sensitive', ck, 0)], 'and the next tick with it hides the clock')
+    # the pull-down's own bar: its clock hidden at its init while the status bar's is
+    dlg = 0x34000000
+    m, ck = clock_machine(0, setting=None); dd_ck = m.alloc(0x80); m.lookups[(dlg, CLOCK)] = dd_ck; tick(m); m.calls = []
+    m.call(PSYMS['bp_pulldown'], a0=dlg, count=200000)
+    expect(clock_calls(m, dd_ck) == [('widget_set_visible', dd_ck, 0), ('widget_set_sensitive', dd_ck, 0)], f'bp_pulldown with the time not set: the pull-down\'s clock is hidden ({m.calls})')
+    m.wall = SET_MIN; tick(m); m.calls = []
+    m.call(PSYMS['bp_pulldown'], a0=dlg, count=200000)
+    expect(clock_calls(m, dd_ck) == [] and ('widget_lookup', CLOCK) not in m.calls, 'and with the time set: untouched (stock\'s asset shows it)')
+    # 11. Number Only (the setting's "2"): the outline and fill hidden (and insensitive) in the status bar, the pull-down's bar and on the lock screen, the number moved where the icon was;
     # charging and low shown by the number's colour (stock's own tests: power_ext and the others, pmucharge_status 0xa059e8 at 0x5452e4 .. 0x5452f0). Widgets change only when the look does.
     expect(all(any(a == addr and old == word for a, old, _ in pod.BATTERY_PINS) for addr, word in (
         (0x545140, 0x8f82a9e0), (0x545150, 0x8f82a9e0), (0x5452e4, 0x8f82a9e0), (0x5452e8, 0x8c430000), (0x5452ec, 0x24020002), (0x5452f0, 0x1462001a), (0x54535c, 0x8f85a708), (0x545360, 0x24a54790)))

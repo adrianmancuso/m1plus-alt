@@ -13,7 +13,8 @@ Rules every UI step follows.
 - **Hit testing ignores `visible`.** Hide = `visible=false` + `sensitive=false`; decorative overlays
   are `sensitive=false`. AWTK takes the first child (from the top) that is enabled and sensitive and
   contains the point. The tools model it (`check_touch` in `mod_lockscreen.py` /
-  `mod_nowplaying.py`: the centre of every control reaches that control, at least 44 px each way)
+  `mod_nowplaying.py`: the centre of every control reaches that control, at least 44 px each way; the one exception
+  is the mini bar's Love pill, 80 x 27 in the artist band ([mini player](minibar.md)))
   and `test/pod/` runs demo's own hit test on the built page trees.
 - **A button inside an insensitive parent never gets its touch.** The keyboard's field `kb_field` is
   sensitive for its clear button, and a page puts its eye button after the field, so over it. A page

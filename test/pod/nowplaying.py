@@ -7,6 +7,7 @@ import awtk_style, mod_icons, mod_lockscreen, mod_nowplaying as mn
 INIT = pod.PLAYING_INIT                   # playing_page_init
 COVER_SRC = pod.DATA['COVER_SRC'][0]
 WIN = 0x24000000
+TY, TH = 44, 244                          # the info page's text area: y 44 .. 288 (the dots sit at 296)
 EVT_DESTROY, EVT_AFTER_PAINT = O['EVT_DESTROY'], O['EVT_AFTER_PAINT']
 
 
@@ -42,7 +43,7 @@ class NowMachine(Machine):
         for n in ('sba_rec_track', 'sba_rec_size', 'sba_url'): self.handlers[PSYMS[n]] = n
         self.sbfav, self.sbgen = {}, 0   # server track REC_ID -> starred (lib_nd.row on a queue record, patch/sbsrc.c, tested in sbsrc.py); sba_gen
         for n in ('nd_row', 'ls_favorite', 'sba_gen'): self.handlers[PSYMS[n]] = n
-        self.info = None          # mclGetInfo's record: dict(rate, bits, fmt) (the info page's badge: patch/tape.c tape_badge); None: the player has no stream
+        self.info = None          # mclGetInfo's record: dict(rate, bits, fmt) (the info page's badge: patch/nowplaying.c np_badge); None: the player has no stream
         self.handlers[pod.FUNCTIONS['mclGetInfo'][2]] = 'mclGetInfo'
         self.px = {}              # label handle -> its font size (widget_measure_text)
 
@@ -631,7 +632,7 @@ def run(ctx):
     expect(T(m, 'np_i_title') == '' and T(m, 'np_i_album') == '', 'no playing record at all: an empty header')
     m = info(stock_en, rec=REC)
     expect(all(shown(m, n) for n in ('np_i_title', 'np_i_artist', 'np_i_album')), 'the header\'s title, artist and album are visible once the page runs')
-    # the badge: the cassette theme's rule (tape_badge): lossless and (over 48 kHz, or 24 bit from 44.1 kHz) is HI-RES, 1 bit is DSD, nothing for CD quality or lossy
+    # the badge: np_badge's rule: lossless and (over 48 kHz, or 24 bit from 44.1 kHz) is HI-RES, 1 bit is DSD, nothing for CD quality or lossy
     def badge(rate, bits, fmt, path, **kw):
         m = info(stock_en, rec=dict(REC, path=path, **kw), info=dict(rate=rate, bits=bits, fmt=fmt))
         return ('HI-RES' if shown(m, 'np_i_badge_hires') else 'DSD' if shown(m, 'np_i_badge_dsd') else ''), m
@@ -711,28 +712,20 @@ def run(ctx):
     expect(tw['track vs window'] >= 2.3 and tw['fill vs track'] >= 4.5 and tw['mode glyph vs window'] >= 4.5 and mod_icons.NP_MID > (0xAA,) * 3 and mod_icons.NP_OFF < (0xAA,) * 3 and a_track > 0x33,
            f'the track shows on every tone (the fill stands out of it), the mode glyphs keep 4.5:1, repeat-off stays dimmer ({ {k: round(v, 2) for k, v in tw.items()} })')
 
-    # the lyrics and info pages: the scrim (np_scrim.png, 50 % black, soft top and bottom) sits between the tinted window and the text.
-    # Lyric lines (current white-ish, the others the lighter grey) and the info labels, over every tone, rows 44..288 of the text area
-    lyric_style = {i.style: i for i in awtk_style.parse(open(os.path.join(raw, 'styles', 'playing_page.bin'), 'rb').read()).items
-                   if i.widget == 'list_item' and i.state == 'normal'}
+    # the info page: the scrim (np_scrim.png, 50 % black, soft top and bottom) sits between the tinted window and the text.
+    # The info labels over every tone, rows 44..288 of the text area (TY .. TY + TH)
     col = lambda s: tuple(int(s[k:k + 2], 16) for k in (1, 3, 5))
-    cur, dim = col(lyric_style['listitem_sellyric_style'].color('text_color')), col(lyric_style['listitem_lyric_style'].color('text_color'))
-    # the info page's text sits on np_scrim (50 %); the stock lyric list (what shows without the payload: kill switch, a failure) on the lighter lyrics scrim,
-    # where its grey lines keep 2.5:1 and its current line 4.5:1 (our own lines are checked in test/pod/lyrics.py)
-    secondary = {'stock lyric inactive': (dim, 2.5, 'l'), 'stock lyric current': (cur, 4.4, 'l'), 'info label': (col(mn.GREY), 3.0, 'i'), 'info quality line': (col(mn.TITLE_RGB), 4.5, 'i'), 'info location': (col(mn.GREY), 3.0, 'i')}
+    secondary = {'info label': (col(mn.GREY), 3.0), 'info quality line': (col(mn.TITLE_RGB), 4.5), 'info location': (col(mn.GREY), 3.0)}
     sworst = {k: 99 for k in secondary}
     for c in grid + [(255, 255, 255)]:
         t = mn.tone(*c)
-        for y in range(mn.LYR_Y, mn.LYR_Y + mn.LYR_H, 4):
-            keep, sk = 255 - mn.tint_alpha(y), {'l': 255 - mn.lscrim_alpha(y - mn.LSCRIM[1]), 'i': 255 - mn.scrim_alpha(y - mn.SCRIM[1])}
-            for k, (fg, _, which) in secondary.items():
-                bg = tuple(v * keep // 255 * sk[which] // 255 for v in t)
+        for y in range(TY, TY + TH, 4):
+            keep, sk = 255 - mn.tint_alpha(y), 255 - mn.scrim_alpha(y - mn.SCRIM[1])
+            for k, (fg, _) in secondary.items():
+                bg = tuple(v * keep // 255 * sk // 255 for v in t)
                 sworst[k] = min(sworst[k], contrast(fg, bg))
-    expect(all(sworst[k] >= need for k, (_, need, _w) in secondary.items()),
-           f'with the scrim the info text keeps its contrast on every tone (secondary >= 3:1, quality line >= 4.5:1) and the stock lyric list its own (inactive >= 2.5:1, current >= 4.4:1) ({ {k: round(v, 2) for k, v in sworst.items()} })')
-    bare = min(contrast(dim, tuple(v * (255 - mn.tint_alpha(y)) // 255 for v in mn.tone(255, 255, 255))) for y in range(mn.LYR_Y, mn.LYR_Y + mn.LYR_H, 4))
-    expect(bare < 2.5, f'(the scrim is needed: the inactive lyric over the brightest tone alone is {bare:.2f}:1)')
-    expect(lum(dim) > lum(col(mn.DOWN)) and dim == col(mn.LYR_DIM), 'the inactive lyric grey is lighter than the old #8C8C8C')
+    expect(all(sworst[k] >= need for k, (_, need) in secondary.items()),
+           f'with the scrim the info text keeps its contrast on every tone (secondary >= 3:1, quality line >= 4.5:1) ({ {k: round(v, 2) for k, v in sworst.items()} })')
     from awtk_text import Ttf as _T14, StbText as _S14
     _t14 = _T14(os.path.join(raw, 'fonts', 'default.ttf'))
     tw14 = max(_S14(_t14, mn.TIMES_PX).layout(s)[1] for s in ('-00:00:00', '00:00:00', '-88:88:88'))
@@ -1075,7 +1068,7 @@ def run(ctx):
     ink = (ink & 255, ink >> 8 & 255, ink >> 16 & 255)
     def night(y):
         row = mn.I_TOP + y; sy = row - mn.SCRIM[1]
-        ks = 255 - mn.scrim_alpha(sy) if 0 < sy < mn.SCRIM[3] else 255; kg = 255 - mn.tint_alpha(row, 450)
+        ks = 255 - mn.scrim_alpha(sy) if 0 < sy < mn.SCRIM[3] else 255; kg = 255 - mn.tint_alpha(row)
         t = [(c * ks + p * (255 - ks)) // 255 for c, p in zip(ink, paper)]
         return bgr(tuple((c * kg + p * (255 - kg)) // 255 for c, p in zip(t, paper)))
     rows = sorted(got)
@@ -1126,13 +1119,13 @@ def run(ctx):
     expect(rect('slide_indicator') == (151, 296, 18, 4) and f('slide_indicator').get('size') == '4' and f('slide_indicator').get('spacing') == '10' and f('slide_indicator').get('max') == '2',
            'micro dots: two (the cover and the info page), 4 px, 10 apart, centred under the art')
     # no lyrics page (the user's request): the slide_view is the cover page and the info page, so a swipe goes cover <-> info; view_lyrics keeps its widgets and names
-    # (stock fills view_lrc / scroll_lrc / label_lyricmsg by name; the idle lyrics page reads scroll_lrc) but sits hidden and insensitive outside the slide_view
-    sv, svv, lyv = f('slide_view'), f('slide_view_view'), f('view_lyrics')
+    # (stock fills view_lrc / scroll_lrc / label_lyricmsg by name) but sits hidden and insensitive under view_local, outside the slide_view
+    sv, loc, lyv = f('slide_view'), f('view_local'), f('view_lyrics')
     expect([c.name for c in sv.children] == ['view', 'view_info'] and mn.I_PAGE == O['NPI_PAGE'] == 1 == int(f('slide_indicator').get('max')) - 1,
            'the slide_view holds two pages, the cover and the info (index 1 = NPI_PAGE), and the dots count two')
-    expect(lyv in svv.children and svv.children.index(lyv) < svv.children.index(sv) and lyv.get('visible') == 'false' and lyv.get('sensitive') == 'false'
-           and all(f(n) in list(lyv.walk()) for n in ('view_lrc', 'scroll_lrc', 'label_lyricmsg', 'np_lyrics', 'img_mqa', 'img_np_scrim_lyrics')),
-           'view_lyrics is a hidden, insensitive child of slide_view_view under the slide_view, and still holds the stock lyric widgets and np_lyrics')
+    expect(lyv in loc.children and lyv.get('visible') == 'false' and lyv.get('sensitive') == 'false'
+           and all(f(n) in list(lyv.walk()) for n in ('view_lrc', 'scroll_lrc', 'label_lyricmsg', 'img_mqa')),
+           'view_lyrics is a hidden, insensitive child of view_local, and still holds the stock lyric widgets')
     expect(lyv not in list(sv.walk()), 'no page of the slide_view is the lyrics view')
     expect(rect('scrlabel_title') == (28, 305, 182, 24) and rect('scrlabel_artist') == (28, 329, 182, 22), 'title and artist in the 28 px text column left of the buttons')
     expect(mn.TITLE_PX == 20 and mn.META_PX == 18 and mn.TITLE_H >= mn.TITLE_PX + 4 and mn.ARTIST_H >= mn.META_PX + 4
@@ -1159,8 +1152,7 @@ def run(ctx):
     expect(not hidden, f'every hidden widget is also insensitive ({hidden})')
     expect(len(mn.check_touch(ui)) == len(mn.PROBES), 'check_touch: every control\'s centre reaches it, the art and the title rows reach the slide_view')
     expect(all(min(rect(n)[2:]) >= 44 for n in mn.PROBES if n != 'slider_play') and rect('slider_play')[3] == 30, 'touch targets are 44 px or the stock 30 px seek bar')
-    lyr = f('view_lrc')
-    expect(lyr.y >= 44 and lyr.y + lyr.h <= mn.DOTS[1] and f('view_info').children and all(c.y + c.h <= mn.DOTS[1] for c in f('view_info').children if c.name and not c.name.startswith('img_np_scrim')), 'lyrics and info text end above the dots (the scrim runs under them)')
+    expect(f('view_info').children and all(c.y + c.h <= mn.DOTS[1] for c in f('view_info').children if c.name and not c.name.startswith('img_np_scrim')), 'the info text ends above the dots (the scrim runs under it)')
     expect(f('view').y + f('slide_view').h <= f('view_buttons').y and f('slide_view').h == mn.SLIDE_H, 'the slide pages end above the transport row')
     # vertical rhythm
     art_end = 28 + 264
@@ -1216,15 +1208,15 @@ def run(ctx):
     expect(al[0] == 0 and al[-1] == 0 and max(al) == 128 and 0.45 <= max(al) / 255 <= 0.55 and al == al[::-1]
            and all(a == 128 for a in al[mn.SCRIM_EDGE:SH - mn.SCRIM_EDGE]) and all(x <= y for x, y in zip(al[:mn.SCRIM_EDGE], al[1:mn.SCRIM_EDGE + 1]))
            and al[mn.SCRIM_EDGE // 2] in range(60, 68), 'the scrim is 50 % black in the middle, ramps softly to 0 at the top and the bottom edge, symmetric')
-    expect(sc.height == SH and mn.SCRIM[1] <= mn.LYR_Y - mn.SCRIM_EDGE and mn.LYR_Y + mn.LYR_H <= mn.SCRIM[1] + SH - mn.SCRIM_EDGE
-           and all(r[1] >= mn.LYR_Y - 4 for r in lines[:1]) and os.path.getsize(os.path.join(xx, 'np_scrim.png')) < 4000,
-           f'the whole text area (y {mn.LYR_Y} .. {mn.LYR_Y + mn.LYR_H}) lies in the full-strength middle of the scrim (y {mn.SCRIM[1]} .. {mn.SCRIM[1] + SH}); the file is small')
-    for pg, nm, box, img in (('view_lyrics', 'img_np_scrim_lyrics', mn.LSCRIM, 'np_scrim_lyrics'), ('view_info', 'img_np_scrim_info', mn.SCRIM, 'np_scrim')):
+    expect(sc.height == SH and mn.SCRIM[1] <= TY - mn.SCRIM_EDGE and TY + TH <= mn.SCRIM[1] + SH - mn.SCRIM_EDGE
+           and all(r[1] >= TY - 4 for r in lines[:1]) and os.path.getsize(os.path.join(xx, 'np_scrim.png')) < 4000,
+           f'the whole text area (y {TY} .. {TY + TH}) lies in the full-strength middle of the scrim (y {mn.SCRIM[1]} .. {mn.SCRIM[1] + SH}); the file is small')
+    for pg, nm, box, img in (('view_info', 'img_np_scrim_info', mn.SCRIM, 'np_scrim'),):
         s = f(nm)
         expect(f(pg).children[0] is s and rect(nm) == box and s.get('sensitive') == 'false' and s.get('image') == img,
-               f'{nm}: the first child of {pg} (under the text), insensitive, at {box}, image {img} (the lyrics page has its own, lighter scrim: test/pod/lyrics.py)')
-    expect(all(w.name not in ('img_np_scrim_lyrics', 'img_np_scrim_info') or [p for p in ui.walk() if w in p.children][0].name in ('view_lyrics', 'view_info') for w in ui.walk() if w.name),
-           'the scrim is on the (hidden) lyrics view and the info page only: the art page keeps the full tint')
+               f'{nm}: the first child of {pg} (under the text), insensitive, at {box}, image {img}')
+    expect(all(w.name != 'img_np_scrim_info' or [p for p in ui.walk() if w in p.children][0].name == 'view_info' for w in ui.walk() if w.name),
+           'the scrim is on the info page only: the art page keeps the full tint')
     expect(not os.path.exists(os.path.join(xx, 'np_artmask.png')) and 'img_np_artmask' not in [w.name for w in ui.walk()], 'there is no static corner mask: the payload paints the corners (square without it)')
     sizes = {n: asset_image(n).size for n in ('np_grabber', 'np_play', 'np_pause', 'np_next', 'np_prev', 'np_fav', 'np_unfav', 'np_more', 'np_random', 'np_playqueue')}
     expect(sizes['np_grabber'] == (120, 44) and sizes['np_fav'] == sizes['np_unfav'] == sizes['np_more'] == (44, 44) and sizes['np_play'] == sizes['np_pause'] == (44, 44) and sizes['np_next'] == sizes['np_prev'] == (44, 44),

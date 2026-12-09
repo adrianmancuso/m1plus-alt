@@ -13,6 +13,8 @@
  * In every other case the stock value stays and the labels are hidden (visible and sensitive off). With Beside Icon the icon pictures stay stock's (charging, low).
  * Number Only (BP_ONLY) hides the outline and fill (visible and sensitive off), moves the number BP_ICONLESS_DX px right to end where the outline did, and shows charging (green)
  * and low (red) by the number's text_color style, from stock's own picture tests (bp_tone); any other case restores stock's look. Widgets change only when the look does (bp_look).
+ * The same tick hides stock's clock bar_dclock (visible and sensitive off) while the wall clock is outside 2022 .. 2050 (stock's Set Date range: the time was never set),
+ * shows it again once it is set, and then never checks again (battery.md "The clock"); the pull-down's copy is hidden at its init (bp_pulldown). The kill switch: stock's clock.
  * The same tick then runs the Charge Limit's check (patch/charging.c chg_tick: the kill switch and, when it was read here, the gauge).
  * Two more hooks, the call-site words `jalr toolSetBackLight` at 0x4e71cc (on) and 0x4e71fc (off) in screen_action (0x4e71a4), now `jal bp_light_on` / `jal bp_light_off`, repaint the
  * status bar when the screen wakes (battery.md "The wake repaint"): cost on a wake only (one access, ~34 ms), none while the screen stays lit.
@@ -45,6 +47,7 @@ static struct {
         int only; /* the outline and fill hidden and the number moved */
         unsigned color; /* the number's colour as set, 0 = the asset's */
     } s[BS_COUNT];
+    int clk; /* the status bar clock: 0 not checked, 1 hidden (the time not set), 2 the time is set (never checked again) */
 } bp __attribute__((section(".scratch")));
 
 static int bp_read_setting(void) {
@@ -182,17 +185,40 @@ static void bp_init_label(int i, void *win, const char *name) {
     bp.shown = 1;
 }
 
+static void bp_clock_show(void *w, int on) {
+    if (!w) return;
+    widget_set_visible(w, on, 0);
+    widget_set_sensitive(w, on);
+}
+
+/* The status bar clock (bp.clk): hidden while the time is not set, shown again once it is or with the kill switch. Called by the tick until the time is set. */
+static void bp_clock(int killed) {
+    void *bar = *(void **)SYSTEM_BAR;
+    unsigned long t = killed ? 0 : (unsigned long)time((long *)0);
+    if (killed || (t >= BP_CLOCK_MIN && t < BP_CLOCK_END)) {
+        if (bp.clk == 1 && bar) bp_clock_show(widget_lookup(bar, BP_CLOCK, 1), 1);
+        bp.clk = killed ? 0 : 2;
+    } else if (bp.clk == 0 && bar) {
+        bp_clock_show(widget_lookup(bar, BP_CLOCK, 1), 0);
+        bp.clk = 1;
+    }
+}
+
 /* The lock screen's label (patch/lockscreen.c). Its box is fixed (the widest text, right-aligned). */
 void bp_lock(void *win) { bp_init_label(BS_LK, win, BP_LABEL_LK); }
 
-/* The pull-down's label (patch/pulldown.c m1plus_pulldown_init): fitted like the status bar's. */
-void bp_pulldown(void *dlg) { bp_init_label(BS_DD, dlg, BP_LABEL_DD); }
+/* The pull-down's label (patch/pulldown.c m1plus_pulldown_init): fitted like the status bar's; its clock hidden while the status bar's is. */
+void bp_pulldown(void *dlg) {
+    if (bp.clk == 1) bp_clock_show(widget_lookup(dlg, BP_CLOCK, 1), 0);
+    bp_init_label(BS_DD, dlg, BP_LABEL_DD);
+}
 
 /* The hook (tools/pod.py BATTERY_SITE): stock's get_battery_capacity, then the real percentage when asked for. Returns what stock's function returned, or the percentage. */
 int bp_capacity(void) {
     int cap = get_battery_capacity(), pct = -1, killed = access(KILL_SD, F_OK) == 0;
     void *bar, *wm;
     if (!killed && bp_mode() != BP_OFF) pct = battery_gauge();
+    if (bp.clk != 2) bp_clock(killed); /* the clock until the time is set */
     chg_tick(killed, pct); /* the Charge Limit (patch/charging.c), on the same tick */
     if (!killed) bh_poll(); /* Battery History (patch/batthist.c): starts its recorder thread while the setting is on */
     if (!killed)

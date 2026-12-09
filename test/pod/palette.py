@@ -317,7 +317,7 @@ def style_tests(ctx):
         expect(m.color(s) == INK, f'{name!r}: not exempt')
     m.top_main = 0
     expect(m.color(s) == INK, 'no top window: not exempt')
-    m.on_top('m1plus_tape_page')
+    m.on_top('poweroff_page')
     expect(m.color(s) == WHITE, 'a window that was exempt and a new one that is: found again')
     w = m.top_main
     m.setword(w + 0x10, m.cstr('home_page'))
@@ -346,8 +346,8 @@ def image_tests(ctx):
     expect(on.image('np_disc', 16, 16, d) == d, 'a grey disc under a white mark keeps its white mark (a dark plate: more than 1/4 of the area dark and opaque)')
     col = [(255, 80, 40, 255)] * 256
     expect(on.image('np_red', 16, 16, col) == col, 'an image with colour (a pixel more than LIGHT_CHROMA saturated) stays')
-    expect(on.image('tape_shell_normal', 16, 16, g) == g and on.image('ipod_wheel', 16, 16, g) == g and on.image('np_shadow', 16, 16, g) == g and on.image('lk_card', 16, 16, g) == g,
-           'the KEEP names (the cassette, the Pod, the cover shadow, the lock screen card) stay whatever they are')
+    expect(on.image('dm_disc', 16, 16, g) == g and on.image('ipod_wheel', 16, 16, g) == g and on.image('np_shadow', 16, 16, g) == g and on.image('lk_card', 16, 16, g) == g,
+           'the KEEP names (the Daily Mix disc, the Pod, the cover shadow, the lock screen card) stay whatever they are')
     for nm in ('file:///mnt/mmc/.m1plus/covers/a.jpg', 'images/xx/np_play', '/tmp/coverpic.jpg', 'a:b', 'a/b'):
         expect(on.image(nm, 16, 16, g) == g, f'{nm}: a path or URL is a cover, never changed')
     plate = [(0x1c, 0x1c, 0x1c, 255)] * 256
@@ -1054,7 +1054,7 @@ def tinted_tests(ctx):
     m.on_top('home_page')
     expect(m.color(m.style(color=tone)) == teal(tone, False) != tone and m.color(m.style(color=0xff202020)) == teal(0xff202020, False) != 0xff202020, 'on any other page a dark neutral tone and #202020 are tinted like any colour')
     cover_words = [tone, 0xff202020, 0xff333333, BLACK, 0xff1e1c1c, 0xff0a0b0c, WHITE, 0xff8c8c8c] + ROLE_WORDS
-    for name in ('playing_page', 'm1plus_dailymix_page', 'm1plus_idlelyrics_page'):
+    for name in ('playing_page', 'm1plus_dailymix_page'):
         m.on_top(name)
         got = [(m.color(m.style(color=c)), m.call(PSYMS['pal_map'], a0=c, count=20000), m.call(PSYMS['ui_ink'], a0=c, count=20000)) for c in cover_words]
         want = [(teal(c, True) if c >> 24 else c, teal(c, True), teal(c, True) if c >> 24 else c) for c in cover_words]   # (a clear colour: the hooks and ui_ink skip it, pal_map does not)
@@ -1085,7 +1085,7 @@ def tinted_tests(ctx):
     # untouched: cover fades, other images, covers, KEEP
     m = LM(b'1\n', acc=b'4\n')
     dark = [(0, 0, 0, 255), (0x1c, 0x1c, 0x1c, 255), (0, 0, 0, 120), (255, 255, 255, 255)] * 4
-    for nm in ('np_tint', 'np_scrim', 'ah_tint', 'np_play', 'ah_nav_back', 'tape_body', 'ipod_wheel', 'lk_card', '/mnt/mmc/pod_cd_x.jpg', 'file:pc_sheet'):
+    for nm in ('np_tint', 'np_scrim', 'ah_tint', 'np_play', 'ah_nav_back', 'dm_disc', 'ipod_wheel', 'lk_card', '/mnt/mmc/pod_cd_x.jpg', 'file:pc_sheet'):
         expect(m.image(nm, 4, 4, dark) == dark, f'{nm}: untouched by the Tinted background')
     got = m.image('pod_cd_mid', 4, 4, dark)
     expect(got[:3] == [tuple(L.wash(p, 'teal')) for p in dark[:3]] and got[3] == (255, 255, 255, 255) and [p[3] for p in got] == [p[3] for p in dark], 'a card piece: dark neutral pixels tinted, white and every alpha as they were')
@@ -1578,6 +1578,12 @@ def scheme_image_tests(ctx):
     g = glyph_image()
     lo, hi = L.scheme_ends('navy-coral', True)
     expect(sch_lm(b'1\n').image('np_play', 16, 16, g) == [hi + (255,) if p[3] else p for p in g], 'by day a white glyph becomes the ink')
+    # the glass cards (view/sort, Playlists, PEQ, band keypad, the message and confirm dialogs: Power Off, Reset ...) turn to the paper by day like the sheets, so their ink text reads
+    for nm in ('vs_glass4', 'pl_glass', 'pq_glass', 'bk_glass', 'msginfo_bg', 'confirminfo_bg'):
+        im = Image.open(os.path.join(d, nm + '.png')).convert('RGBA')
+        px = [p for p in L.render_image(nm, im, scheme='navy-coral', day=True).getdata() if p[3] > 128]
+        mean = sum(sum(p[:3]) for p in px) / (3 * max(1, len(px)))
+        expect(L.image_flips(nm + '.png', im) == 'whole' and mean > 200, f'{nm} by day under a scheme is the light paper (mean {mean:.0f}), not a dark plate under the ink')
     expect(L.render_image('np_play', Image.new('RGBA', (2, 2), (255, 255, 255, 255)), 'light', 'red') == L.flip_image('np_play', Image.new('RGBA', (2, 2), (255, 255, 255, 255))), 'Classic Light is the flip as before')
     # the image hook's cost under a scheme on a name it does not tint
     m = LM(scheme=b'1\n').count()

@@ -26,6 +26,7 @@
 #include "stock.h"
 #include "home.h"
 #include "entries.h"
+#include "favalbums.h"
 
 enum { H_NEW = 0, H_OFF, H_ARMED, H_PROVEN };
 
@@ -338,6 +339,7 @@ void home_menu_opened(void *win, int settings, int entry) {
             if (hm_fill_window(win)) { /* the mini player bar and the Recently Played shelf: this instance only */
                 minibar_start(win);
                 recent_start(win);
+                favshelf_start(win);
                 dailymix_start(win);
                 homecover_start(win);
             }
@@ -405,7 +407,6 @@ int home_toggle(void) {
 }
 
 void home_boot(void *win) {
-    vupage_boot(); /* a VU Meter mark left by an earlier run (docs/modules/vu.md) */
     if (hs.state == H_NEW) hm_arm();
     if (hm_ready()) {
         hs.home = win;

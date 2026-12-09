@@ -6,7 +6,7 @@
 `test/pod/homecover.py`. **Preview:** `tools/preview/preview_settings.py`. User instructions are in
 the [settings guide](../settings-guide.md).
 
-Settings is main-menu item 18 (`j`), hidden by default. The Extras navbar always reaches it and it cannot
+Settings is main-menu item 18 (`j`), shown by default after Playlists. The Extras navbar always reaches it and it cannot
 be turned off. It is an iOS-style page of grouped cards. This doc owns the page tree, the card layout, the
 settings-file table and the stock pages we open; a page with its own doc is a pointer row.
 
@@ -19,7 +19,7 @@ settings-file table and the stock pages we open; a page with its own doc is a po
 | | Network Services | AirPlay and DLNA switches, SyncLink, Wi-Fi Transfer, Play On; stock's page stays under All System Settings | [wifi-transfer](wifi-transfer.md), [cast](cast.md) |
 | | Home Screen | Recent Albums, Daily Mix, Main Menu / Extras, Regenerate Daily Mix | [dailymix](dailymix.md), [menu](menu.md) |
 | | Library | Update Library, Rebuild rows, Split Artists, List Navigation, Folders, Cover Flow, Podcasts, Scrobbling | [albums](albums.md), [podcasts](podcasts.md), [scrobble](scrobble.md) |
-| | Now Playing | Cassette Theme, Lyrics Text Size, Idle Display | [tape](tape.md), [bigcover](bigcover.md) |
+| | Now Playing | Idle Display | [bigcover](bigcover.md) |
 | **Playback** | EQ | our Equalizer page | [peq](peq.md) |
 | | Playback Settings | our hub `m1plus_playset` (modes) with sub-pages `m1plus_psvolume` (Volume & Sound) and `m1plus_psoutput` (Output) | [playset](playset.md), [nextalbum](nextalbum.md) |
 | (card) | General | About, Software Update; Date & Time, Keyboards, Language | [General](#general) |
@@ -126,10 +126,8 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 - **Library > Scrobbling** and its ListenBrainz and Last.fm pages: [scrobble](scrobble.md#settings).
   The account pages are read-only; the accounts live in `scrobble.ini` on the card, not in the settings
   folder.
-- **Now Playing.** Under the Cassette Mode header, **Theme** (Normal / Chrome / Metal / Auto, picker with
-  the note "Applies the next time Cassette Mode opens"; [tape](tape.md)). Then **Lyrics Text Size**
-  (Small / Medium / Large; [lyrics](lyrics.md)) and last **Idle Display** (Off, Album Cover, Cassette,
-  Vinyl or Lyrics; note "Shown after 10 seconds on Now Playing."; [bigcover](bigcover.md)).
+- **Now Playing.** **Idle Display**, a switch (Off / Album Cover; note "Shown after 10 seconds on
+  Now Playing."; [bigcover](bigcover.md)).
 - **Display, Buttons & Power, Sleep Timer, Language, Equalizer.** Own docs: [display](display.md),
   [keyspower](keyspower.md), [sleeptimer](sleeptimer.md), [language](language.md), [peq](peq.md). Each reads
   stock's state when it opens and each time it is back in front; nothing of ours is saved. The Sleep Timer
@@ -142,7 +140,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 - One reader serves every one-character file below: `set_read(path, default)` (`patch/home.c`) returns the
   character of a file that is exactly `x` or `x\n`, and the default for a missing file, an empty one or
   anything longer. The values in the table are those characters. `home-menu`, `pulldown-tiles`,
-  `search-history` and the boot guard's `m1plus-start` have their own parsers.
+  `search-history`, `favourite-albums` and the boot guard's `m1plus-start` have their own parsers.
 - Feature settings live in `/mnt/data/m1plus/` (`SET_DIR`). `home_write_atomic` makes the folder when a
   write finds it missing and fsyncs it after the rename.
 - The boot guard's files stay directly in `/mnt/data/` (`m1plus-start`, `m1plus-run`, `m1plus-bad`,
@@ -153,6 +151,7 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | File | Setting | Values / default |
 |---|---|---|
 | `albums-sort` | Albums order | one character: `0` Title, `1` Artist, `2` Recently Added, `3` Year, or `a` .. `d` for the same order reversed; missing/other Artist, not reversed ([albums](albums.md#album-order-and-initial-selection)) |
+| `albums-show` | Albums > Show | `1` Favorites; missing/other every album ([favalbums](favalbums.md)) |
 | `albums-view` | Albums view | `0` list; missing/other grid |
 | `appearance-accent` | Accent | one digit, the index 0 Neutral (default) .. 6 Champagne; missing/other Neutral ([accent](accent.md)) |
 | `appearance-background` | Background | `0` Black (default), `1` Tinted; missing/other Black ([accent](accent.md)) |
@@ -163,10 +162,10 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `battery-charge-limit` | Charge Limit | `0` 80 %, `1` 85 %, `2` 90 %, `3` 95 %; missing/other 100 %, no limit (the default) ([charging](charging.md)) |
 | `battery-history` | Battery History | `1` on; missing/other off (the default); the data file `battery-history.bin` (820 bytes) is deleted when it goes off ([batthist](batthist.md)) |
 | `battery-percentage` | Battery Percentage | `1` Beside Icon, `2` Number Only; missing/other Off (the default) ([battery](battery.md)) |
-| `cassette-theme` | Cassette Theme | `0` Normal, `1` Chrome, `2` Metal, `3` Auto (by the track's quality); missing/other Auto (the default) ([tape](tape.md)) |
 | `covers-rebuild` | Rebuild Covers request | exists while requested; written as `1\n`; removed when Home's cover build completes ([homecover](homecover.md#rebuild-covers)) |
 | `coverflow-landscape` | Cover Flow Landscape | `1` landscape; missing/other portrait ([coverflow](coverflow.md)) |
 | `coverflow-volume-keys` | Cover Flow Volume Buttons | `1` the volume buttons step Cover Flow; missing/other off (the default) ([coverflow](coverflow.md) "Volume buttons") |
+| `favourite-albums` | Favourite albums | up to 500 lines `album<TAB>artist`, newest first; malformed lines skipped ([favalbums](favalbums.md)) |
 | `folders-sort` | Folders order | `0` Name, `1` Date Modified, `2` Type, or `a` `b` `c` for the same order reversed; missing/other Name A-Z; one order for every level ([folders](folders.md)) |
 | `home-daily-mix` | Daily Mix | `0` off; missing/other on ([dailymix](dailymix.md)) |
 | `home-menu` | Main Menu / Extras | item ids in order, optional `-` then the hidden ids; invalid = defaults ([menu](menu.md)) |
@@ -174,13 +173,12 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `keyboard-pinyin` | Chinese (Pinyin) keyboard | `1` on; missing/other off ([keyboard](keyboard.md)) |
 | `library-artist-split` | Split Artists | missing, empty or `1`: on with the default separators (`;` `/` `&` `feat.`) (the default); `0`: off; `m<decimal>`: on with that `M1_SPLIT_*` mask (bit k = the k-th separator of the page; `m0`: on, splits nothing); `o<decimal>`: off, keeping that mask (the page writes `m<mask>` and `o<mask>`, so the separators survive an off / on); anything else off ([artists](artists.md) "Split index") |
 | `lockscreen-layout` | Lock Screen > Player Style | `1` Mini Player; missing/other Large Cover (the default); applies the next time the lock screen opens ([lockscreen](lockscreen.md)) |
-| `nowplaying-idle` | Idle Display | `1` Cassette, `2` Vinyl, `3` Lyrics; missing/other Album Cover (Off is stock's Cover mode byte) ([bigcover](bigcover.md) "Idle view") |
-| `nowplaying-lyrics-size` | Lyrics Text Size | `0` Small (22 px), `1` Medium (26), `2` Large (30); missing/other Large (the default) ([lyrics](lyrics.md) "Text size") |
 | `playback-eq` | Equalizer curve | the `M1PEQ02` record ([peq](peq.md)); missing/invalid: 10-Band EQ, Flat, Auto. The switch is stock's `[PLAYSET] EQFLAG`. Per output ([peq](peq.md#per-output-eq-patchpeqoutc)): `playback-eq-headphones`, `-lineout`, `-usb` (the same record) and `playback-eq-output` (the owner and each output's switch) |
 | `playback-mono` | Playback Settings > Mono Audio | `1` on; missing/other off ([stereo](stereo.md)) |
 | `playback-crossfeed` | Playback Settings > Crossfeed | `0` Off .. `3` High; missing/other off (the user's level; the player reads `playback-stereo`, the effective record, which is derived and not listed) |
 | `playback-next-album` | Continue Playing | `1` Next Albums; missing/other Off (the default); `2` reserved for Auto Mix ([nextalbum](nextalbum.md)) |
 | `playback-shuffle` | Shuffle (the payload's flag; stock's mode is never 2) | `1` on; missing/other off ([shuffle](shuffle.md)) |
+| `playback-shuffle-pills` | Playback Settings > Shuffle Buttons | `0` hidden; missing/other shown ([shuffle](shuffle.md) "Shuffle Buttons") |
 | `playlists-sort` | Playlists order | `a` Name Z-A; missing/other Name A-Z ([playlists](playlists.md)) |
 | `playlists-view` | Playlists view | `0` list; missing/other grid |
 | `pod-appearance` | Pod Appearance | `1` Dark; missing/other Light |
@@ -195,8 +193,6 @@ page is a `Page(layout=[Row, Hdr, Note, GAP ...])` in `tools/pod_pages.py` of ki
 | `scrobbling` | Scrobbling | `1` on; missing/other off (the default; read once by the first poll) ([Scrobbling](scrobble.md)) |
 | `search-history` | Recent searches | up to 5 UTF-8 lines, newest first; malformed = none ([search](search.md)) |
 | `songs-sort-rev` | Songs direction | `a` Title / File Name / Format run Z-A; missing/other A-Z; ignored for Recently Added, whose direction is the stock `sort_flag` 3 / 4 ([songs](songs.md)) |
-| `vinyl-base` | Vinyl Base | `1` Snow; missing/other Graphite ([vinyl](vinyl.md)) |
-| `vinyl-record` | Vinyl Record | `1` Cover; missing/other Black ([vinyl](vinyl.md)) |
 | `wifi-networks` | Saved Wi-Fi networks stock cannot read | `network={}` blocks (WPA3, Enhanced Open, Enterprise) the Wi-Fi page writes and `wifi_connect.sh` adds to the copy only the newer supplicant reads; holds passwords; deleting it (or Reset All Settings) forgets those networks only ([wifi](wifi.md)) |
 
 A leftover `album-order` file (`0` Title, else Artist) is moved into `albums-sort` once, when that file is
@@ -236,7 +232,7 @@ touches none of these.
 | `.m1plus/podcasts/` | `resume`, `speed`, `order`, `search/` (thumbnails) | [podcasts](podcasts.md) |
 | `.m1plus/audiobooks/search/` | LibriVox scratch: thumbnails `p<i>` / `s<i>`, `preview.jpg\|png`, `files.json` while it is scanned | [audiobooks](audiobooks.md) |
 | `Audiobooks/<book>/.librivox` | a downloaded LibriVox book's manifest (the parts still to fetch); the parts and `cover.jpg` sit beside it | [audiobooks](audiobooks.md) |
-| `.m1plus/art/` | Find Cover & Lyrics scratch (thumbnails `a<n>`, the larger picture, lyrics `l<n>.txt`) | [onlineart](onlineart.md) |
+| `.m1plus/art/` | Find Cover scratch (thumbnails `a<n>`, the larger picture) | [onlineart](onlineart.md) |
 | `.m1plus/autoeq/` | AutoEq download list and presets | [peq](peq.md) |
 | `.m1plus/subsonic/`, `subsonic.conf` | Subsonic / Navidrome cache and the one-line server file | [subsonic](subsonic.md) |
 | `.m1plus/navidrome.index`, `navidrome-view`, `navidrome-art` | Navidrome index, view and art | [subsonic](subsonic.md) |
@@ -293,7 +289,7 @@ pins each call site; `STOCKROWS_PINS` in `tools/pod_pins.py` pins the direct row
 | Row | Opens |
 |---|---|
 | Wi-Fi | [our page](wifi.md); `systemset/wifi_page` where ours will not open or with the kill switch (hub row: hook 21) |
-| Bluetooth | [our page](bluetooth.md); `systemset/bluetooth_page` likewise (hub row: hook 32) |
+| Bluetooth | [our page](bluetooth.md); `systemset/bluetooth_page` likewise (hub row: hook 31) |
 | Display | `m1plus_display` ([display](display.md)); stock's page stays under All System Settings |
 | Lock Screen | `m1plus_lockscreen` ([lockscreen](lockscreen.md)); `systemset/screensaver_page` with the kill switch or where ours will not open (hook: [payload](payload.md)). Its last row opens our `m1plus_lockinfo` instructions page |
 | Language | our picker; stock's `language_page` shows the same word |
@@ -362,7 +358,7 @@ as the page opens; a refresh on coming back reads nothing, and there is no timer
   `m1plus-off` present or missing).
 - **Card 2:** `m1plus/` (present or missing), then one row per file in it. A one-character setting shows
   its character (`other` for anything longer, `empty`); `home-menu` and `pulldown-tiles` their first 12
-  characters; `playback-eq` (binary) present or missing; `search-history` its line count; the two rebuild
+  characters; `playback-eq` (binary) present or missing; `search-history` and `favourite-albums` their line counts; the two rebuild
   requests present or missing; an absent file reads `missing`.
 - **Delete.** Only setting-file rows are tappable (`ACT_SFDEL`), and only while their file is there. A tap
   asks "Delete this settings file?"; Yes calls `setfiles_delete`, which unlinks that one file, reads that

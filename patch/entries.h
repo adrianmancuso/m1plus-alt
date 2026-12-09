@@ -49,45 +49,13 @@ np_cover_file(int *busy); /* demo's cover file of the playing track, NULL for no
 const char *np_book_cover(void);
 unsigned np_file_key(const char *path); /* a hash of the picture file, 0 if unreadable */
 void np_relight(void);
-void *np_window(void); /* Now Playing's window, 0 when it has none (patch/idlelyrics.c) */
-unsigned np_idle_color(void); /* the window's colour (a color_t word) after the cover's tone is looked at again */
-
-/* patch/idlelyrics.c */
-int idlelyrics_open_idle(
-    void); /* Now Playing's idle timer: 0 once the page is up (or already open), -1 when it could not open (nothing left of it) */
-int idlelyrics_up(void); /* 1 while the page is open */
 
 /* patch/queuepage.c */
 int queue_open(void); /* our Queue page; 0 once it is open, else the stock drawer should open */
 
 /* patch/bigcover.c */
-int idle_choice(
-    void); /* Idle Display: 0 Off (stock's Cover mode byte off), 1 Album Cover, 2 Cassette, 3 Vinyl, 4 Lyrics, 5 VU Meter; read live */
-int idle_set(
-    int choice); /* choose it, saved (the byte through stock's save, the destination atomically); the choice or -1 */
-
-/* patch/tape.c */
-int tape_open(void);
-int tape_open_idle(
-    void); /* 0 once the page is up (or already open), -1 when it could not open; a tap on a page it opened closes it */
-int tape_theme(void); /* the saved theme, 0 Normal (the default), 1 Chrome, 2 Metal, 3 Auto (by the track's quality) */
-int tape_theme_set(int theme); /* choose it, saved atomically; the theme or -1 */
-int tape_badge(
-    void *
-        rec); /* the sticker the playing record's quality earns (the cassette's rule, one mclGetInfo): 0 none, 1 HI-RES, 2 DSD; Now Playing's info page shows it too */
-
-/* patch/vinyl.c */
-int vinyl_open(void);
-int vinyl_open_idle(void); /* the same for Vinyl Mode (a tap on the record closes) */
-int vinyl_record(void); /* the saved record colour, 0 Black (the default) .. VN_RECS - 1 */
-int vinyl_record_set(int rec); /* choose it, saved atomically; the colour or -1 */
-int vinyl_theme(void); /* the saved plinth theme, 0 Graphite (the default), 1 White */
-int vinyl_theme_set(int theme); /* choose it, saved atomically; the theme or -1 */
-
-/* patch/vupage.c (docs/modules/vu.md) */
-int vupage_open(void); /* the VU Meter page: 0 once it is up (or already open), -1 when it could not open */
-int vupage_open_idle(void); /* the same for Now Playing's idle timer (a tap on the page closes it) */
-void vupage_boot(void); /* demo starts: a level-tap mark left by an earlier run is removed */
+int idle_on(void); /* Idle Display: stock's Cover mode byte, 1 on; read live */
+int idle_toggle(void); /* flips it, saved through stock's config first: the new state or -1 */
 
 /* patch/libload.c (docs/modules/libload.md) */
 int lib_deque_swap(void *a, void *b); /* two deques' contents exchanged in place; 0 when refused (nothing changed) */
@@ -245,6 +213,8 @@ int ps_memplay(void);
 int ps_memplay_set(int v);
 int ps_folderskip(void);
 int ps_folderskip_toggle(void);
+int ps_shufbtn(void);
+int ps_shufbtn_toggle(void);
 int ps_gain_locked(void); /* the Line Out byte: stock greys Gain and ignores its click */
 int ps_gain(void);
 int ps_gain_set(int v);

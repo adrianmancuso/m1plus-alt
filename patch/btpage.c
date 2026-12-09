@@ -547,7 +547,7 @@ static int bp_on_destroy(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* The hook at the Bluetooth row of the stock All System Settings hub (tools/pod.py BTHUB_SITE, docs/modules/payload.md hook 32): stock's row is `navigator_to("systemset/bluetooth_page")` and this call takes its
+/* The hook at the Bluetooth row of the stock All System Settings hub (tools/pod.py BTHUB_SITE, docs/modules/payload.md hook 31): stock's row is `navigator_to("systemset/bluetooth_page")` and this call takes its
  * place with the same argument (the delay slot still loads it). Our page opens unless the kill switch exists or the page will not open; both leave stock's page, opened by stock's navigator_to (its init
  * starts a search on every open). Stock ignores the result. A tap on the row only: no state, no timer, not on the boot path. */
 int bt_hub_open(const char *name) {

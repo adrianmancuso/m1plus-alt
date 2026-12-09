@@ -6,14 +6,16 @@
 #pragma once
 
 #define NA_FILE \
-    "/mnt/data/m1plus/playback-next-album" /* "1" = Next Albums, anything else or missing = Off ("2" is reserved for Auto Mix; Settings > Playback > Continue Playing) */
+    "/mnt/data/m1plus/playback-next-album" /* "1" = Next Albums, "3" = Unheard, anything else or missing = Off ("2" is reserved for Auto Mix; Settings > Playback > Continue Playing) */
 #define NA_TMP "/mnt/data/m1plus/playback-next-album.tmp"
 
 #define NA_OFF 0 /* the modes of na_setting / na_set */
 #define NA_ALBUMS 1
-int na_setting(void); /* the saved mode: NA_ALBUMS, else NA_OFF (the default) */
+#define NA_UNHEARD 3 /* file "3"; "2" reserved for Auto Mix */
+#define NA_CHAIN 32 /* keys appended in one chain; a full list ends the chain */
+int na_setting(void); /* the saved mode: NA_ALBUMS or NA_UNHEARD, else NA_OFF (the default) */
 int na_set(
-    int mode); /* choose NA_OFF or NA_ALBUMS, saved atomically; the mode, or -1 when it is not one or could not be saved */
+    int mode); /* choose NA_OFF, NA_ALBUMS or NA_UNHEARD, saved atomically; the mode, or -1 when it is not one or could not be saved */
 
 /* The order an album page was opened from. na_note_albums (called by the Albums page and Cover Flow just before cc_open_album) records the shown album keys,
  * album_open takes the note (na_page_open), ab_play_at arms it (na_arm .. na_disarm) around the load, and the mclLoadPlayList hook (na_on_load) keeps the
@@ -39,4 +41,4 @@ void na_set_cur(unsigned key); /* the album now playing (na_end moves it on afte
 unsigned na_cur(void);
 int na_active(void); /* 1 while a source is held */
 int na_end(
-    void); /* hook 26 (mclNextSong's List play end): 1 when the next album's tracks were appended to the queue that just ended, 0 for stock's own end */
+    void); /* hook 25 (mclNextSong's List play end): 1 when the next album's tracks were appended to the queue that just ended, 0 for stock's own end */

@@ -44,10 +44,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT = 'rootfs/release/assets/default/raw/fonts/default.ttf'
 FONT_SHA = '9a16af0aead992a2ad64f86d0de8d38bea60d6f605d42ffd0501684666161872'      # stock V2.1 (= mod_boot.FONT_SHA)
 
-LYRIC_FONT = 'rootfs/release/assets/default/raw/fonts/lyrics.ttf'   # the lyrics' bold face (a second file; AWTK name "lyrics")
+LYRIC_FONT = 'rootfs/release/assets/default/raw/fonts/lyrics.ttf'   # the bold face of big titles (patch/titleface.c; a second file, AWTK name "lyrics" kept from its first use)
 LYRIC_ASSET = 'assets/fonts/Inter-Bold-m1plus.ttf'
 LYRIC_SHA = '25127500c201a6b5c0495549bd0ec65070495fa73363c7daac2ed4566f65d67c'   # tools/font_inter.py --weight Bold output
-LYRIC_TRACKING = 16               # tighter than the UI face's 8: bold display text at 30 px, Apple's tight set; 'Be what you want to be' fits one 264 px row
+LYRIC_TRACKING = 16               # tighter than the UI face's 8: bold display text, Apple's tight set
 INTER_ASSET = 'assets/fonts/Inter-m1plus.ttf'
 INTER_SHA = 'a9909568a98305254788e3927126a6d4bf1b0d62079344aa5496f1c07ebb7bec'   # tools/font_inter.py output
 INTER_WEIGHT, INTER_EM = 'Medium', 252
@@ -160,7 +160,7 @@ def track(inter, k):
     return out.getvalue()
 
 def lyric_face(inter, stock, k=0):
-    """The lyrics' second font file: the Inter subset of a heavy weight (tools/font_inter.py --weight), tracked k units,
+    """The bold second font file: the Inter subset of a heavy weight (tools/font_inter.py --weight), tracked k units,
     as a stand-alone 256 unit font with default.ttf's vertical metrics (hhea, OS/2), so a font size means the same
     pixels and rows sit on the same baseline as the default font's. Its outlines stay on the 252 grid as in merge()."""
     from fontTools.ttLib import TTFont

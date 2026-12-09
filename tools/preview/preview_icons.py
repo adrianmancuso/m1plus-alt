@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PIL import Image, ImageDraw, ImageFont
 import mod_icons as M
 import awtk_strings
+import pod_wrap
 import cdefs
 from stb_raster import StbFont
 
@@ -29,7 +30,7 @@ class Side:
         k = w.get('tr_text')
         return self.strings.get(k, k) if k is not None else w.get('text')
     def title_face(self, text):
-        """The face of a title (patch/lyrics.c ly_title_face): the lyrics face (Inter Bold) when every code point is in lyrics.ttf (its cmap; the payload's table also leaves out the combining marks and U+200B),
+        """The face of a title (patch/titleface.c title_face): the bold face (Inter Bold) when every code point is in lyrics.ttf (its cmap; the payload's table also leaves out the combining marks and U+200B),
         else None (the default font)."""
         if not hasattr(self, 'lyric'): self.lyric = StbFont(os.path.join(self.tree, RAW, 'fonts/lyrics.ttf'))
         return self.lyric if all(self.lyric.glyph(c) for c in text) else None
@@ -318,20 +319,21 @@ def albums_big_title(s, im, scroll, text='Albums'):
     y = 50 - scroll
     if y + t.height > 50: im.paste(t.crop((0, max(0, 50 - y), t.width, t.height)), (0, max(50, y)))
 
-def albums_card(s, list_mode=False, current=1, pressed=None, scoped=False, rev=False):
-    """The Albums page with the "..." card open (patch/viewsort.c): the scrim's dim, the card fitted to the language as vs_fit does, its own glass (vs_glass7, the six-row vs_glass6 on one
-    artist's page) stretched as patch3_x does, the Search Albums row (glyph, no tick), a hairline, the View group (Grid, List with their glyphs; a tick on the current view), one hairline, then the Sort group (Title, Artist, Recently Added, Year;
+def albums_card(s, list_mode=False, current=1, pressed=None, scoped=False, rev=False, fav=False, base=None):
+    """The Albums page with the "..." card open (patch/viewsort.c): the scrim's dim, the card fitted to the language as vs_fit does, its own glass (vs_glass8, the six-row vs_glass6 on one
+    artist's page) stretched as patch3_x does, the Search Albums row and (the library page) the Favorites row (glyphs, no tick; `fav`: the filled star, the filter on; `base`: the page under the card), a hairline, the View group (Grid, List with their glyphs; a tick on the current view), one hairline, then the Sort group (Title, Artist, Recently Added, Year;
     a tick on `current` and its direction line under the label, `rev`: Z-A / Oldest First). `scoped`: one artist's page, no Artist row, `current` the sort row's number among Title,
     Recently Added, Year (0..2). `pressed`: the row's position from the top."""
     import preview_songs as PS
-    im = albums_list(s) if list_mode else albums_grid(s)
+    im = base.copy() if base is not None else albums_list(s) if list_mode else albums_grid(s)
     im.alpha_composite(Image.new('RGBA', im.size, (0, 0, 0, 0x82)))
     sorts = ('Title', 'Recently Added', 'Year') if scoped else ('Title', 'Artist', 'Recently Added', 'Year')
     kind = (0, 2, 3) if scoped else (0, 1, 2, 3)   # the order each sort row stands for: 0 Title, 1 Artist, 2 Recently Added, 3 Year
     sub = lambda k: PS.tr(s, ('Z–A' if rev else 'A–Z') if k < 2 else ('Oldest First' if rev else 'Newest First'))
-    rows = [('Search Albums', 'pod_ic_vssearch', False, None), ('Grid', 'pod_ic_vsgrid', not list_mode, None), ('List', 'pod_ic_vslist', list_mode, None)]
+    acts = [('Search Albums', 'pod_ic_vssearch', False, None)] + ([] if scoped else [('Favorites', 'pod_ic_vsfaved' if fav else 'pod_ic_vsfav', False, None)])
+    rows = acts + [('Grid', 'pod_ic_vsgrid', not list_mode, None), ('List', 'pod_ic_vslist', list_mode, None)]
     rows += [(k, None, i == current, sub(kind[i]) if i == current else None) for i, k in enumerate(sorts)]
-    return view_card(s, im, rows, 'vs_glass6' if scoped else 'vs_glass7', (1, 3), pressed)
+    return view_card(s, im, rows, f'vs_glass{len(rows)}', (len(acts), len(acts) + 2), pressed)
 
 def view_card(s, im, rows, glass_name, hairs, pressed=None):
     """The shared "..." card (patch/viewsort.c) drawn on im: rows = [(key, glyph or None, ticked, direction line or None)] from the top, fitted to the language as vs_fit does, in the glass
@@ -376,13 +378,13 @@ def rounded(c, r, k=4):
     return c
 
 def albums_grid(s, scroll=0, artist=False):
-    """ui/m1plus_albums.bin as patch/albums.c paints it: GRID_COLS covers a row, a one-line title (ellipsis) under each."""
+    """ui/m1plus_albums.bin as patch/albums.c paints it: GRID_COLS covers a row, an album of up to two lines (the second cut with an ellipsis) and the artist under each."""
     o = offsets(); W_, H_ = 320, 450
     im = Image.new('RGBA', (W_, H_), (0, 0, 0, 255)); albums_big_title(s, im, scroll, ARTIST_NAME if artist else 'Albums'); albums_navbar(s, im, 'list', scroll)
     if artist: albums_artist_pills(s, im)
     cover, gap, m, tg, th, sh = o['GRID_COVER'], o['GRID_GAP'], o['GRID_MARGIN'], o['GRID_TITLE_GAP'], o['GRID_TITLE_H'], o['GRID_SUB_H']
-    rgap = o['GRID_ROW_GAP']
-    pitch = cover + tg + th + sh + rgap
+    rgap, tl = o['GRID_ROW_GAP'], o['GRID_TITLE_LINE']
+    pitch = cover + tg + th + tl + sh + rgap
     def cut(text, px):
         while s.font.width(text, px) > cover and len(text) > 1:      # the ellipsis cut, as al_fit
             text = text[:-2] + '…' if text.endswith('…') else text[:-1] + '…'
@@ -390,19 +392,27 @@ def albums_grid(s, scroll=0, artist=False):
     block = o['AL_PILLS_END'] if artist else o['SG_TITLE_H']
     for a, (title, artist_line, rgb) in enumerate(ARTIST_ALBUMS if artist else ALBUMS * 2):
         x, top = m + (a % o['GRID_COLS']) * (cover + gap), 50 + block + rgap + (a // o['GRID_COLS']) * pitch - scroll
-        if top >= H_ or top + cover + tg + th + sh <= 50: continue
+        if top >= H_ or top + cover + tg + th + tl + sh <= 50: continue
         c = rounded(sample_cover(rgb, cover), o['GRID_R'])
         y0, y1 = max(50, top), min(H_, top + cover)
         if y1 > y0: im.alpha_composite(c.crop((0, y0 - top, cover, y1 - top)), (x, y0))
-        ty = top + cover + tg
-        if ty >= 50 and ty + th <= H_:
-            s.text(im, x, ty + th / 2, cut(title, 18), 18)
-        if ty + th >= 50 and ty + th + sh <= H_:
-            s.text(im, x, ty + th + sh / 2, cut(artist_line, 15), 15, (0xAA, 0xAA, 0xAA))
+        sy = grid_title2(s, im, x, top + cover + tg, title, 50, H_)
+        if sy >= 50 and sy + sh <= H_:
+            s.text(im, x, sy + sh / 2, cut(artist_line, 15), 15, (0xAA, 0xAA, 0xAA))
     return im
+
+def grid_title2(s, im, x, ty, text, y0, y1):
+    """A two-line grid's album as patch/grid.c grid_title2 draws it: broken by the shared wrap (tools/pod_wrap.py = pw_wrap) to the cover's width in 18 px, the
+    second line GRID_TITLE_LINE under the first and cut with an ellipsis; lines outside [y0, y1) are left out. Returns the y of the artist line under it."""
+    o = offsets(); th, tl = o['GRID_TITLE_H'], o['GRID_TITLE_LINE']
+    lines = pod_wrap.wrap_font(s.font, text, 18, o['GRID_COVER'], 2)
+    for k, line in enumerate(lines):
+        if ty + k * tl >= y0 and ty + k * tl + th <= y1: s.text(im, x, ty + k * tl + th / 2, line, 18)
+    return ty + th + (tl if len(lines) > 1 else 0)
 
 PLAYLISTS = [('Road Trip', 12, (0, 1, 2, 3)), ('Late Night', 31, (4, 6)), ('日本語のプレイリスト', 8, (10, 6, 7)), ('Focus', 40, (8,)),
              ('Workout with a very long name', 1, ()), ('Evening Jazz', 27, (0, 1, 2, 3, 4, 5, 6)), ('Favourites', 118, (9, 11))]   # name, tracks, the albums with a cover (indexes into ALBUMS)
+SHELVES = [('Autumn', 6, (0, 1, 2, 3)), ('Late Night Records', 2, (4, 6)), ('Winter', 1, (8,)), ('Not yet in Cover Flow', 3, ())]   # Onpu's shelves (patch/shelves.h): name, albums, the albums with a cover
 
 def mosaic(rgbs, size, r):
     """A playlist's tile as patch/grid.c grid_mosaic composes it: no cover is the placeholder disc, one the cover itself, 2..4 repeat to fill the
@@ -415,13 +425,18 @@ def mosaic(rgbs, size, r):
     for q, k in enumerate(quad): im.paste(sample_cover(rgbs[k], h), ((q & 1) * h, (q >> 1) * h))
     return rounded(im, r)
 
-def playlists_grid(s, menu=False, pressed=3, list_mode=False, row_pressed=1, select=None, pick=False, order='az', recent=()):
+def playlists_grid(s, menu=False, pressed=3, list_mode=False, row_pressed=1, select=None, pick=False, order='az', recent=(), shelves=False):
     """ui/m1plus_playlists.bin as patch/playlists.c paints it: the Albums grid's cells (a mosaic cover, the playlist's name in 18 px, "N tracks" in
     15 px #AAAAAA) under a navbar with the "..." button; menu=True: the popup card open (row `pressed` held down) under the button. select: the set of marked
     playlists (indexes into PLAYLISTS) in select mode (the menu's Delete Playlists): the glass x, "N Selected", Select All, a mark on every cell or row (the list's rows
     and texts 30 px to the right), the bar with the Delete pill. The navbar is list-plus | "..." | Now Playing; menu=True (or 'more') opens the shared view-sort card (patch/viewsort.c) of the "...": Grid, List,
-    Name; menu='actions' the list-plus button's: New Playlist, Import, Export, Delete Playlists (`pressed`: the row held down, from the top). order: the page's order, the firmware's default 'az' (Name A-Z) or 'za'; the card ticks Name with its direction line."""
-    pls = sorted(PLAYLISTS, key=lambda p: p[0].casefold(), reverse=order == 'za')
+    Name; menu='actions' the list-plus button's: New Playlist, Import, Export, Delete Playlists (`pressed`: the row held down, from the top). order: the page's order, the firmware's default 'az' (Name A-Z) or 'za'; the card ticks Name with its direction line.
+    shelves: the Shelves page (playlists_open_shelves): SHELVES ('empty': none), titled "Shelves", "N albums" under each name, no list-plus (the "..." alone at
+    NAV_VIEW_X), the "..." card Grid / List only (vs_glass2); no shelves: the large title stays and the status reads the empty copy."""
+    pls = (SHELVES if shelves is True else []) if shelves else sorted(PLAYLISTS, key=lambda p: p[0].casefold(), reverse=order == 'za')
+    def nsub(n):   # a cell's or row's subtitle: "N tracks", on the Shelves page "N albums" (pl_texts)
+        one, many = ('%d album', '%d albums') if shelves else ('%d track', '%d tracks')
+        return s.strings.get(one if n == 1 else many, many).replace('%d', str(n))
     o = offsets(); W_, H_ = 320, 450
     im = Image.new('RGBA', (W_, H_), (0, 0, 0, 255))
     shift = o['SG_SEL_COL'] if select is not None else 0
@@ -435,8 +450,17 @@ def playlists_grid(s, menu=False, pressed=3, list_mode=False, row_pressed=1, sel
         PS.glass(s, im, 'ah_nav_back', 7, 44)   # the asset's btn_return: the glass disc
     else:
         import preview_songs as PS
-        PS.glass(s, im, 'ah_nav_back', 7, 44); PS.glass(s, im, 'ah_nav_play', 260, 60); PS.glass(s, im, 'pod_nav_listplus', o['NAV_CF_X']); PS.glass(s, im, 'pod_nav_moremid', o['NAV_VIEW_X'])   # Back, list-plus | "..." | Now Playing; the small title only once the large one has scrolled away (never at rest)
-    albums_big_title(s, im, 0, 'Add to Playlist' if pick else 'Playlists')   # pl_title, the first thing in the content (the Albums page's large title)
+        PS.glass(s, im, 'ah_nav_back', 7, 44); PS.glass(s, im, 'ah_nav_play', 260, 60)
+        if shelves: PS.glass(s, im, 'pod_nav_more', o['NAV_VIEW_X'])   # read-only: the list-plus hidden, the "..." its own disc
+        else: PS.glass(s, im, 'pod_nav_listplus', o['NAV_CF_X']); PS.glass(s, im, 'pod_nav_moremid', o['NAV_VIEW_X'])   # Back, list-plus | "..." | Now Playing; the small title only once the large one has scrolled away (never at rest)
+    albums_big_title(s, im, 0, 'Add to Playlist' if pick else 'Shelves' if shelves else 'Playlists')
+    if shelves and not pls:   # the status under the title the page keeps: 20 px, wrapped at spaces in 300 px (two lines, a 50 px label), centred in the room below the title
+        t = s.strings.get('No shelves. Send a shelf from Onpu to this card.', 'No shelves. Send a shelf from Onpu to this card.'); px, lines = 20, ['']
+        for w in t.split(' '):
+            if lines[-1] and s.font.width(lines[-1] + ' ' + w, px) > W_ - 20: lines.append(w)
+            else: lines[-1] = (lines[-1] + ' ' + w).strip()
+        y0 = 50 + o['SG_TITLE_H']; c = (y0 + H_) / 2
+        for k, ln in enumerate(lines): s.text(im, (W_ - s.font.width(ln, px)) // 2, c + (k - (len(lines) - 1) / 2) * 24, ln, px, (0xAA, 0xAA, 0xAA))   # pl_title, the first thing in the content (the Albums page's large title)
     def mark(x, y, a):   # a select mark (the stock images, 26 px)
         mk = s.img('selected' if a in select else 'unselect'); im.alpha_composite(mk, (x, y))
     def bar():   # the bar: black, a #222222 hairline, the Delete pill across it
@@ -449,6 +473,7 @@ def playlists_grid(s, menu=False, pressed=3, list_mode=False, row_pressed=1, sel
         if menu == 'actions':
             rows = [('New Playlist', 'pl_ic_new', False, None), ('Import', 'pl_ic_import', False, None), ('Export', 'pl_ic_export', False, None), ('Delete Playlists', 'pl_ic_delete', False, None)]
             return view_card(s, im, rows, 'vs_glass4', (), pressed)
+        if shelves: return view_card(s, im, [('Grid', 'pod_ic_vsgrid', not list_mode, None), ('List', 'pod_ic_vslist', list_mode, None)], 'vs_glass2', (), pressed)
         sub = PS.tr(s, {'az': 'A–Z', 'za': 'Z–A'}[order])
         rows = [('Grid', 'pod_ic_vsgrid', not list_mode, None), ('List', 'pod_ic_vslist', list_mode, None), ('Name', None, True, sub)]
         view_card(s, im, rows, 'vs_glass3', (2,), pressed)
@@ -480,7 +505,7 @@ def playlists_grid(s, menu=False, pressed=3, list_mode=False, row_pressed=1, sel
                 continue
             im.alpha_composite(mosaic([ALBUMS[i][2] for i in albums if ALBUMS[i][2]], o['LIST_ART'], o['LIST_R']), (o['LIST_ART_X'] + shift, y + o['LIST_ART_Y']))
             s.text(im, o['LIST_TEXT_X'] + shift, y + o['LIST_TITLE_Y'] + o['LIST_TITLE_H'] / 2, lcut(name, 21), 21)
-            count = s.strings.get('%d track' if tracks == 1 else '%d tracks', '%d tracks').replace('%d', str(tracks))
+            count = nsub(tracks)
             if was: count = s.strings.get('Recent', 'Recent') + ' · ' + count   # patch/playlists.c pl_texts: a recent playlist's subtitle
             if tracks is not None: s.text(im, o['LIST_TEXT_X'] + shift, y + o['LIST_SUB_Y'] + o['LIST_SUB_H'] / 2, lcut(count, 18), 18, (0xAA, 0xAA, 0xAA))
             if select is not None: mark(o['LIST_ART_X'] + (shift - 6 - o['SG_MARK']) // 2, y + (rh - o['SG_MARK']) // 2, r)
@@ -488,7 +513,7 @@ def playlists_grid(s, menu=False, pressed=3, list_mode=False, row_pressed=1, sel
         if select is not None: bar()
         return im
     cover, gap, m, tg, th, sh = o['GRID_COVER'], o['GRID_GAP'], o['GRID_MARGIN'], o['GRID_TITLE_GAP'], o['GRID_TITLE_H'], o['GRID_SUB_H']
-    pitch = cover + tg + th + sh + o['GRID_ROW_GAP']
+    pitch = cover + tg + th + o['GRID_TITLE_LINE'] + sh + o['GRID_ROW_GAP']
     def cut(text, px):
         while s.font.width(text, px) > cover and len(text) > 1: text = text[:-2] + '…' if text.endswith('…') else text[:-1] + '…'
         return text
@@ -499,11 +524,10 @@ def playlists_grid(s, menu=False, pressed=3, list_mode=False, row_pressed=1, sel
         y1 = min(H_, top + cover)
         im.alpha_composite(c.crop((0, 0, cover, y1 - top)), (x, top))
         if select is not None and top + cover - o['SG_MARK'] - 6 + o['SG_MARK'] <= H_: mark(x + cover - o['SG_MARK'] - 6, top + cover - o['SG_MARK'] - 6, a)
-        ty = top + cover + tg
-        if ty + th <= H_: s.text(im, x, ty + th / 2, cut(name, 18), 18)
-        if ty + th + sh <= H_:
-            count = s.strings.get('%d track' if tracks == 1 else '%d tracks', '%d tracks').replace('%d', str(tracks))
-            s.text(im, x, ty + th + sh / 2, cut(count, 15), 15, (0xAA, 0xAA, 0xAA))
+        sy = grid_title2(s, im, x, top + cover + tg, name, 0, H_)
+        if sy + sh <= H_:
+            count = nsub(tracks)
+            s.text(im, x, sy + sh / 2, cut(count, 15), 15, (0xAA, 0xAA, 0xAA))
     if menu: card()
     if select is not None: bar()
     return im
@@ -554,9 +578,10 @@ def main():
     sections = [('Home page 1', lambda s: home(s, 0)), ('Home page 2', lambda s: home(s, 1)), ('Home page 3 (after: with the M1+ Music icon)', lambda s: home(s, 2)),
                 ('M1+ Music menu (opened from the grid icon)', lambda s: pod_page(s, 'm1plus_menu', 8)), ('M1+ Music > Extras page', lambda s: pod_page(s, 'm1plus_extras', 7)),
                 ('M1+ Music > Shuffle page', lambda s: pod_page(s, 'm1plus_shuffle', 3)),
+                ('M1+ Music > Extras page, the last rows (Labels, Shelves, Unheard)', lambda s: pod_page(s, 'm1plus_extras', 3, first=25)),
                 ('Settings icons (46)', settings), ('Pull-down', pulldown), ('List placeholders', lists)]
     pad = 14
-    heights = [330, 330, 330, 50 + 8 * 52, 50 + 4 * 52, 50 + 3 * 52, 7 * 45 + 6, 290, 70]
+    heights = [330, 330, 330, 50 + 8 * 52, 50 + 4 * 52, 50 + 3 * 52, 50 + 3 * 52, 7 * 45 + 6, 290, 70]
     sh = Image.new('RGBA', (2 * W + 3 * pad, 30 + sum(h + 26 for h in heights) + 3 * 78 // 3 + 96), (0x2A, 0x2A, 0x2A, 255))
     d = ImageDraw.Draw(sh)
     d.text((pad, 6), 'Icons before / after, 1:1 device pixels. Markers (after): blue C = custom Tabler-style SVG, orange K = stock image kept. Zoom strip: status icons at 3x.', fill=WHITE, font=ANN)

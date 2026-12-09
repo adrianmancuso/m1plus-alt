@@ -14,6 +14,8 @@
 #include "home.h"
 #include "covercache.h"
 #include "upnext.h"
+#include "listens.h"
+#include "unheard.h"
 #include "nextalbum.h"
 
 #define I(w, off) (*(int *)((char *)(w) + (off)))
@@ -31,15 +33,27 @@ static struct {
     struct na_src *page; /* the open album page's order */
     struct na_src *active; /* the order the playing queue's album came from */
     struct na_src *prev; /* the source na_arm replaced, put back by na_disarm when no load followed */
+    /* Unheard (Ruling 6): chain is set by the armed load (an album page's play) and dropped by any other load and by na_set; skip holds the keys (uh_key) of the
+     * albums the chain played or passed over, nskip of them; a full list ends the chain. */
+    unsigned char chain;
+    unsigned nskip;
+    unsigned skip[NA_CHAIN];
 } na __attribute__((section(".scratch")));
 
-static int enabled(void) {
-    if (home_off()) return 0;
-    if (!na.loaded) na.on = set_read(NA_FILE, '0') == '1', na.loaded = 1;
+static int read_mode(void) {
+    char c = set_read(NA_FILE, '0');
+    return c == '1' ? NA_ALBUMS : c == '3' ? NA_UNHEARD : NA_OFF; /* ("2", Auto Mix, reads as Off) */
+}
+
+static int na_mode(void) {
+    if (home_off()) return NA_OFF;
+    if (!na.loaded) na.on = read_mode(), na.loaded = 1;
     return na.on;
 }
 
-int na_setting(void) { return set_read(NA_FILE, '0') == '1' ? NA_ALBUMS : NA_OFF; }
+static int enabled(void) { return na_mode() == NA_ALBUMS; } /* the order is recorded for Next Albums only */
+
+int na_setting(void) { return read_mode(); }
 
 static struct na_src *retain(struct na_src *s) {
     if (s) s->ref++;
@@ -58,10 +72,12 @@ static void release_active(void) {
 }
 
 int na_set(int mode) {
-    if (mode != NA_OFF && mode != NA_ALBUMS) return -1;
-    if (home_write_atomic(NA_FILE, NA_TMP, mode == NA_ALBUMS ? "1\n" : "0\n") != 0) return -1;
-    na.on = mode == NA_ALBUMS, na.loaded = 1;
-    if (mode == NA_OFF) { /* off: nothing continues */
+    if (mode != NA_OFF && mode != NA_ALBUMS && mode != NA_UNHEARD) return -1;
+    if (home_write_atomic(NA_FILE, NA_TMP, mode == NA_ALBUMS ? "1\n" : mode == NA_UNHEARD ? "3\n" : "0\n") != 0)
+        return -1;
+    na.on = mode, na.loaded = 1;
+    na.chain = 0, na.nskip = 0; /* a chain starts with the next album page play */
+    if (mode != NA_ALBUMS) { /* no order continues */
         if (na.active) release_active();
     }
     return mode;
@@ -150,12 +166,15 @@ void na_disarm(void) {
 }
 
 void na_on_load(void) {
+    na.nskip = 0;
     if (na.armed) {
         release(na.prev);
         na.prev = (struct na_src *)0;
         na.armed = 0;
+        na.chain = 1; /* an album page's play: Unheard may go on from it */
         return;
     }
+    na.chain = 0;
     release_active();
 }
 
@@ -181,7 +200,7 @@ __attribute__((noinline)) unsigned na_cur(void) { return na.active ? na.active->
 __attribute__((noinline)) int na_active(void) { return na.active != (struct na_src *)0; }
 
 /* ---------------------------------------------------------------------------
- * The end of the queue (hook 26, tools/pod.py NEXTALBUM_SITE, the stub pod_na_site): mclNextSong's List play branch found the playing song last.
+ * The end of the queue (hook 25, tools/pod.py NEXTALBUM_SITE, the stub pod_na_site): mclNextSong's List play branch found the playing song last.
  */
 #define NA_REC_ALBUMARTIST \
     0x24 /* an artist row's album-artist string (loadAlbumList @0x4ee968 stores it for ARTIST_TYPE 1; else REC_ARTIST) */
@@ -229,15 +248,103 @@ static int na_tracks(const struct na_src *s, const char *alb, const char *who) {
                                               : getMusicByAlbumAndSonger(alb, who, 0)) >= 0;
 }
 
-/* 1 when the queue just ended was extended with the next album's tracks (the caller plays on), 0 for stock's own end. Nothing is changed on any 0. */
+static int na_skipped(unsigned key) {
+    unsigned i;
+    for (i = 0; i < na.nskip; i++)
+        if (na.skip[i] == key) return 1;
+    return 0;
+}
+
+static void na_skip(unsigned key) {
+    if (key && !na_skipped(key) && na.nskip < NA_CHAIN) na.skip[na.nskip++] = key;
+}
+
+static const unsigned *na_uh_keys __attribute__((section(".scratch"))); /* na_uh_cmp's keys while the sort runs */
+
+static int na_uh_cmp(unsigned a, unsigned b) {
+    if (na_uh_keys[a] != na_uh_keys[b]) return na_uh_keys[a] < na_uh_keys[b] ? -1 : 1;
+    return a < b ? -1 : a > b;
+}
+
+/* The place in the unheard list (waiting longest first) of key k: a binary search of ord (the places by key), or n. */
+static unsigned na_uh_place(const unsigned *keys, const unsigned *ord, unsigned n, unsigned k) {
+    unsigned lo = 0, hi = n;
+    while (k && lo < hi) {
+        unsigned mid = lo + (hi - lo) / 2, m = keys[ord[mid]];
+        if (m == k) return ord[mid];
+        if (m < k)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return n;
+}
+
+/* Unheard: the album that has waited longest, has a library row and is not in the chain yet, appended. Matched as the Unheard page matches (patch/albums.c
+ * al_unheard_list): the unheard keys (uh_list, at most UH_MAX) against the album list's titles (uh_key), so a seen title with no library album (retagged or deleted)
+ * costs no query and no chain slot, and the tracks are asked by the library's own title. The album playing joins the chain first (an album page's Play of an unheard
+ * album is not played again). */
+static int na_unheard(void *q, unsigned last) {
+    char alb[NA_NAME];
+    unsigned *keys, *ord = (unsigned *)0, n = 0, i, best, p;
+    const char **titles;
+    void *row = deque_at(q, last), *list, *rows;
+    int added = 0;
+    if (row) na_skip(uh_key(cc_str(row, REC_ALBUM)));
+    if (na.nskip >= NA_CHAIN) return 0;
+    lg_acquire(); /* (uh_list reads the view: held once for the update and the list) */
+    keys = calloc(UH_MAX, sizeof *keys);
+    titles = calloc(UH_MAX, sizeof *titles);
+    if (keys && titles) {
+        uh_update(); /* (not brought up to date, the clock unset or a write failed: listed as it is, as the Unheard page does) */
+        n = uh_list(keys, titles, UH_MAX);
+    }
+    uh_free(); /* (the keys are all that is kept) */
+    free(titles);
+    lg_release();
+    ord = n ? calloc(n, sizeof *ord) : (unsigned *)0;
+    if (!ord) goto out;
+    for (i = 0; i < n; i++) ord[i] = i;
+    na_uh_keys = keys;
+    cc_heapsort(ord, n, na_uh_cmp);
+    na_uh_keys = (const unsigned *)0;
+    if (toolsQueryDbTable(STOCK_DB_PATH, STOCK_ALBUM_SQL, STOCK_ALBUM_ROW, 0) < 0) goto out;
+    list = *(void **)PDEQ_TOOLS_TMP;
+    best = n;
+    alb[0] = 0;
+    for (i = 0; list && i < deque_size(list); i++) {
+        void *r = deque_at(list, i);
+        unsigned k;
+        if (I(r, REC_ID) == ID_ALL_SONGS || I(r, REC_ID) == -1) continue;
+        k = uh_key(cc_str(r, REC_ALBUM));
+        p = na_uh_place(keys, ord, n, k);
+        if (p >= best || na_skipped(k)) continue;
+        best = p;
+        na_copy(alb, cc_str(r, REC_ALBUM)); /* (copied: the track query replaces the list) */
+    }
+    na_tmp_clear();
+    if (best == n || !alb[0]) goto out;
+    rows = getMusicByAlbum(alb) >= 0 ? *(void **)PDEQ_TOOLS_TMP : (void *)0;
+    if (rows && deque_size(rows))
+        added = upnext_add(rows, 1) == UPNEXT_ADDED; /* (refused: not in the chain, the next end tries it again) */
+    na_tmp_clear();
+    if (added) na_skip(keys[best]);
+out:
+    free(ord);
+    free(keys);
+    return added;
+}
+
+/* 1 when the queue just ended was extended with the next album's tracks (the caller plays on), 0 for stock's own end. Nothing is changed on any 0 (but Unheard's chain and seen). */
 int na_end(void) {
     char alb[NA_NAME], who[NA_NAME];
     const char *name;
     struct na_src *s;
     unsigned key, i, n;
     void *q, *list, *rows;
-    int unknown, found = 0, r;
-    if (!enabled() || !na_active() || *(volatile int *)DMR_SERVERFLAG == 1 || pod_shuffle_on() || mclGetPlayMode() != 0)
+    int unknown, found = 0, r, m = na_mode();
+    if (m == NA_OFF || (m == NA_ALBUMS ? !na_active() : !na.chain) || *(volatile int *)DMR_SERVERFLAG == 1 ||
+        pod_shuffle_on() || mclGetPlayMode() != 0)
         return 0;
     q = *(void **)PLAY_QUEUE;
     n = q ? deque_size(q) : 0;
@@ -245,6 +352,7 @@ int na_end(void) {
     r = mclGetPlayPos();
     if (!n || r < 0 || (unsigned)r != n - 1)
         return 0; /* (stock's test said last; a queue that changed since is not ours to extend) */
+    if (m == NA_UNHEARD) return na_unheard(q, n - 1);
     if (!na_next_key(na_cur(), &key)) return 0;
     retain(s); /* the source stays while the queries run */
     name = na_scope_name(s, who, &unknown);

@@ -205,7 +205,7 @@ current window only ends the animation; `dialog_quit` does nothing unless the di
 opened. While charging the device never enters standby, so the lock page is opened at wake with a
 close animation.
 
-**Rule: payload hook 30, `m1plus_tsdown`** (the prologue of `on_wm_tsdown_fun`, before stock's code
+**Rule: payload hook 29, `m1plus_tsdown`** (the prologue of `on_wm_tsdown_fun`, before stock's code
 on every touch down) clears a word whose window is gone: `lockscreen_pageflag` when there is no
 `screensaver_page`, `dropdown_menu_state` when there is no `dropdown_dialog` anywhere in the window
 stack.

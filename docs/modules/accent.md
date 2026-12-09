@@ -56,8 +56,7 @@ Red `#FF453A`, Orange `#FF9F0A`, Green `#30D158`, Teal `#40C8E0`, Purple `#BF5AF
 | slider fill, progress fills, picker check, playing wave marker | the accent |
 | **never accent** | chevrons, secondary text, the navbar, body text, card backgrounds |
 
-Cover-tinted pages (Now Playing, album page, Podcasts Show page, Daily Mix, Radio Now Playing, idle
-lyrics) keep their cover background exactly; their controls (progress fill, wave) may take the
+Cover-tinted pages (Now Playing, album page, Podcasts Show page, Daily Mix, Radio Now Playing) keep their cover background exactly; their controls (progress fill, wave) may take the
 accent. This holds in Light too, and under a riso scheme by day Now Playing and the cover pages use
 the neutral tone instead of the cover's.
 
@@ -123,8 +122,8 @@ Premultiplied pixels are handled. Images are global, so cover-tinted pages get t
 too; only their background is left alone. `ah_wave` (the album page's marker) is baked when the page
 opens with `pal_fill()` and does not follow a change under an open page.
 
-**Exempt windows:** the lock screen, the full-screen cover, the power-off splash, the Pod and
-Cassette Mode keep their colours under any accent or background. The style hooks pass through while
+**Exempt windows:** the lock screen, the full-screen cover, the power-off splash and the Pod
+keep their colours under any accent or background. The style hooks pass through while
 one is the top main window (`pal_exempt`, cached per top window). Their own pictures are in `KEEP`.
 
 ## Row glyphs
@@ -175,7 +174,7 @@ Stock pages using `btn_tab_style` / `btn_tablerow_style` press in the accent.
 
 Still neutral on purpose: on-states drawn as light grey (Queue lit, selected chip, segmented
 thumb, keyboard shift), navbar glyphs, chevrons, text, hairlines, card backgrounds, the keyboard,
-lyrics, the Wi-Fi bars and spinner, the stock pages' 40 px icons, the EQ cards' tracks and grid.
+the Wi-Fi bars and spinner, the stock pages' 40 px icons, the EQ cards' tracks and grid.
 
 ## Background
 
@@ -189,7 +188,7 @@ lyrics, the Wi-Fi bars and spinner, the stock pages' 40 px icons, the EQ cards' 
   the exempt windows do not. The black fades `np_tint`, `np_scrim`, `ah_tint` are not tinted.
 - Tinted + Neutral is Black: Tinted needs an accent.
 - **Cover-tinted pages are left by window, not by colour.** While the top main window is Now
-  Playing, the idle lyrics page, the Daily Mix page, an album page showing a tone, or a Show page,
+  Playing, the Daily Mix page, an album page showing a tone, or a Show page,
   the wash applies to no colour (`pal_cover_page`). The accent roles and images still apply. A
   window opened over a page follows its own name. Why not a colour registry: a cover that averaged
   a grey would leave that grey untinted on other pages.
@@ -259,9 +258,9 @@ at the three places the painter gets them instead of editing assets.
 - **`style_get_color`** (hook 10) maps every style colour. Only the outermost call maps, because the
   flip is not idempotent. `selected_text_color` is never mapped. **`style_get_gradient`** maps the
   gradient stops. **`image_manager_add`** (hook 12) maps a decoded theme image: `KEEP` names stay;
-  `WHOLE` names (settings cards, sheets, the mini player's glass, fades) flip every neutral pixel;
-  any other image flips whole if it has no colour and is mostly glyph, so white marks turn dark and
-  a grey disc keeps its white glyph.
+  `WHOLE` names (settings cards, sheets, glass cards, menus and dialogs, the mini player's glass, fades) flip
+  every neutral pixel; any other image flips whole if it has no colour and is mostly glyph, so white
+  marks turn dark and a grey disc keeps its white glyph.
 - The payload's own drawing goes through `ui_ink`; the Cover Flow shelf is composited over paper.
   Album art, covers, wallpapers, photos and videos never change.
 - **Cover-tinted pages have no tint in Light:** the tone becomes the page's neutral colour, which

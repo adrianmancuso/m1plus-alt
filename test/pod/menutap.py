@@ -116,7 +116,7 @@ def run(ctx):
     expect(ax + aw <= sw0.x and lab0.x + lab0.w <= ax, 'the label ends where the arrow zone starts, the zone ends where the switch starts')
     lv_y = t.find('pod_listview').y
     y_at = lambda i: lv_y + m.row_y(i) + mid   # window y of the middle of row i (the list is not scrolled)
-    # the default list: items 1..6 shown (1 first, no arrow), 0 (Now Playing) and 7.. hidden
+    # the default list: items 1..5 and Settings shown (1 first, no arrow), 0 (Now Playing) and 7.. hidden
     expect(m.file() is None, 'a fresh page, the default list')
     print(f'  Main Menu arrow zone: row-local x {ax}..{ax + aw - 1}, switch x {sw0.x}..{sw0.x + sw0.w - 1}, label x {lab0.x}..{lab0.x + lab0.w - 1}')
 
@@ -124,30 +124,30 @@ def run(ctx):
     m = TapMachine()
     m.tap(ax + aw // 2, y_at(3))
     expect(m.clicked() == ['pod_row3'], f'the click is the row\'s alone, the arrow is no target ({m.clicked()})')
-    expect(m.file() == b'13245\n', f'a tap in the middle of the arrow moves the item up and nothing else ({m.file()!r}, clicks {m.clicked()})')
+    expect(m.file() == b'13245j\n', f'a tap in the middle of the arrow moves the item up and nothing else ({m.file()!r}, clicks {m.clicked()})')
     for edge, what in ((ax, 'the first pixel'), (ax + aw - 1, 'the last pixel')):
         m = TapMachine(); m.tap(edge, y_at(3))
-        expect(m.file() == b'13245\n', f'a tap on {what} of the zone (x {edge}) moves up only ({m.file()!r})')
+        expect(m.file() == b'13245j\n', f'a tap on {what} of the zone (x {edge}) moves up only ({m.file()!r})')
     # 2. everywhere else on the row: toggle only
     for x, what in ((ax - 1, 'one pixel left of the zone'), (ax + aw, 'one pixel right of the zone'), (lab0.x + 10, 'the label'),
                     (sw0.x + sw0.w // 2, 'the switch'), (4, 'the left edge'), (sw0.x + sw0.w + 5, 'the right margin')):
         m = TapMachine(); m.tap(x, y_at(3))
-        expect(m.file() == b'1245\n', f'a tap on {what} (x {x}) toggles the item off and moves nothing ({m.file()!r})')
+        expect(m.file() == b'1245j\n', f'a tap on {what} (x {x}) toggles the item off and moves nothing ({m.file()!r})')
     # 3. no arrow: the first shown row and a hidden row take the tap in the zone as a toggle
     m = TapMachine(); m.tap(ax + aw // 2, y_at(1))
-    expect(m.file() == b'2345\n', f'the first shown row has no arrow: a tap in the zone toggles it ({m.file()!r})')
+    expect(m.file() == b'2345j\n', f'the first shown row has no arrow: a tap in the zone toggles it ({m.file()!r})')
     m = TapMachine(); m.tap(ax + aw // 2, y_at(0))
-    expect(m.file() == b'123450\n', f'a hidden row: a tap in the zone toggles it on ({m.file()!r})')
+    expect(m.file() == b'12345j0\n', f'a hidden row: a tap in the zone toggles it on ({m.file()!r})')
     m = TapMachine(); m.tap(ax + aw // 2, y_at(0))
-    expect(m.file() == b'123450\n', f'Now Playing, hidden by default: a tap in the zone shows it at the end ({m.file()!r})')
+    expect(m.file() == b'12345j0\n', f'Now Playing, hidden by default: a tap in the zone shows it at the end ({m.file()!r})')
     # 4. one tap, one action, and the live re-arrange ran: the moved item is now where the item above was, the other moved down
     m = TapMachine(); m.tap(ax + aw // 2, y_at(3))
     expect(m.row_y(3) == 1 * pod_ui.ROW_H and m.row_y(2) == 2 * pod_ui.ROW_H, 'the page re-arranged at once after the arrow tap')
     y = y_at(3)    # item 3 now sits one row higher: its arrow zone is there, the item below it (2) now has an arrow too
     m.tap(ax + aw // 2, y)
-    expect(m.file() == b'31245\n', f'the click context is the item: the arrow of the item that moved moves that item again, to the top ({m.file()!r})')
+    expect(m.file() == b'31245j\n', f'the click context is the item: the arrow of the item that moved moves that item again, to the top ({m.file()!r})')
     m.tap(ax + aw // 2, y_at(3))
-    expect(m.file() == b'1245\n', 'and now first, without an arrow: the same spot toggles it')
+    expect(m.file() == b'1245j\n', 'and now first, without an arrow: the same spot toggles it')
     # 5. a drag that starts on the arrow does nothing
     for name, steps in (('a swipe: moves of 25 and 50 px, the finger up 70 px away', [('d', ax + 10, y_at(3), 0), ('m', ax + 10, y_at(3) + 25), ('m', ax + 10, y_at(3) + 50), ('u', ax + 10, y_at(3) + 70, 40)]),
                         ('out and back', [('d', ax + 10, y_at(3), 0), ('m', ax + 10, y_at(3) + 40), ('m', ax + 10, y_at(3) + 2), ('u', ax + 10, y_at(3) + 2, 40)]),
@@ -159,7 +159,7 @@ def run(ctx):
     m.play([('d', ax + 10, y_at(3), 0)])
     expect(m.states.get(up3) == 'pressed', 'a DOWN in the zone: the arrow shows pressed')
     m.play([('u', ax + 10, y_at(3), 60)])
-    expect(m.states.get(up3) == 'normal' and m.file() == b'13245\n', 'and the UP: normal again, the item moved')
+    expect(m.states.get(up3) == 'normal' and m.file() == b'13245j\n', 'and the UP: normal again, the item moved')
     m = TapMachine(); up3 = m.widgets['pod_up3']
     m.tap(20, y_at(3))
     expect(up3 not in m.states, 'a DOWN outside the zone never touches the arrow')

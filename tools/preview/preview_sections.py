@@ -28,7 +28,7 @@ COMMON = cdefs.defines(os.path.join(PI.M.ROOT, 'patch', 'common.h'), ['POD_CHEV_
 CHEV_RGB, HAIR = (0x8A,) * 3, (0x22, 0x22, 0x22)
 HDR, HPX, HX, TEXT_W = O['SG_HDR_H'], pod_ui.SG_HDR_PX, O['SG_HDR_X'], AZ['AZ_TEXT_W']
 COVER, TGAP, TH, SH, RGAP = O['GRID_COVER'], O['GRID_TITLE_GAP'], O['GRID_TITLE_H'], O['GRID_SUB_H'], O['GRID_ROW_GAP']
-PITCH, CPITCH, ROW = COVER + TGAP + TH + SH + RGAP, COVER + O['GRID_GAP'], O['LIST_ROW_H']
+PITCH, CPITCH, ROW = COVER + TGAP + TH + O['GRID_TITLE_LINE'] + SH + RGAP, COVER + O['GRID_GAP'], O['LIST_ROW_H']
 KEYS = ('Members', 'Albums', 'Collaborations', 'Appears on', 'Groups', 'Also known as')
 GREY = (0xAA,) * 3
 
@@ -72,9 +72,8 @@ def tile(s, im, y, col, it):
     title, year, ci = it
     x = O['GRID_MARGIN'] + col * CPITCH
     im.alpha_composite(PI.rounded(PI.sample_cover(PI.ALBUMS[ci][2] if ci is not None else None, COVER), O['GRID_R']), (x, y))
-    ty = y + COVER + TGAP
-    s.text(im, x, ty + TH / 2, s.clip(PS.tr(s, 'All Songs') if title is None else title, 18, COVER), 18)
-    if year: s.text(im, x, ty + TH + SH / 2, s.clip(year, 15, COVER), 15, GREY)
+    sy = PI.grid_title2(s, im, x, y + COVER + TGAP, PS.tr(s, 'All Songs') if title is None else title, 0, im.height)   # the two-line album (patch/grid.c)
+    if year: s.text(im, x, sy + SH / 2, s.clip(year, 15, COVER), 15, GREY)
 
 
 def row(s, im, y, it):

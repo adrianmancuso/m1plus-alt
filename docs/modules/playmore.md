@@ -8,7 +8,7 @@ The sheet Now Playing's "..." button opens is the stock `dialog/playmore_dialog`
 (`ui/dialog/playmore_dialog.bin`: `list_view` > `scroll_view` > `list_item` rows `listitem0..6`).
 Stock rows: A-B repeat (0), Playback speed (1, badges and `label1_msg`), Add to playlist (2), Online
 search (3), Look up album (4), Look up artist (5), Delete song (6). M1+ Music turns it into an iOS
-style bottom sheet with three pages (first, More, Display Mode) by one hook on the dialog's init.
+style bottom sheet with two pages (first and More) by one hook on the dialog's init.
 Stock rows keep their own handlers; the payload moves rows, replaces two behaviours (Look up album
 and Look up artist) and adds rows.
 
@@ -20,11 +20,10 @@ there is no slide.
 
 | Page | Rows | Height / glass |
 |---|---|---|
-| 1 (opens here every time) | Look up album, Look up artist, Add to playlist, **Display Mode** (chevron), **More** (chevron) | 250 px, `pc_sheet5` |
+| 1 (opens here every time) | Look up album, Look up artist, Add to playlist, **More** (chevron) | 200 px, `pc_sheet4` |
 | 1 of a podcast episode (`pm.ep`) | **Go to Podcasts**, More | 100 px, `pc_sheet2` |
-| 1 of an audiobook part (`pm.book`, `bk_is_path`) | Display Mode, More | 100 px, `pc_sheet2` |
-| 2 (More; its back header returns to the page it came from) | back header **< More**, Playback speed, **Sleep Timer**, A-B repeat, **Cover & Lyrics**, Delete song (red `#FF6B6B`) | 300 px, `pc_sheet6` |
-| Display Mode | back header **< Display Mode**, **Cassette Mode**, **Vinyl Mode**, **VU Meter Mode**, **Lyrics Mode** | 250 px, `pc_sheet5` |
+| 1 of an audiobook part (`pm.book`, `bk_is_path`) | More | 50 px, `pc_sheet1` |
+| 2 (More; its back header returns to the page it came from) | back header **< More**, Playback speed, **Sleep Timer**, A-B repeat, **Find Cover**, Delete song (red `#FF6B6B`) | 300 px, `pc_sheet6` |
 
 Online search is never shown. Hidden rows are `visible=false` and `sensitive=false`.
 
@@ -50,23 +49,13 @@ Online search is never shown. Hidden rows are `visible=false` and `sensitive=fal
   its window until stock's idle destroy, so the open is retried from `pm_pend_tick` (`PM_PEND_MS`
   30 ms, `PM_PEND_TRIES` 40) while Now Playing stays on top. The library Look up album waits the
   same way when our album page was just closed (`pm_local_tick`).
-- **Display Mode** (`pod_mode`): the four Now Playing looks share one row so page 1 is not half
-  modes. An episode's page 1 has none.
-- **Cassette Mode**, **Vinyl Mode** and **VU Meter Mode** open their page over Now Playing
-  (`tape_open`, [tape](tape.md); `vinyl_open`, [vinyl](vinyl.md); `vupage_open`, [vu](vu.md)) first and close the sheet once it
-  is up; a page that cannot open leaves the sheet.
-- **Lyrics Mode** opens the full-screen lyrics page (`idlelyrics_open_idle`,
-  [idlelyrics](idlelyrics.md)) first, then closes the sheet. It needs lyric rows (`ly_has_rows()`),
-  checked each time the page is shown and again at the tap; none: the row is dimmed (opacity
-  100 of 255) and insensitive. The tap looks again (the track can change under the open sheet):
-  no rows, nothing opens and the rows are laid out dimmed.
 - **Go to Podcasts** calls `podcasts_go()` ([podcasts](podcasts.md)) and closes the sheet once the
   page is up.
 - **Sleep Timer** opens our page ([sleeptimer](sleeptimer.md)) first. Label is the stock key
   `powerm_sleep`, so it follows Language. A window of ours is restacked with `m1_restack_window`
   rather than opened twice, so the Sleep Timer / Now Playing button cycle keeps one window; Back
   returns to Now Playing. The row shows with or without Wi-Fi and on an episode's page 2.
-- **Cover & Lyrics** (`pod_art`) opens [onlineart](onlineart.md) first, then closes the sheet. It
+- **Find Cover** (`pod_art`) opens [onlineart](onlineart.md) first, then closes the sheet. It
   needs Wi-Fi (`get_wifisignal() > 0`, looked at each time page 2 shows and at the tap); without it
   the row is dimmed and insensitive. It is off for Subsonic tracks (`pm.srv`).
 - **Playback speed** row: the label reads **Speed** (box 96 px) and the four badges move right
@@ -128,12 +117,12 @@ the dialog, list_view, scroll_view and bar are resized to the page's height and 
 ## Assets
 
 `edit_playmore` asserts every stock widget keeps its type, name and rectangle. `ADD_EDITS` allows
-only the new `pod_more*`, `pod_back*`, `pod_tape*`, `pod_vinyl*`, `pod_goep*`, `pod_art*`,
-`pod_sleep*`, `pod_mode*`, `pod_lyr*` and `pod_vu*` widgets, and a new rectangle for the six speed-row widgets
+only the new `pod_more*`, `pod_back*`, `pod_goep*`, `pod_art*`
+and `pod_sleep*` widgets, and a new rectangle for the six speed-row widgets
 (`PM_SPEED`). New rows are `list_item`s styled as the Add to playlist row (icon 24 x 24 at 14,13;
 label 200 px at x 48; chevrons 13 x 22 at 285,14, ink x 288..298); the first row of each page has no
-hairline. The dialog gets `highlight`. New row glyphs: `pod_ic_tape`, `pod_ic_vinyl`, `pod_ic_art`
-(custom SVG in `assets/icons/custom/`), `pod_ic_sleep`, `pod_ic_mode`; `pod_ic_vu` is the Lucide `gauge`.
+hairline. The dialog gets `highlight`. New row glyphs: `pod_ic_art`
+(Lucide `image`) and `pod_ic_sleep`.
 
 ## Delete and Add to playlist
 

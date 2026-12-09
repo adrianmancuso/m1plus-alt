@@ -41,7 +41,10 @@ ROW_H, MB_PAD = 52, O['MB_PAD']
 SCROBBLE_SET = '/mnt/data/m1plus/scrobbling'   # patch/home.h SCROBBLE_FILE
 
 
-def quiet(m): return [c for c in m.calls if c[0] != 'get_playtimeandlength'] == []   # no call but the scrobble poll asking the player (patch/scrobble.c, through recent_note)
+def quiet(m):   # no call but the scrobble poll's: the player's position, and at most the kill switch's two access calls for each (patch/scrobble.c, through recent_note; the ticks between polls make none),
+    # and at a new play the listening log's look at what plays it (patch/listens.c lg_applies: nc_applies asks the queue's position)
+    asks = m.names().count('get_playtimeandlength')
+    return [c for c in m.calls if c[0] not in ('get_playtimeandlength', 'mclGetPlayPos') and not (c[0] == 'access' and c[1].endswith('/m1plus-off'))] == [] and m.names().count('access') <= 2 * asks
 
 
 def tile_x(i): return GRID_MARGIN + i % GRID_COLS * (GRID_COVER + GRID_GAP)       # cell i's x
@@ -311,8 +314,8 @@ def file_and_layout_tests(ctx):
     ui = awtk_ui.parse(open(menu_asset, 'rb').read())
     sv_n = ui.find('pod_scrollview')
     kids = [c.name for c in sv_n.children]
-    expect(kids[-3:] == ['pod_daily', 'pod_shelf', 'pod_pad'] and kids[:-3] == [f'pod_row{i}' for i in range(len(pod_pages.MENU.rows))],
-           f'the rows, then the Daily Mix section, the shelf (below the last row), the spacer is last ({kids[:3]}..{kids[-3:]})')
+    expect(kids[-4:] == ['pod_daily', 'pod_shelf', 'pod_favshelf', 'pod_pad'] and kids[:-4] == [f'pod_row{i}' for i in range(len(pod_pages.MENU.rows))],
+           f'the rows, then the Daily Mix section, the shelf (below the last row), the Favorite Albums shelf, the spacer is last ({kids[:3]}..{kids[-4:]})')
     sh = sv_n.find('pod_shelf')
     expect(sh.type == 'view' and (sh.x, sh.y, sh.w, sh.h) == (0, 0, O['SH_W'], SH_H3) and sh.get('visible') == 'false' and sh.get('sensitive') == 'false'
            and sh.get('style:normal:bg_color') == '#000000', 'pod_shelf is a 310 x 182 view after the rows, hidden and insensitive in the asset, black')

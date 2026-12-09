@@ -91,8 +91,42 @@ headings in this order, each only when it has albums: **Members**, **Albums**, *
   notes Next Album as the page does.
 
 A record label's albums (`albums_open_label`) use the unscoped page on a filtered copy of the
-library list: [labels](labels.md#labels-page). Its header adds the label folder's logo and about
-text under the large title ([labels](labels.md#label-folder)).
+library list: [labels](labels.md#labels-page). It is a list whatever view is saved, with a count
+line and Play / Shuffle under the large title ([label page](labels.md#label-page)), then the label
+folder's logo and about text ([labels](labels.md#label-folder)).
+
+An Onpu shelf's albums (`albums_open_shelf`, [shelves](shelves.md#shelf-page)) use the same
+page on a filtered copy of the library list, in the shelf's order whatever the saved sort, in the
+last-used view. Under the large title: a count line (with "N albums aren't on this card" when some
+are missing) and Play alone (no Shuffle, no Cover Flow, no A-Z rail); its "..." card offers the
+views only. Play is `al_play_albums`, album by album. An album tap makes the shelf the Next Albums
+source. The page holds the shelves (`sh_acquire`) and finds the shelf again by name on every
+re-read.
+
+The Unheard page (`albums_open_unheard`, the menu's Unheard row, [unheard](unheard.md))
+uses the same page on the library rows whose album is unheard, waiting longest first whatever the
+saved sort, in the last-used view. Under the large title "Unheard": the count line, no pills, no
+Cover Flow, no A-Z rail; its "..." card offers the views only. None: "Nothing unheard." under the
+title. Each read (open, foreground, Back) runs `uh_update` then `uh_list` and keeps only the keys;
+a row matches by `uh_key` of its album, and an unheard title with no library row is left out (and
+not counted). The page holds the view (`lg_acquire`) while open and calls `uh_free` on close. The
+Back stack keeps the Unheard flag. With the kill switch the page opens empty and reads nothing.
+
+An album page's label tap calls `albums_show_label(name, album window)`. With our library page
+open (any view: all albums, an artist, another label) the single window swaps in place (`al_show`):
+the view shown is pushed, the label's albums are shown as `albums_open_label` shows them (title, no
+Search row, Cover Flow hidden and insensitive, the list mode), the window is restacked over the
+album page (`window_manager_switch_to`) and the album page closes. Back returns to the pushed view
+where it was scrolled. The same label (ASCII case aside) pushes nothing; only the album page
+closes. The restack's own foreground, delivered inside `window_manager_switch_to`, does not read
+the list again (`al.fresh`, cleared after the call: a restack without one leaves the next
+foreground to read). With no page open
+it is `albums_open_label`. A source's page cannot share its window with the label page: it lets
+its state go and closes, then `albums_open_label` opens over the album page (the closed window's
+destroy, bound with that window, leaves the new page alone). `al_show` sets everything that differs by view:
+the labels table hold and folder, pills (bound once; their place and Play's width), name header
+and circle, Cover Flow, the "..." icon and small title end, the card's rows and Search slot, the
+sort, the mode (a label's list, else the saved view), the list and its library rows.
 
 An album page's label tap calls `albums_show_label(name, album window)`. With our library page
 open (any view: all albums, an artist, another label) the single window swaps in place (`al_show`):
@@ -147,7 +181,7 @@ header without it. The library page keeps the large title.
 | Large title | `al_title`, first child of `view_grid`: 32 px white at x 12, 296 wide, `SG_TITLE_H` 52 px high, insensitive; "Albums", or the artist's name. It scrolls with the content, so every row, cell and hit test starts `AL_TOP` (= `SG_TITLE_H`) down; `al_coff()` (offset less 52) is what paint, loader and `al_first` use. A touch on it opens nothing. A mode switch keeps the first album at the top |
 | Small title | `label_title` in the navbar, hidden at rest; shown from `SG_COLLAPSE` 46 (`m1_title_gone`; 132 under a source artist's circle, 36 under a header without one) from the scroll_view's `EVT_SCROLL`, with `img_nb_fade` while the offset is above 0. Without scroll events it stays shown |
 | Artist line | the album's artist ([labels](labels.md#album-artist) `lb_album_artist`): a local page holds the labels table from open to destroy; a source's page shows the row's artist |
-| Grid | two 144 px covers, 12 px margins, 8 px column gap; 190 px cells on a 200 px pitch; album 18 px white, artist 15 px grey, one ellipsized line each; corners 8 px blended into the page colour (`m1_under`) |
+| Grid | two 144 px covers, 12 px margins, 8 px column gap; 210 px cells on a 220 px pitch; album 18 px white wrapped (`pw_wrap`) to at most two lines 20 px apart, the second ellipsized; artist 15 px grey, one ellipsized line under the title; a one-line title leaves the reserved line empty; corners 8 px blended into the page colour (`m1_under`) |
 | List | 64 px rows, 52 px covers at (10, 6), text from x 74 to x 278 (`LIST_TEXT_W_CHEV`), title 21 px, artist 18 px; hairline to x 310 (`LIST_HAIR_END`); grey chevron at x 288 (`LIST_CHEV_X`) marks that a row opens a page; corners 4 px in the bitmap alpha |
 | Navbar | Back, small title (x 58 to 168), one glass capsule: Cover Flow 168, "..." 214, Now Playing 260 (46 / 46 / 60 px). No Search button (it is the card's first row). A library source without Cover Flow (`LS_CAP_COVERFLOW`) hides 168, the "..." takes the left cap at 214 and the title runs to 214; without `LS_CAP_SEARCH` the card has sorts and Grid / List only |
 | Mode file | `/mnt/data/m1plus/albums-view`: 1 grid, 0 list; otherwise `ALBUMS_DEFAULT_GRID` |
@@ -233,11 +267,14 @@ Genres / Composers ([artists](artists.md)), Songs ([songs](songs.md)), [folders]
 [playlists](playlists.md).
 
 **This page's card** (`btn_more`, x 214): an Apple-style grouped menu on the card's own glass
-(`vs_glass7`, `mod_icons.GLASS_VIEWSORT`). Full-window scrim `#00000082` (a tap closes it), right
-edge 311, top y 52, seven 50 px rows, pressed 6 % white.
+(`vs_glass8`, `mod_icons.GLASS_VIEWSORT8`). Full-window scrim `#00000082` (a tap closes it), right
+edge 311, top y 52, eight 50 px rows, pressed 6 % white.
 
 1. **Search Albums** (slot 6, glyph `pod_ic_vssearch`): closes the card, then
    `search_open_in(SEARCH_ALBUMS)` ([search](search.md)), the library search if that will not open.
+   **Favorites** (slot 7, `VS_SELECT`; glyph `pod_ic_vsfav`, filled `pod_ic_vsfaved` while on)
+   shows only the favourite albums (`albums-show`, [favalbums](favalbums.md#albums-show-filter)).
+   It appears on the library page only, never on an artist, label or source page.
 2. **View**: Grid, List (glyphs `pod_ic_vsgrid` / `pod_ic_vslist`), tick on the current view; a tap on
    the other switches.
 3. **Sort**: Title, Artist, Recently Added, Year, a tick on the current one with its direction line
@@ -246,7 +283,7 @@ edge 311, top y 52, seven 50 px rows, pressed 6 % white.
 Hairlines (13 % white) sit between groups only. The tick column is x 14 on every row; a card of
 action rows only (nothing tickable) has none, and `vs_fit` moves glyphs to x 14 and labels to x 42.
 The card is as wide as its widest label from its own x plus 16 px, 206 (`VS_CARD_MIN`) to 292,
-measured again at every open. Strings: `Search Albums`, `Title`, `Grid`, `List`, `A–Z`, `Z–A`,
+measured again at every open. Strings: `Search Albums`, `Favorites`, `Title`, `Grid`, `List`, `A–Z`, `Z–A`,
 `Newest First`, `Oldest First` (13 languages in `tools/pod_i18n.py`).
 
 **Order and direction.** A sort row saves `albums-sort` (`cc_sort_mode_set(mode, rev)`, **atomic; a
@@ -319,7 +356,7 @@ of its row count.
   0 must stay. `vs_offer(v, mask)` changes the mask later and repacks an open card. A row not
   offered is hidden and insensitive. The hairline under the first group sits under the last of it and
   hides when nothing follows.
-- Glass is height-specific (`VS_GLASS_FMT`: `vs_glass1`..`vs_glass7`, `mod_icons.GLASS_VIEWSORT*`);
+- Glass is height-specific (`VS_GLASS_FMT`: `vs_glass1`..`vs_glass8`, `mod_icons.GLASS_VIEWSORT*`);
   another height needs its own picture.
 - A page keeps its sort and direction (`vs_menu(on, sort, rev, list)`) and its handler reverses the
   ticked row. `vs_dated(v, mask)` picks which sort rows read Newest First / Oldest First (default

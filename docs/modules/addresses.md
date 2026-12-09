@@ -57,7 +57,7 @@ Other hook sites (call-site words and two-word stubs):
 
 hciplayer (`$gp` `0xb16750`, payload `0xe10000`): equalizer `af_info` `0x893808` (open slot
 `0x89381c`), rate gates `0x42ce34` / `0x42fa78`, `mcl-seteq` flag parse `0x42cd1c`, gains
-`0xb10df4`, `mpctx` `0xaf9e30` (`audio_out` at +8, its `get_delay` at +0x1c: `playing_audio_pts` `0x4300f4`); see `PINS` in `tools/mod_player.py`. On demo's side:
+`0xb10df4`, `mpctx` `0xaf9e30`; see `PINS` in `tools/mod_player.py`. On demo's side:
 `set_equalizer_value` `0x4d851c`, `equalizer_flag` `0xa05ac2`, `equalizer_mode` `0x97cb00`.
 
 ## Stock functions and data the payload calls
@@ -76,8 +76,6 @@ hciplayer (`$gp` `0xb16750`, payload `0xe10000`): equalizer `af_info` `0x893808`
 | `widget_invalidate_force` / `widget_invalidate` | `0x6691d0` / `0x668d9c` | non-NULL `rect_t` is x, y, w, h in the widget's coordinates |
 | `playpause_quick_click` / `next_quick_click` / `prev_quick_click` | `0x4cd150` / `0x4ccf00` / `0x4cccb0` | the quick-click handlers; next and prev ignore a click within 1 s of the last |
 | `mclGetPlayStatus` | `0x5d3640` | 2 = playing, 3 = paused |
-| `get_playtime` | `0x4e02e4` | seconds; compared with each lyric row's `lrc_time` |
-| `mclLoadExLyric` | `0x5d41e4` | no arguments: clears the lyric deque, reads the play position's `.lrc` (tail call `0x5d3670`); stock follows it with `force_refreshflag` = 1 (`0x537cbc`) |
 | `loadAlbumdetailList(class, album record)` | `0x4eea98` | `0xf003` -> `0xff10`, `0xff01` -> `0xff11`, `0xff02` -> `0xff14` |
 | `system_bar` (data) | `0xa06f90` | the status bar window |
 | `backlight_status` (data) | `0x97cae4` | 1 once the framebuffer is on; page timers use it to defer visual work |
@@ -92,8 +90,7 @@ hciplayer (`$gp` `0xb16750`, payload `0xe10000`): equalizer `af_info` `0x893808`
 | `songerinfoflag` | `0xa04737` | set by Look up artist; cleared by `album_page`'s window handler `0x522c64` |
 | More sheet handlers | `0x4795cc` (Look up album), `0x4793ac` (Look up artist) | binder `0x478b44`; `patch/playmore.c` replaces the album one |
 
-Pins by page: `LYRICS_PINS` (`scroll_lrc` `0x751c3c`, `lrc_time` `0x751c80`, the online timer
-`0x537fec` and the lyric deque `*0xa062e8`), `IDLE_PINS`, `TAPE_PINS`, `PLAYLIST_PINS`
+Pins by page: `COVERMODE_PINS`, `TITLEFACE_PINS`, `INVALIDATE_PINS`, `PLAYLIST_PINS`
 (`createPlayListItem` `0x4eeca8`, `getPlayListMaxId` `0x4ee184`, `checkPlayListExist` `0x4ee1a8`,
 `addPlayList` `0x4ee1cc`, `nagvation_title` `0xa0533c`, `navigation_status` `0xa05a24`, `*pdeq_playlist`
 `0xa045d0`), `SHUFFLE_PINS`, `NEXTALBUM_PINS`, `TSDOWN_PINS`, `LOCKSCREEN_PINS`, `RADIO_PINS`,
@@ -217,7 +214,7 @@ jump tables `0x74b7b0` (`0xf003..0xf00b`) and `0x74b7d4` (`0xff01..0xff14`); any
 | Name | Address | Use |
 |---|---|---|
 | `loadLocalClassList(cls)` | `0x4ee504` (size `0x3d4`) | jump tables `0x74c5b8` (`0xf002..0xf00b`) and `0x74c5e0` (`0xff01..0xff24`) |
-| the tail | `0x4ee638`..`0x4ee684` | `deque_assign` call at `0x4ee650` is hook 29 |
+| the tail | `0x4ee638`..`0x4ee684` | `deque_assign` call at `0x4ee650` is hook 28 |
 | destinations | `0xa045d8` (`pdeq_showlist`), `0xa045d0` (`pdeq_playlist`), `0xa05fb4` | `LCL_PINS`, `LCL_TABLES` |
 | libcstl `deque_swap` | lib `0x3ac1c` | the layout proof (`CSTL_SWAP`); the allocator has no pool or state |
 
@@ -286,7 +283,7 @@ prologues pinned in `PINYIN_PINS`.
 
 | Name | Address | Use |
 |---|---|---|
-| stock pages the rows open | `0x748f1c` `systemset/wifi_page`, `0x748f00` `bluetooth_page`, `0x748ab4` `display_page`, `0x748a34` `language_page`, `0x7474d4` `equalizer_page` | plain `navigator_to`; hub row thunks `0x4b1440` (hook 21) / `0x4b1408` (hook 32), the Settings list's row handler (shared call `0x4ad830`) |
+| stock pages the rows open | `0x748f1c` `systemset/wifi_page`, `0x748f00` `bluetooth_page`, `0x748ab4` `display_page`, `0x748a34` `language_page`, `0x7474d4` `equalizer_page` | plain `navigator_to`; hub row thunks `0x4b1440` (hook 21) / `0x4b1408` (hook 31), the Settings list's row handler (shared call `0x4ad830`) |
 | About values | model `0x747718`, firmware `0x74773c`, `product_sncode` `0xa0553c`, `wifi_mac` `0xa061a8`, card floats `0xa03e74` / `0xa03e70`, `getDiskMemoryInfo` `0x5b30e0`, `networkGetConnectStatus` `0x5d7cac`, `networkGetIPAddr` `0x5d753c` | stock About walk `0x4a1240..0x4a170c` |
 | `get_equalizer_preset_name` | `0x49daec` | preset key table `0x97c7a0` |
 | EQ switch handler | `0x49d750` | flips `equalizer_flag`, saves `[PLAYSET] EQFLAG` |

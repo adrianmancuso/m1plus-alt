@@ -38,12 +38,11 @@ def album_view(s):
     grey = (0xAA,) * 3; top = O['SG_PILL_Y']                    # where the pills would begin: no pills above an album grid
     for i, (album, artist, ci) in enumerate(ALBUMS):
         x = O['GRID_MARGIN'] + i % 2 * (O['GRID_COVER'] + O['GRID_GAP'])
-        y = top + i // 2 * (O['GRID_COVER'] + 46 + O['GRID_ROW_GAP'])
+        y = top + i // 2 * (O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_TITLE_LINE'] + O['GRID_SUB_H'] + O['GRID_ROW_GAP'])
         if y >= WIN - NAV: continue
         tall.alpha_composite(PI.rounded(PI.sample_cover(PI.ALBUMS[ci][2], O['GRID_COVER']), O['GRID_R']), (x, y))
-        ty = y + O['GRID_COVER'] + O['GRID_TITLE_GAP']
-        s.text(tall, x, ty + O['GRID_TITLE_H'] / 2, s.clip(album, 18, O['GRID_COVER']), 18)
-        s.text(tall, x, ty + O['GRID_TITLE_H'] + O['GRID_SUB_H'] / 2, s.clip(artist, 15, O['GRID_COVER']), 15, grey)
+        sy = PI.grid_title2(s, tall, x, y + O['GRID_COVER'] + O['GRID_TITLE_GAP'], album, 0, tall.height)   # the two-line album (patch/grid.c)
+        s.text(tall, x, sy + O['GRID_SUB_H'] / 2, s.clip(artist, 15, O['GRID_COVER']), 15, grey)
     im = Image.new('RGBA', (W, WIN), (0, 0, 0, 255)); im.alpha_composite(tall, (0, NAV))
     navbar(s, im, [('pod_nav_search', 168), ('pod_nav_moremid', 214)])
     return im

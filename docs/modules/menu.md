@@ -18,12 +18,13 @@ Both use stock `list_view > scroll_view` with `scroll_bar_m`, 52 px `list_item` 
 stock row theme. The asset contains one row per `ITEMS` entry, then Extras. Never hard-code the
 row count: Pod, Podcasts, Search, Radio, Audiobooks and Labels are items too. Item ids are frozen (`ITEM_IDS`, asserted at build): `home-menu` stores them, so a new item is appended, never inserted, removed or reordered.
 
-Default shown IDs are `12345`: Cover Flow, Albums, Artists, Songs and Playlists. Extras is
-always visible and last. Later items are hidden by default and live in Extras:
+Default shown IDs are `12345j`: Cover Flow, Albums, Artists, Songs, Playlists and Settings (one
+tap from Home). A saved `home-menu` keeps its own items. Extras is always visible and last. Later
+items, but Settings, are hidden by default and live in Extras:
 
 | ID | Char | Item |
 |---|---|---|
-| 18 | `j` | Settings (stays reachable from the Extras navbar; cannot be off) |
+| 18 | `j` | Settings (shown by default; stays reachable from the Extras navbar; cannot be off) |
 | 19 | `k` | Pod |
 | 20 | `l` | Podcasts |
 | 21 | `m` | Search (the library search page, else the stock `search_page`; Library group) |
@@ -31,6 +32,8 @@ always visible and last. Later items are hidden by default and live in Extras:
 | 23 | `o` | Subsonic (Streaming group; [subsonic](subsonic.md)) |
 | 24 | `p` | Audiobooks ([audiobooks](audiobooks.md); Library group after Podcasts) |
 | 25 | `q` | Labels ([labels](labels.md#labels-page); Library group after Composers) |
+| 26 | `r` | Shelves ([shelves](shelves.md); Library group after Labels; hidden by default) |
+| 27 | `s` | Unheard ([unheard](unheard.md); `ACT_ALBUMS` with `AL_UNHEARD`; Library group after Shelves; hidden by default) |
 
 Their actions and pages are defined once in `pod_pages.py`.
 
@@ -40,14 +43,14 @@ place when a page returns to the foreground. The scroll bar and hit tests follow
 
 ## Home content
 
-Child order is shown rows, Daily Mix section, Recently Played shelf, hidden rows, spacer.
-`menu_daily` and `menu_shelf` share `mn_section` to show/resize/hide their section and arrange
+Child order is shown rows, Daily Mix section, Recently Played shelf, Favorite Albums shelf, hidden
+rows, spacer. `menu_daily`, `menu_shelf` and `menu_favshelf` share `mn_section` to show/resize/hide their section and arrange
 again without losing scroll position. A hidden section contributes no height.
 
 The mini player is the window's last child: hidden/insensitive `pod_minibar`, at (8, 384),
 304 × 56. A queued track shows it and the 64 px `pod_pad` spacer, letting the final list item
 scroll above the floating pill. Details: [mini player](minibar.md), [Daily Mix](dailymix.md),
-[Recently Played](recent.md) and the [cover build line](homecover.md).
+[Recently Played](recent.md), [Favourite Albums](favalbums.md) and the [cover build line](homecover.md).
 
 ## Saved menu
 

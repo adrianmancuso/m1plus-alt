@@ -41,7 +41,10 @@
 #include "viewsort.h"
 #include "entries.h"
 #include "labels.h"
+#include "listens.h"
 #include "albums.h"
+#include "utf8.h"
+#include "favalbums.h"
 #include "artsplit.h"
 
 #define ROW LIST_ROW_H
@@ -56,6 +59,8 @@ static struct {
     void *win, *view, *sv, *status;
     void *back, *np, *btn_select, *btn_selall, *btn_add, *btn_del, *btn_cancel, *btn_play, *btn_shuffle;
     void *btn_more; /* a source's page: the "..." (Select's place on the library's), opening the card below */
+    /* a library album's Favourite Albums star (patch/favalbums.c); NULL: none (Unknown Album, a source, an asset without it) */
+    void *btn_fav;
     vs_t vs; /* the shared "..." card with one row, Download Album (a source's page only) */
     void *st_num, *st_title; /* hidden labels whose styles are the number's and the title's */
     void *
@@ -63,11 +68,16 @@ static struct {
     void *
         foot; /* the footer under the last row (ab_foot, a label of the content view): "13 tracks, 49 minutes", hidden while the duration is unknown */
     void *hname, *hartist, *hmeta; /* the header's labels */
-    void *hlabel; /* ab_label (optional): the record label after the meta line's text, in the accent */
+    void *hlabel; /* ab_label (optional): the record label on its own line under the artist, in the accent */
     char lb[LB_MAX]; /* that label (the first track's, lb_path), "" for none: the line is today's, no tap */
     int lbheld; /* the labels table is acquired (the stock library's page) */
     char aa[LB_ALBUM_ARTIST]; /* the artist line's album artist (ab_line) */
     int down_lb; /* a press began on the meta line while it names a label */
+    void *
+        hheard; /* ab_heard (optional): "Heard 3 times . last Nov 12" under the year and count (patch/listens.c's view) */
+    int lgheld,
+        lgon; /* the view is acquired (the stock library's page); lgon: it was read (the card mounted, the kill switch off) */
+    int heard_y; /* the heard line's y (under the label line or the count line) */
     char an[LB_NAMES + AB_NAMES]; /* the artist line's names (ab_artist_ranges), each ended by a NUL */
     struct {
         unsigned short off; /* its name in an */
@@ -101,6 +111,7 @@ static struct {
     unsigned dur; /* the album's total seconds when every track's length is known, else 0 */
     unsigned tone; /* the window's colour as 0x00BBGGRR once tinted */
     int tinted;
+    int shuf; /* the Shuffle disc is shown (ps_shufbtn, read as the page opens): 0 hides it and centres Play alone */
     int fg; /* 1 from the page's start and EVT_WINDOW_TO_FG, 0 after EVT_WINDOW_TO_BG */
     int barok; /* both window events are registered: the status bar may be tinted */
     int bar; /* the status bar's bg_color is ours and must go back to black */
@@ -541,6 +552,7 @@ static void ab_cp_arm(void) { ls_cover_poll(&ab.cp, ab.win, ab_cp_ask, ab_cp_spi
 
 static int ab_on_dur(const void *unused);
 static void ab_foot(void);
+static void ab_texts(void);
 
 /* The footer under the last row, its own block at the number column's left edge (AB_NUM_X): "13 tracks, 49 minutes", AB_FOOT_GAP under the last row, only when the duration is
  * known; otherwise hidden and no band is kept. The content grows by AB_FOOT_GAP + AB_FOOT_TEXT_H + AB_FOOT_PAD when it appears; the scroll offset is untouched. */
@@ -558,6 +570,7 @@ static void ab_foot(void) {
     }
     widget_set_visible(ab.foot, ab.count != 0 && ab.dur != 0, 0); /* (never sensitive: the label takes no touch) */
     ab_size();
+    if (ab.dur) ab_texts(); /* (the header's count line gains the length) */
 }
 
 /* The album's total from the table, or its missing tracks queued for the worker. The line is rewritten when the total became known. */
@@ -668,18 +681,22 @@ static int ab_carried(const char *name) {
     return 0;
 }
 
-/* "1959 . 8 tracks" when a track carries a year (the first that does), else "8 tracks". */
+/* "1959 . 8 tracks" when a track carries a year (the first that does), else "8 tracks"; ". 46 min" after it once the album's length is known (dur_short). */
 static void ab_meta(char *out, unsigned size) {
     int year = 0;
     unsigned o = 0, i;
-    char count[48];
+    char count[48], len[48];
     for (i = 0; ab.list && i < ab.count && !year; ++i) {
         year = I(deque_at(ab.list, i), REC_YEAR);
         if (year < 1000 || year > 2999) year = 0;
     }
     m1_fmt(count, sizeof count, TR(ab.count == 1 ? "%d track" : "%d tracks"), (int)ab.count);
     if (year) o = (unsigned)snprintf(out, size, "%d \xc2\xb7 ", year);
-    snprintf(out + o, size - o, "%s", count);
+    o += (unsigned)snprintf(out + o, size - o, "%s", count);
+    if (ab.dur && o < size) {
+        dur_short(len, sizeof len, ab.dur);
+        snprintf(out + o, size - o, " \xc2\xb7 %s", len);
+    }
 }
 
 /* The label's colour: the fill; on a light page (pal_light) a coloured fill at AB_LABEL_DIM % of each channel, since the accent alone keeps 1.0..2.9:1 on the paper (Neutral's
@@ -691,41 +708,81 @@ static unsigned ab_label_color(void) {
     return out;
 }
 
-/* The meta line with the album's record label after it (the first track's, labels.h; the stock library's page only): "1959 . 8 tracks . " in ab_meta, the label in ab_label in the
- * accent (ab_label_color), the pair centred on the line where ab_meta is; a label wider than the room the year and count leave is cut there (the widget's ellipsis). 0 when there is
- * no label to show (none, no table, no ab_label, the tracks not read): the caller puts today's line back. */
+/* The album's record label (the first track's, labels.h; the stock library's page only) on its own line under the artist, in ab_label in the accent (ab_label_color), cut with
+ * the widget's ellipsis; the year and count stay on their line under it. 0 when there is no label to show (none, no table, no ab_label, the tracks not read): the caller moves the
+ * year and count up to the label's line. */
 static int ab_label_line(const char *line) {
-    char head[104];
     const char *l;
-    const unsigned *t;
-    int hw, lw, x;
-    unsigned v[4]; /* value_t: the uint32 at 8 */
+    unsigned v[4], n; /* v: value_t, the uint32 at 8 */
     ab.lb[0] = 0;
     if (!ab.hlabel || !ab.lbheld || ab.wait || !ab.count || !ab.list || !*line) return 0;
     l = lb_path(cc_str(deque_at(ab.list, 0), REC_PATH));
     if (!l || !*l) return 0;
-    snprintf(head, sizeof head, "%s \xc2\xb7 ", line);
-    widget_set_text_utf8(ab.hmeta, head);
+    widget_set_text_utf8(ab.hmeta, line);
+    widget_move(ab.hmeta, AH_TEXT_X, AH_META_Y);
+    widget_resize(ab.hmeta, AH_TEXT_W, AH_META_H);
     widget_set_text_utf8(ab.hlabel, l);
-    t = widget_get_text(ab.hmeta);
-    hw = t ? m1_text_w(ab.hmeta, t) : 0;
-    t = widget_get_text(ab.hlabel);
-    lw = t ? m1_text_w(ab.hlabel, t) : 0;
-    if (hw <= 0 || lw <= 0 || hw >= AH_TEXT_W) return 0;
-    if (lw > AH_TEXT_W - hw) lw = AH_TEXT_W - hw; /* (the label is cut, never the year and count) */
-    x = AH_TEXT_X + (AH_TEXT_W - hw - lw) / 2;
-    widget_move(ab.hmeta, x, AH_META_Y);
-    widget_resize(ab.hmeta, hw, AH_META_H);
-    widget_move(ab.hlabel, x + hw, AH_META_Y);
-    widget_resize(ab.hlabel, lw, AH_META_H);
     memset(v, 0, sizeof v);
     value_set_uint32(v, ab_label_color());
     widget_set_style(ab.hlabel, "normal:text_color", v);
     widget_set_style(ab.hlabel, "focused:text_color", v);
     widget_set_visible(ab.hlabel, 1, 0);
     widget_set_sensitive(ab.hlabel, 0); /* (a tap reaches view_grid: ab_on_down) */
-    snprintf(ab.lb, sizeof ab.lb, "%s", l);
+    n = m1_utf8_cut(l, sizeof ab.lb - 1); /* (whole characters: the label page matches it) */
+    memcpy(ab.lb, l, n);
+    ab.lb[n] = 0;
     return 1;
+}
+
+/* t as "Nov 12" (the translated month key), ", 2025" after it when that is not this year's (the local calendar, as pc_when's). */
+static void ab_when(char *out, unsigned size, unsigned t) {
+    static const char *const mon[12] = {"Jan %d", "Feb %d", "Mar %d", "Apr %d", "May %d", "Jun %d",
+                                        "Jul %d", "Aug %d", "Sep %d", "Oct %d", "Nov %d", "Dec %d"};
+    long lt = (long)t, ln = (long)time((long *)0);
+    const int *p = localtime(&ln);
+    int year_now = p ? p[5] + 1900 : 0, m, d, y;
+    unsigned o;
+    out[0] = 0;
+    if (!(p = localtime(&lt))) return;
+    m = p[4], d = p[3], y = p[5] + 1900;
+    m1_fmt(out, size, TR(mon[m < 0 || m > 11 ? 0 : m]), d);
+    if (y != year_now) {
+        o = strlen(out);
+        m1_fmt(out + o, size - o, TR(", %d"), y);
+    }
+}
+
+/* The heard line at y (patch/listens.c's view, read as the page opened and on each foreground): "Heard 3 times . last Nov 12", "Heard once . last Nov 12" or "Not heard
+ * yet"; grey, insensitive. Hidden (and insensitive) with no view (a source's page, no card, the kill switch, an asset without ab_heard) and for an album marked heard
+ * with no count (Onpu's mark: neither a count nor "not heard" to show). y is kept whatever is shown, so a foreground can show it once the view is there. */
+static void ab_heard_line(int y) {
+    const lg_rec_t *r;
+    char when[48], f[96], text[160], *s;
+    if (!ab.hheard) return;
+    ab.heard_y = y;
+    r = ab.lgheld && ab.lgon && !ab.wait ? lg_find((const char *)ab.ci + CLASSINFO_ALBUM) : (const lg_rec_t *)0;
+    if (!ab.lgheld || !ab.lgon || ab.wait || (r && !r->times && r->mark == 'H')) {
+        m1_show(ab.hheard, 0);
+        return;
+    }
+    if (!r || !r->times) {
+        snprintf(text, sizeof text, "%s", TR("Not heard yet"));
+    } else {
+        ab_when(when, sizeof when, r->last);
+        m1_fmt(f, sizeof f, TR(r->times == 1 ? "Heard once · last %s" : "Heard %d times · last %s"), (int)r->times);
+        for (s = f; *s && !(s[0] == '%' && s[1] == 's'); ++s) {
+        }
+        if (*s) {
+            *s = 0;
+            snprintf(text, sizeof text, "%s%s%s", f, when, s + 2);
+        } else
+            snprintf(text, sizeof text, "%s", f);
+    }
+    widget_set_text_utf8(ab.hheard, text);
+    widget_move(ab.hheard, AH_TEXT_X, y);
+    widget_resize(ab.hheard, AH_TEXT_W, AH_HEARD_H);
+    widget_set_visible(ab.hheard, 1, 0);
+    widget_set_sensitive(ab.hheard, 0); /* (a drag over it scrolls the list) */
 }
 
 static int ab_word(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
@@ -840,11 +897,15 @@ static void ab_texts(void) {
         line[0] = 0; /* (the count is not known yet: not "0 tracks") */
     else
         ab_meta(line, sizeof line);
-    if (ab_label_line(line)) return;
+    if (ab_label_line(line)) {
+        ab_heard_line(AH_HEARD_Y);
+        return;
+    }
     widget_set_text_utf8(ab.hmeta, line);
-    widget_move(ab.hmeta, AH_TEXT_X, AH_META_Y);
+    widget_move(ab.hmeta, AH_TEXT_X, AH_LABEL_Y); /* (no label: the year and count take its line) */
     widget_resize(ab.hmeta, AH_TEXT_W, AH_META_H);
     if (ab.hlabel) m1_show(ab.hlabel, 0);
+    ab_heard_line(AH_META_Y); /* (and the heard line the count's) */
 }
 
 /* The Play pill's text over its picture (cut at the window's edges by the scroll_view's clip, as the picture); the pair is centred by m1_pill_place (patch/common.c). */
@@ -866,7 +927,7 @@ static void ab_size(void) {
 static void ab_pills(int on) {
     if (!ab.src) return;
     m1_show(ab.btn_play, on);
-    m1_show(ab.btn_shuffle, on);
+    m1_show(ab.btn_shuffle, on && ab.shuf);
     widget_set_visible(ab.pill.glyph, on, 0); /* (an insensitive image: taps reach btn_play) */
     if (ab.btn_more) { /* no tracks yet (loading, or none): the "..." keeps its place in the capsule but is dead, its one row (Download Album) has nothing to work on */
         widget_set_sensitive(ab.btn_more, on);
@@ -983,6 +1044,24 @@ static int ab_on_shuffle(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* The star: outline (on 0) or filled. A tap adds the album to the front of the favourites or removes it, saved at once (the album's title and the header's artist);
+ * a save that fails leaves the star as it was. */
+static void ab_fav_icon(int on) {
+    grid_icons(ab.btn_fav, on ? "ah_faved" : "ah_fav", on ? "ah_faved_down" : "ah_fav_down");
+}
+
+static const char *ab_artist(void);
+
+static int ab_on_fav(void *ctx, void *e) {
+    int r;
+    (void)ctx;
+    (void)e;
+    if (!ab.btn_fav || ab.select) return RET_OK;
+    r = favalbums_toggle((const char *)ab.ci + CLASSINFO_ALBUM, ab_artist());
+    if (r >= 0) ab_fav_icon(r);
+    return RET_OK;
+}
+
 /* ---------------------------------------------------------------------------
  * The select mode: the stock album page's controls, as glass (the all / none toggle, Add, Delete, Cancel in place of Back and the capsule)
  */
@@ -1007,7 +1086,8 @@ static void ab_select(int on) {
     m1_show(ab.btn_del, on);
     m1_show(ab.btn_cancel, on);
     widget_set_sensitive(ab.btn_play, !on); /* the header's buttons stay, dead */
-    widget_set_sensitive(ab.btn_shuffle, !on);
+    widget_set_sensitive(ab.btn_shuffle, !on && ab.shuf);
+    if (ab.btn_fav) widget_set_sensitive(ab.btn_fav, !on);
     ab_selall_icon();
     ab_retext();
     ab_size();
@@ -1116,16 +1196,17 @@ static void ab_on_hold(int row) {
     if (ab.view && !ab.select && (unsigned)row < ab.count) ab_open_menu(row);
 }
 
-/* The press or release is on the meta line's band (under the artist, over the pills; the whole width) while the line names a label, out of select mode. */
+/* The press or release is on the label's band (under the artist, over the pills, right of the cover: the label's and the count's lines, 46 px) while the header names a label,
+ * out of select mode. */
 static int ab_on_label(void *e) {
     int pt[2];
     if (!ab.lb[0] || ab.select) return 0;
     grid_ev_local(ab.view, e, pt);
-    return pt[1] >= AH_ARTIST_Y + AH_ARTIST_H && pt[1] < AH_BTN_Y;
+    return pt[0] >= AH_ART_X + AH_ART && pt[1] >= AH_ARTIST_Y + AH_ARTIST_H && pt[1] < AH_BTN_Y;
 }
 
-/* The artist line's target under the press or release (its band between the title and the meta line, the line's width), + 1; 0 none or in select mode. The text is centred while it fits,
- * else it starts at the line's left less the label's scroll ("xoffset"). */
+/* The artist line's target under the press or release (its band between the title and the meta line, the line's width), + 1; 0 none or in select mode. The text starts
+ * at the line's left (the compact header's lines are left-aligned), less the label's scroll ("xoffset") once it does not fit. */
 static int ab_on_artist(void *e) {
     int pt[2], x, j;
     if (!ab.nar || ab.select) return 0;
@@ -1133,8 +1214,7 @@ static int ab_on_artist(void *e) {
     if (pt[1] < AH_TITLE_Y + AH_TITLE_H || pt[1] >= AH_ARTIST_Y + AH_ARTIST_H || pt[0] < AH_TEXT_X ||
         pt[0] >= AH_TEXT_X + AH_TEXT_W)
         return 0;
-    x = pt[0] - (ab.atw <= AH_TEXT_W ? AH_TEXT_X + (AH_TEXT_W - ab.atw) / 2
-                                     : AH_TEXT_X - widget_get_prop_int(ab.hartist, "xoffset", 0));
+    x = pt[0] - (ab.atw <= AH_TEXT_W ? AH_TEXT_X : AH_TEXT_X - widget_get_prop_int(ab.hartist, "xoffset", 0));
     for (j = 0; j < ab.nar; ++j)
         if (x >= ab.ar[j].lo && x < ab.ar[j].hi) return j + 1;
     return 0;
@@ -1239,6 +1319,13 @@ static int ab_on_fg(void *ctx, void *e) {
     if (!ab.view || !ab.g.tiles) return RET_OK;
     ab.fg = 1;
     ab_bar_apply();
+    /* (another page may have changed the list) */
+    if (ab.btn_fav) ab_fav_icon(favalbums_has((const char *)ab.ci + CLASSINFO_ALBUM));
+    if (ab.lgheld) { /* (a play since may have made it heard, the card may be back: read again only when a file moved) */
+        ab.lgon = !home_off() && m1_card_mounted();
+        if (ab.lgon) lg_view();
+        if (ab.heard_y) ab_heard_line(ab.heard_y);
+    }
     if (ab.picker) { /* back from the stock playlist picker: its title and class put back, the add done (it changed the records it added), select mode over */
         ab.picker = 0;
         *(int *)G_CLASS_TYPE = ab.cls;
@@ -1268,6 +1355,7 @@ static int ab_on_destroy(void *ctx, void *e) {
     ab_build_end();
     if (ab.lheld) dur_release();
     if (ab.lbheld) lb_release();
+    if (ab.lgheld) lg_release();
     na_page_close();
     ab_bar_black();
     grid_free(&ab.g);
@@ -1287,11 +1375,13 @@ static int ab_on_destroy(void *ctx, void *e) {
  * it did not open and nothing is left of it (the caller opens the stock page): the tracks' query replaced the stock list, so the caller loads its album list again first. */
 static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
     unsigned key;
-    int fresh;
+    int fresh, star, px;
     void *copy = (void *)0;
     char apath[AB_PATH];
     if (ab.win || !row || (!src && I(row, REC_ID) == ID_ALL_SONGS))
         return -1; /* (a source's synthetic ids reach -2 too) */
+    /* the star: a library album that is not Unknown Album (read before the query replaces the list) */
+    star = !src && I(row, REC_ID) != -1;
     key = cc_album_key(row);
     if (src) { /* the page keeps its own copy of the row: it is the scope of every read of the tracks */
         copy = so_row_deque(row);
@@ -1340,6 +1430,7 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
     ab.hartist = widget_lookup(ab.win, "ab_artist", 1);
     ab.hmeta = widget_lookup(ab.win, "ab_meta", 1);
     ab.hlabel = widget_lookup(ab.win, "ab_label", 1); /* (optional: without it the line is today's) */
+    ab.hheard = widget_lookup(ab.win, "ab_heard", 1); /* (optional: without it no heard line) */
     ab.foot = widget_lookup(ab.win, "ab_foot", 1);
     ab.spin = widget_lookup(ab.win, "ab_spin", 1); /* (optional) */
     ab.pill.glyph = widget_lookup(ab.win, "ab_glyph", 1);
@@ -1359,6 +1450,13 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
         lb_acquire();
         ab.lbheld = 1;
     }
+    if (!src &&
+        ab.hheard) { /* the listening view for the heard line, read here (never in paint) and held with the page */
+        lg_acquire();
+        ab.lgheld = 1;
+        ab.lgon = !home_off() && m1_card_mounted();
+        if (ab.lgon) lg_view();
+    }
     ab.barok = widget_on(ab.win, EVT_WINDOW_TO_FG, ab_on_fg, (void *)0) &&
                widget_on(ab.win, EVT_WINDOW_TO_BG, ab_on_bg, (void *)0);
     m1_make_marks(ab.win, ab.mark); /* all or none */
@@ -1369,7 +1467,22 @@ static int ab_open(const lib_src_t *src, unsigned cls, void *row) {
     widget_on(ab.view, EVT_POINTER_MOVE, ab_on_move, (void *)0);
     widget_on(ab.view, EVT_POINTER_ABORT, ab_on_abort, (void *)0);
     widget_on(ab.view, EVT_AFTER_PAINT, ab_on_paint, (void *)0);
-    m1_pill_place(&ab.pill, AH_BTN_Y);
+    ab.shuf = ps_shufbtn();
+    px = ab.shuf ? AH_PLAY_X : AH_PLAY_SOLO_X;
+    if (star && ab.ci[CLASSINFO_ALBUM])
+        ab.btn_fav = m1_bind(ab.win, "btn_fav", ab_on_fav, (void *)0); /* (optional) */
+    else
+        m1_show(widget_lookup(ab.win, "btn_fav", 1), 0);
+    if (ab.btn_fav) { /* the row rebalanced: Shuffle, Play and the star (Play and the star alone) */
+        px = ab.shuf ? AH_FAV_PLAY_X : AH_FAV_SOLO_PLAY_X;
+        if (ab.shuf) widget_move(ab.btn_shuffle, AH_FAV_SHUF_X, AH_BTN_Y);
+        widget_move(ab.btn_fav, ab.shuf ? AH_FAV_X : AH_FAV_SOLO_X, AH_BTN_Y);
+        m1_show(ab.btn_fav, 1);
+        ab_fav_icon(favalbums_has((const char *)ab.ci + CLASSINFO_ALBUM));
+    }
+    if (!ab.shuf) m1_show(ab.btn_shuffle, 0);
+    if (px != AH_PLAY_X) widget_move(ab.btn_play, px, AH_BTN_Y);
+    m1_pill_place(&ab.pill, px, AH_BTN_Y);
     if (src) { /* (no select mode on a source's page yet: the "..." takes Select's place) */
         m1_show(ab.btn_select, 0);
         m1_show(ab.btn_more, 1);

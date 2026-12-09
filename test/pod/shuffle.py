@@ -491,13 +491,31 @@ def apple_tests(ctx):
     m = np_machine(RA, True)
     m.call(0x53b5fc, a0=m.win, count=900000000)
     expect(not flag_on(m) and m.mode == RA and next(c[2] for c in m.calls if c[0] == 'widget_use_style') == STYLES[RA], 'Shuffle plus Repeat all (set from the Queue page): the button shows Shuffle; its next step is Repeat all with Shuffle off')
+    # Settings > Playback > Shuffle Buttons off ("0"): the cycle skips the Shuffle step; a flag left on shows Shuffle and its next step is Repeat all with the flag off
+    SHUFBTN = '/mnt/data/m1plus/playback-shuffle-pills'
+    m = np_machine(OR, False); m.fs[SHUFBTN] = b'0\n'
+    seen = []
+    for _ in range(4):
+        m.call(0x53b5fc, a0=m.win, count=900000000)
+        seen.append((next(c[2] for c in m.calls if c[0] == 'widget_use_style'), flag_on(m), m.mode))
+    expect(seen == [(STYLES[RO], False, RO), (STYLES[RA], False, RA), (STYLES[OR], False, OR), (STYLES[RO], False, RO)],
+           f'Shuffle Buttons off: List play, Repeat one, Repeat all, List play; the flag never turns on ({seen})')
+    m = np_machine(OR, True); m.fs[SHUFBTN] = b'0'
+    expect(style(m) == STYLES[SH], 'a flag left on when the buttons were hidden still shows Shuffle')
+    m.call(0x53b5fc, a0=m.win, count=900000000)
+    expect(not flag_on(m) and m.mode == RA, 'and its next step is Repeat all, the flag off')
+    m = np_machine(RO, False); m.fs[SHUFBTN] = b'1\n'
+    m.call(0x53b5fc, a0=m.win, count=900000000)
+    expect(flag_on(m) and m.mode == OR, 'Shuffle Buttons on ("1"): Repeat one steps to Shuffle as before')
 
     # 46. The hooks and display sites in the build: pinned words, the jal to sh_display_mode, the prologue jumps.
     stock_demo = stock_demo_bytes()
     built = built_demo_bytes()
     w = lambda b, a: struct.unpack_from('<I', b, pod.fileoff(b, a))[0]
     sites = {a for a, _ in pod.MODE_SITES}
-    expect(len(sites) == 19 and all(w(stock_demo, a) == 0x0320f809 and w(built, a) == pod.jal(PSYMS['sh_display_mode'], a) for a in sites), 'the 19 display sites: stock `jalr mclGetPlayMode` became `jal sh_display_mode`')
+    click = pod.MODE_CLICK_SITE
+    expect(len(sites) == 19 and click in sites and all(w(stock_demo, a) == 0x0320f809 and w(built, a) == pod.jal(PSYMS['sh_click_mode' if a == click else 'sh_display_mode'], a) for a in sites),
+           'the 19 display sites: stock `jalr mclGetPlayMode` became `jal sh_display_mode`; Now Playing\'s mode click handler (0x53b62c) `jal sh_click_mode`')
     cs = pod.CLEAR_SITE
     expect(all(w(stock_demo, a) == old and (a in sites or a == cs or w(built, a) == old) for a, old, _ in pod.SHUFFLE_PINS), 'every pinned word is stock\'s in the stock demo and unchanged in the build (but the sites)')
     expect(w(stock_demo, cs) == 0x0320f809 and w(stock_demo, cs + 4) == 0x8c440000 and w(built, cs) == pod.jal(PSYMS['sh_clear_queue'], cs) and w(built, cs + 4) == 0x8c440000 and w(built, cs - 4) == w(stock_demo, cs - 4)
@@ -508,7 +526,7 @@ def apple_tests(ctx):
         gp = struct.unpack_from('<4I', open(os.path.join(BUILD, 'patch.bin'), 'rb').read(), PSYMS[tr] - pod.BASE)
         expect(gp == (0x3c1c0000 | pod.GP >> 16, 0x379c0000 | pod.GP & 0xffff, pod.j(at + 12), 0), f'{tr}: restores $gp and resumes at the 4th instruction')
     expect(MANIFEST['hook_setmode'] == {'addr': pod.SETMODE, 'target': PSYMS['sh_set_mode']} and MANIFEST['hook_loadplaylist'] == {'addr': pod.LOADPL, 'target': PSYMS['sh_load_playlist']}
-           and MANIFEST['hook_display_mode']['target'] == PSYMS['sh_display_mode'], 'the manifest records the hooks')
+           and MANIFEST['hook_display_mode']['target'] == PSYMS['sh_display_mode'] and MANIFEST['hook_display_mode']['click'] == {'addr': click, 'target': PSYMS['sh_click_mode']}, 'the manifest records the hooks')
 
     # 47. Shuffle off needs no memory: the records go back by following the cycles of the saved order.
     for n, pos in ((12, 3), (40, 0), (40, 39), (2, 0), (3, 1)):

@@ -8,8 +8,6 @@ coasting must stop it and press nothing. The fix is one data word in AWTK's inpu
 hook: nothing of the stock text is overwritten, and it runs only for touches inside a `scroll_view`.
 That covers every stock list (`list_view > scroll_view > list_item`: Songs, the queue, Folders,
 Artists, our menu and settings lists) and the Albums grid / list. Cover Flow has its own touch layer.
-Our lyrics view has no slidable axis, so this does nothing there; its own listeners handle it
-([lyrics](lyrics.md)).
 
 ## The stock paths
 
@@ -46,8 +44,13 @@ The scroll_view vtable's before-children slot (zero in stock) is set to `m1plus_
 - **UP after a late drag** (pressed, not dragged, released at least 10 px from the press along a
   slidable axis): send the same abort the stock MOVE path sends, before the rows see the UP. The row
   drops its press and the release is no click; the fling is unchanged.
-- MOVE, key and wheel events: two compares and out. Only slidable axes count, so a horizontal drag
-  in a vertical list (a slider in a settings row) is not aborted.
+- **The MOVE that starts a drag** (pressed, not dragged, at least 10 px from the press along a
+  slidable axis): add the distance so far to the saved offsets (`xoffset_save`, `yoffset_save`).
+  Stock marks the drag on that MOVE without scrolling, then scrolls by the whole distance from the
+  press, so the list jumped 10 to 30 px (more when a drag starts on a coasting list). Now it moves
+  from where the drag began, with the finger.
+- Other MOVEs, key and wheel events: a few compares and out. Only slidable axes count, so a
+  horizontal drag in a vertical list (a slider in a settings row) is not aborted.
 
 ## Safety
 
@@ -55,8 +58,8 @@ The scroll_view vtable's before-children slot (zero in stock) is set to `m1plus_
   field accesses) must all match or the build refuses, and the slot must be zero.
 - The hook runs on the UI thread in the input path only: never at boot, in paint or in a timer. No
   allocation, no log, no syscall on the hot path.
-- The kill switch (`home_off()`, both files) is read once, the first time a late-drag UP or a DOWN
-  on a coasting list needs it, and the hook is then a no-op for the session. Creating the file
+- The kill switch (`home_off()`, both files) is read once, the first time a drag start, a
+  late-drag UP or a DOWN on a coasting list needs it, and the hook is then a no-op for the session. Creating the file
   mid-session takes effect at the next start.
 
 ## Limits
@@ -65,5 +68,5 @@ The scroll_view vtable's before-children slot (zero in stock) is set to `m1plus_
   scrolled to the playing song) stops it and is not a tap; tap again.
 - A swipe starting on a button inside a row (the Main Menu's up arrow) is aborted like any swipe. A
   plain tap on that button still clicks it.
-- The abort threshold is the stock 10 px. Scrolling on the first MOVE (the other half of the "not
-  following" feeling) is a separate change.
+- The abort threshold is the stock 10 px. The distance up to it is not scrolled: the list starts
+  moving only once the drag is recognised.

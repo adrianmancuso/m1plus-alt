@@ -24,21 +24,11 @@ BIGCOVER_PINS = (   # (address, stock word, what it proves)
     (0x4d10c8, 0x0320f809, 'page-init dispatcher: jalr strcmp(name, "bigcover_page")'), (0x4d10cc, 0x24a59f50, 'its delay slot: a1 = "bigcover_page"'),
     (0x4d10d8, 0x8f99b5b8, 'page-init dispatcher: lw t9, GOT bigcover_page_init'), (0x4d10e0, 0x0320f809, 'page-init dispatcher: jalr bigcover_page_init(window, ctx)'),
 )
-# The idle view (patch/bigcover.c bc_timed_open, docs/modules/bigcover.md "Idle view", payload hook 24): the timed open's `jalr navigator_to("bigcover_page")` in Now Playing's page timer callback
-# 0x53cf48 becomes `jal bc_timed_open`; the delay slot still loads the name, and everything round it is stock's: the Cover mode byte test, the playing_page window test, the countdown
-# (0x97ccd0: decremented before the call, reset to 20 after it). The Settings row's other stock side is the Cover mode row's handler (on_playsetback_onclick 0x4a0098), whose toggle
-# idle_cover_mode repeats: [SYSSET] COVERMODE saved with write_int_config, the byte 0xa05aa5 stored.
-IDLE_SITE = 0x53d0ec
-IDLE_PINS = (   # (address, stock word, what it proves)
-    (0x53cf48, 0x3c1c004c, 'the timer callback 0x53cf48: PIC prologue (lui gp)'), (0x53cf4c, 0x279c6f88, 'the timer callback: addiu gp'), (0x53cf50, 0x0399e021, 'the timer callback: addu gp, gp, t9'),
+# Idle Display (patch/bigcover.c idle_toggle, docs/modules/bigcover.md): the switch is stock's Cover mode byte 0xa05aa5, which Now Playing's 500 ms timer 0x53cf48 tests before its
+# timed navigator_to("bigcover_page"). The Settings row repeats the Cover mode row's handler (on_playsetback_onclick 0x4a0098): [SYSSET] COVERMODE saved with write_int_config, the byte stored.
+COVERMODE_PINS = (   # (address, stock word, what it proves)
     (0x53d008, 0x8f82ae50, 'the timer callback: lw v0, GOT 0xa05aa5 (Cover mode)'), (0x53d00c, 0x90420000, 'the timer callback: lbu v0, (v0)'), (0x53d010, 0x1040003c, 'the timer callback: beqz v0 (Cover mode off: no timed open)'),
-    (0x53d0bc, 0x8f85a708, 'the timer callback: lw a1, GOT (the string page)'), (0x53d0c4, 0x0320f809, 'the timer callback: jalr strcmp(top window name, "playing_page")'),
-    (0x53d0c8, 0x24a55b14, 'its delay slot: a1 = "playing_page"'), (0x53d0cc, 0x1440000c, 'bnez v0: the timed open only with Now Playing on top'),
-    (0x53d0d4, 0x8e22ccd0, 'the countdown: lw v0, 0x97ccd0'), (0x53d0d8, 0x2442ffff, 'addiu v0, v0, -1'), (0x53d0dc, 0x14400008, 'bnez: not yet'), (0x53d0e0, 0xae22ccd0, 'sw v0, countdown (in the branch delay slot)'),
-    (0x53d0e4, 0x8f848020, 'the timed open: lw a0, GOT (the string page)'), (0x53d0e8, 0x8f99a704, 'the timed open: lw t9, GOT navigator_to'),
-    (IDLE_SITE, 0x0320f809, 'the timed open: jalr navigator_to'), (0x53d0f0, 0x24849f50, 'its delay slot: a0 = "bigcover_page"'),
-    (0x53d0f4, 0x24020014, 'addiu v0, zero, 20: the countdown restarts'), (0x53d0f8, 0x8fbc0010, 'lw gp, 0x10(sp): stock restores $gp after the call'), (0x53d0fc, 0xae22ccd0, 'sw v0, countdown'),
-    # Cover mode's own row (on_playsetback_onclick's case, 0x4a0098): the byte is flipped, saved as [SYSSET] COVERMODE with write_int_config and stored; the Settings row does the same and saves first
+    (0x53d0e8, 0x8f99a704, 'the timed open: lw t9, GOT navigator_to'), (0x53d0ec, 0x0320f809, 'the timed open: jalr navigator_to'), (0x53d0f0, 0x24849f50, 'its delay slot: a0 = "bigcover_page"'),
     (0x4a0098, 0x8f92ae50, 'cover mode row: lw s2, GOT 0xa05aa5'), (0x4a00ac, 0x92440000, 'cover mode row: lbu a0, (s2)'), (0x4a00b0, 0x24c6745c, 'cover mode row: a2 = "COVERMODE"'),
     (0x4a00b4, 0x24a54540, 'cover mode row: a1 = "SYSSET"'), (0x4a00bc, 0x38840001, 'cover mode row: xori a0, a0, 1'), (0x4a00c0, 0x0320f809, 'cover mode row: jalr write_int_config'),
     (0x4a00c4, 0xa2440000, 'cover mode row: sb a0, (s2) in the delay slot (the byte is stored)'),
@@ -452,8 +442,8 @@ IPOD_PINS = (   # (address, stock word, what it proves)
     (0x66389c, 0xae110040, 'timer_modify: sw s1, 0x40(s0): the timer\'s duration'),
 )
 WIFIHUB_SITE = 0x4b1460   # the Wi-Fi row of the All System Settings hub: its jalr navigator_to("systemset/wifi_page") becomes jal wifi_hub_open (patch/wifipage.c, docs/modules/payload.md hook 21)
-BTHUB_SITE = 0x4b1428   # the Bluetooth row of the All System Settings hub: its jalr navigator_to("systemset/bluetooth_page") becomes jal bt_hub_open (patch/btpage.c, docs/modules/payload.md hook 32)
-# The stock Tidal > Search page's T9 (patch/tidalkb.c, docs/modules/tidalkb.md, payload hook 27): the bind callback 0x4c1f3c of tidal_tidal_serach_page_init calls edit_set_focus(search_edit, 1) at 0x4c2088
+BTHUB_SITE = 0x4b1428   # the Bluetooth row of the All System Settings hub: its jalr navigator_to("systemset/bluetooth_page") becomes jal bt_hub_open (patch/btpage.c, docs/modules/payload.md hook 31)
+# The stock Tidal > Search page's T9 (patch/tidalkb.c, docs/modules/tidalkb.md, payload hook 26): the bind callback 0x4c1f3c of tidal_tidal_serach_page_init calls edit_set_focus(search_edit, 1) at 0x4c2088
 # (lw t9 GOT @0x4c2080, a1 = 1 @0x4c2084, delay slot move a0, s0 @0x4c208c); that jalr becomes jal tidal_kb_focus. Stock's search routine 0x4c4740 (called by the IM action handler 0x4c4990 with the window's widget) is
 # called by the payload with the edit. Stock facts the design stands on are pinned too: widget_dispatch running the emitter unless on_event answers RET_STOP (a view has no on_event), the list_item's click, and the history row click writing the keyword into search_edit.
 TIDALKB_SITE = 0x4c2088
@@ -505,7 +495,7 @@ SETTINGS_PINS = (   # (address, stock word, what it proves)
     (0x4b1440, 0x3c1c0055, 'the Wi-Fi hub row thunk prologue'), (0x4b1444, 0x279c2a90, 'the Wi-Fi hub row thunk prologue'), (0x4b1448, 0x0399e021, 'the Wi-Fi hub row thunk prologue'),
     (0x4b1450, 0x8f848020, 'the Wi-Fi hub row: lw a0, GOT page 0x750000'), (0x4b1454, 0x8f99a704, 'the Wi-Fi hub row: lw t9, GOT navigator_to'),
     (WIFIHUB_SITE, 0x0320f809, 'the Wi-Fi hub row (0x4b1440): jalr navigator_to'), (0x4b1464, 0x24848f1c, 'its delay slot: a0 = "systemset/wifi_page"'), (0x4b1468, 0x00001025, 'the Wi-Fi hub row: move v0, zero (the result is not used)'),
-    # the Bluetooth hub row's thunk @0x4b1408 (payload hook 32): its jalr navigator_to @0x4b1428 becomes jal bt_hub_open; the thunk's prologue, GOT loads, delay slot and return value are stock's
+    # the Bluetooth hub row's thunk @0x4b1408 (payload hook 31): its jalr navigator_to @0x4b1428 becomes jal bt_hub_open; the thunk's prologue, GOT loads, delay slot and return value are stock's
     (0x4b1408, 0x3c1c0055, 'the Bluetooth hub row thunk prologue'), (0x4b140c, 0x279c2ac8, 'the Bluetooth hub row thunk prologue'), (0x4b1410, 0x0399e021, 'the Bluetooth hub row thunk prologue'),
     (0x4b1418, 0x8f848020, 'the Bluetooth hub row: lw a0, GOT page 0x750000'), (0x4b141c, 0x8f99a704, 'the Bluetooth hub row: lw t9, GOT navigator_to'),
     (BTHUB_SITE, 0x0320f809, 'the Bluetooth hub row (0x4b1408): jalr navigator_to'), (0x4b142c, 0x24848f00, 'its delay slot: a0 = "systemset/bluetooth_page"'), (0x4b1430, 0x00001025, 'the Bluetooth hub row: move v0, zero (the result is not used)'),
@@ -635,42 +625,15 @@ COVER_PINS = (   # (address, stock word, what it proves): stock's cover extracti
     (0x7585f0, 0x646c6f66, '"folder.png"'), (0x7585f4, 0x702e7265, '"folder.png"'), (0x7585f8, 0x0000676e, '"folder.png"'),
     (0x758bf0, 0x65766f63, '"cover.png"'), (0x758bf4, 0x6e702e72, '"cover.png"'), (0x758bf8, 0x00000067, '"cover.png"'),
 )
-TAPE_PINS = (   # (address, stock word, what it proves): the Tape page invalidates a rectangle of its view (patch/tape.c tp_flush)
+INVALIDATE_PINS = (   # (address, stock word, what it proves): the iPod page invalidates a rectangle of its view (patch/ipod.c ip_redraw_pane)
     (0x6691f0, 0x1000feea, 'widget_invalidate_force: b widget_invalidate (0x668d9c) with the rectangle it was given (a1 untouched)'),
     (0x668de4, 0x14a00011, 'widget_invalidate: bnez a1: a rectangle that is given is used as it is, in the widget\'s own coordinates (NULL: 0, 0, w, h)'),
     (0x668e14, 0x24060010, 'widget_invalidate: the rectangle is 16 bytes (rect_init, copied with memcpy 0x10): four 32 bit words x, y, w, h'),
 )
-LYRICS_PINS = (   # (address, stock word, what it proves): the stock lyric rows patch/lyrics.c reads (docs/modules/lyrics.md)
-    (0x4e02e4, 0x3c1c0052, 'get_playtime prologue'), (0x4e02e8, 0x279c3bec, 'get_playtime prologue'), (0x4e02ec, 0x0399e021, 'get_playtime prologue'),
-    (0x751c3c, 0x6f726373, 'the string "scroll_lrc" (the list the stock timers fill)'), (0x751c40, 0x6c5f6c6c, '"scroll_lrc"'), (0x751c44, 0x00006372, '"scroll_lrc"'),
-    (0x751c80, 0x5f63726c, 'the string "lrc_time" (the int property of every lyric row)'), (0x751c84, 0x656d6974, '"lrc_time"'),
-    (0x5384bc, 0x24451c80, 'the online row builder 0x537fec: widget_set_prop(row, "lrc_time", time)'),
-    (0x538654, 0x26941c80, 'the online lyric timer 0x537fec: s4 = "lrc_time", the property it reads from each row'),
-    (0x5385cc, 0x0320f809, 'the online lyric timer: jalr mclGetPlayStatus'), (0x5385e0, 0x0320f809, 'the online lyric timer: jalr get_playtime when the status is not 1 (stopped is time 0)'),
-    (0x5386a8, 0x0320f809, 'the online lyric timer: jalr widget_get_prop(row, "lrc_time")'),
-    (0x536e3c, 0x90626d30, 'the stock lyric row click handler 0x536e1c: lbu v0, 0x6d30(v1): it flips the lyric display flag (and refreshes the page), it does not seek'), (0x536e50, 0xa0626d30, 'the row click handler: sb v0, 0x6d30(v1) (in the delay slot of the refresh call)'),
-    (0x4e0544, 0x3c1c0052, 'seek_time prologue (the tap-to-seek call; also pinned by PODCAST_PINS)'),
-    (0x62e9f8, 0x24a5add8, 'label paint (the line_wrap branch): a1 = "spacer" (0x75add8), the style int that sets the row pitch'), (0x62ea04, 0x9615000c, 'label paint: lhu s5, 0xc(canvas) = the font size'),
-    (0x62ea24, 0x02a29821, 'label paint: row pitch s3 = font size + style "spacer" (default 2): LY_LINE_H = LY_FONT + the style\'s spacer'),
-    (0x650ebc, 0x1440ffcf, 'font_manager_get_font: a font name that cannot be loaded is retried with the default font name (the fallback of np_lyric_style when lyrics.ttf is missing); no per-glyph fallback'),
-    (0x66aac0, 0x1040000d, 'widget_use_style: beqz widget_is_window_opened: the style is resolved (widget_update_style) only in an opened window, else only marked: the probe resolves its own (ly_probe_face)'),
-    (0x6667a8, 0x10c00008, 'widget_update_style: beqz on the need_update_style bit: nothing to do once the style is resolved'),
+TITLEFACE_PINS = (   # (address, stock word, what it proves): the bold face of a single-line label (patch/titleface.c) and the window stage patch/wifipage.c relies on
+    (0x650ebc, 0x1440ffcf, 'font_manager_get_font: a font name that cannot be loaded is retried with the default font name (the fallback of title_face when lyrics.ttf is missing); no per-glyph fallback'),
     (0x676bb8, 0x24020002, 'window_base_on_event, EVT_WINDOW_WILL_OPEN: v0 = 2 (WINDOW_STAGE_CREATED) ...'), (0x676bc8, 0xae220094, '... stored as the window\'s stage'),
-    (0x676bd4, 0x0411beff, 'window_base_on_event, EVT_WINDOW_WILL_OPEN: bal widget_update_style_recursive (every widget\'s style resolved, after the window theme is loaded): from stage 2 a measure is in the asked style'),
-    # the idle lyrics page (patch/idlelyrics.c, docs/modules/idlelyrics.md) reads Now Playing's scroll_lrc rows while another window covers it: stock keeps rebuilding them
-    (0x53cf68, 0x8c900024, 'Now Playing\'s 500 ms timer callback 0x53cf48 (player_timer_start 0x53c210): lw s0, 0x24(a0): the window it was registered with'), (0x53cf6c, 0x1200006e, 'the callback: beqz s0, end: only a callback without its window does nothing; no test of the top window before the next call'),
-    (0x53cffc, 0x0411faad, 'the callback: bal show_player_face (0x53bab4) with a1 = 0 on every tick, before the Cover mode / playing_page test (0x53d008..) that only guards the idle countdown'),
-    (0x53bb68, 0x92a20000, 'show_player_face: lbu autochange_refresh (0xa05a62; set by the main loop\'s song change 0x4ce8f8)'), (0x53bb6c, 0x14400006, 'show_player_face: a set autochange_refresh takes the full refresh'),
-    (0x53bb74, 0x92820000, 'show_player_face: lbu force_refreshflag (0xa05a63)'), (0x53bb78, 0x104000e0, 'show_player_face: neither flag set: the light path, no row rebuild'),
-    (0x53bed0, 0x0411f8db, 'show_player_face: bal 0x53a240, the lyric row builder, in the full refresh'), (0x53bee0, 0xa2800000, 'show_player_face: sb zero force_refreshflag after the refresh'), (0x53bee4, 0xa2a00000, 'show_player_face: sb zero autochange_refresh after the refresh'),
-    (0x53a260, 0x24a51c3c, 'the row builder 0x53a240: a1 = "scroll_lrc", looked up recursively in the window it is given (the second lookup is "label_lyricmsg")'),
-    # the Find Cover & Lyrics page reloads the playing track's lyrics after a save (patch/onlineart.c oa_on_save, docs/modules/onlineart.md), as stock does after its own lyric download (a click handler on the UI thread, registered by widget_on(0x10c) @0x536d8c)
-    (0x5d41e4, 0x3c1c0043, 'mclLoadExLyric prologue (1/3): no arguments; it clears the lyric deque under its mutex, then reads the play position\'s .lrc'), (0x5d41e8, 0x279cfcec, 'mclLoadExLyric prologue (2/3)'), (0x5d41ec, 0x0399e021, 'mclLoadExLyric prologue (3/3)'),
-    (0x5d4240, 0x0440000e, 'mclLoadExLyric: bltz the play position: nothing is read for no position (then it tail-calls the loader 0x5d3670)'),
-    (0x5d3670, 0x3c1c0043, 'the .lrc loader 0x5d3670 prologue (1/3): fopen / fread of the file and the deque pushed under the lyric mutex'), (0x5d3674, 0x279c0860, 'the loader prologue (2/3)'), (0x5d3678, 0x0399e021, 'the loader prologue (3/3)'),
-    (0x536d8c, 0x0320f809, 'the click handler\'s registration: jalr widget_on(widget, 0x10c, 0x5377ec): the handler that ...'),
-    (0x537cbc, 0x8f99c220, '... calls mclLoadExLyric after it copies a downloaded lyric file: lw t9, GOT mclLoadExLyric'), (0x537cc0, 0x0320f809, '... jalr mclLoadExLyric()'),
-    (0x537cd0, 0x8f82aa50, '... then lw v0, GOT force_refreshflag (0xa05a63)'), (0x537cd8, 0xa0430000, '... sb 1, force_refreshflag (in the delay slot): the rebuild show_player_face does'),
+    (0x676bd4, 0x0411beff, 'window_base_on_event, EVT_WINDOW_WILL_OPEN: bal widget_update_style_recursive (every widget\'s style resolved, after the window theme is loaded)'),
 )
 QUERY_PINS = (   # (address, stock word, what it proves): the first word after the prologue the trampolines resume at (the frame), and the sqlite3_exec calls that run the SQL
     (0x5ee788, 0x27bdff28, 'toolsQueryDbTable: addiu sp, sp, -0xd8 (the trampoline resumes here)'), (0x5ee7fc, 0x0320f809, 'toolsQueryDbTable: jalr sqlite3_exec(db, sql=a1, cb=a2)'),
@@ -747,7 +710,7 @@ BACKLIGHT_PINS = (
 # (the pull-down's own bar copy and timer) strcpy "LO" instead of the volume number into a buffer (s6) and join the number path at one call, widget_set_text_utf8(label_volume = s7, buffer): `lw t9, GOT` /
 # `move a1, s6` / `jalr t9` / delay slot `move a0, s7`. Each jalr becomes `jal lo_set_text` (the delay slot stays stock's). Both functions set label_volume visible (`jalr widget_set_visible`, a1 = 1, a0 = s7)
 # earlier in the same call, so the hook's hide wins. Not on the boot path (tools/reach.py: the same page-init dispatcher as the battery hook).
-# Play history (patch/sbsrc.c sbs_play_record, docs/modules/payload.md hook 28, docs/modules/subsonic.md "Stock's play history"): on_wm_idle_status (0x4ce7d8) calls add_playrecord (0x4efb08) once per
+# Play history (patch/sbsrc.c sbs_play_record, docs/modules/payload.md hook 27, docs/modules/subsonic.md "Stock's play history"): on_wm_idle_status (0x4ce7d8) calls add_playrecord (0x4efb08) once per
 # track start (mclGetPlayRecord set), its only caller. For a list play type (& 0xf000) that writes the queue record into recentplay and oftenplay of /mnt/data/database.db; a Subsonic stream's record
 # holds the stream address with the login token. The `jalr` becomes `jal sbs_play_record` (the delay slot is a nop, the result is not read): a stream address is not written, everything else is stock's call.
 PLAYREC_SITE = 0x4ce930
@@ -787,7 +750,7 @@ FILETIME_PINS = (   # (address, stock word, what it proves)
     (0x5e4b44, 0x9050ac7c, 'toolsGetFileCreateTime: lbu s0, 0xa0ac7c (the format byte)'), (0x5e4b48, 0x8fa20068, 'toolsGetFileCreateTime: lw v0, st_ctime (sp+0x68)'),
     (0x5e4b58, 0x0070100b, 'toolsGetFileCreateTime: movn v0, v1, s0 (exFAT / NTFS take the access time)'),
 )
-# Library list hand-over (patch/libload.c, docs/modules/payload.md hook 29, docs/modules/libload.md): loadLocalClassList (0x4ee504) runs the class's query into *tools_pdeq_directory ($s0) and ends,
+# Library list hand-over (patch/libload.c, docs/modules/payload.md hook 28, docs/modules/libload.md): loadLocalClassList (0x4ee504) runs the class's query into *tools_pdeq_directory ($s0) and ends,
 # for every class, in one tail at 0x4ee638: deque_clear(*dst); deque_assign(*dst, *tmp); deque_clear(*tmp); return deque_size(*dst), with dst ($s1) = &pdeq_showlist (0x4ee5b8, 0x4ee7a0),
 # &pdeq_playlist (0x4ee634, class 0xf00b) or 0xa05fb4 (0x4ee7c8, the online classes 0xff23 and get_hifi_download_end). deque_assign copies every record and its strings while the query's rows
 # are still held. The prologue becomes `j ll_load` (the old list of a local class is freed before the query); the `jalr deque_assign` becomes `jal ll_assign` (the two deque structs are exchanged,
@@ -850,6 +813,8 @@ MODE_SITES = (   # (the jalr mclGetPlayMode, the lw t9 that loads it)
     (0x47a3fc, 0x47a3f8), (0x47a530, 0x47a51c), (0x49fb90, 0x49fb68), (0x49fd04, 0x49fcf8), (0x49fd58, 0x49fd4c), (0x49fdac, 0x49fda0), (0x49fe04, 0x49fdf4), (0x49fe7c, 0x49fe78),
     (0x4d8720, 0x4d871c), (0x4f014c, 0x4f013c), (0x4f0164, 0x4f0160), (0x4f017c, 0x4f0178), (0x4f09d8, 0x4f09d4), (0x4f0a30, 0x4f0a2c), (0x4f0a50, 0x4f0a4c), (0x50ecf8, 0x50ece8),
     (0x50ee34, 0x50ee30), (0x5398cc, 0x5398c8), (0x53b62c, 0x53b614))
+MODE_CLICK_SITE = 0x53b62c   # one of them: Now Playing's mode click handler (0x53b5fc), which sets the mode after the one it reads; it calls sh_click_mode (Repeat One reads as Shuffle while the Shuffle buttons are hidden)
+assert any(a == MODE_CLICK_SITE for a, _ in MODE_SITES)
 SHUFFLE_PINS = (   # (address, stock word, what it proves)
     (SETMODE + 12, 0x27bdffe0, 'mclSetPlayMode: addiu sp, sp, -0x20 (the trampoline resumes here)'), (0x5d27b0, 0xac44abe0, 'mclSetPlayMode: sw a0, mode word 0xa0abe0'),
     (0x5d27b8, 0x8c45abd0, 'mclSetPlayMode: lw a1, gapless state 0xa0abd0'), (0x5d27bc, 0x14a30013, 'mclSetPlayMode: a state other than 1 skips the preload close'),
@@ -973,7 +938,10 @@ SCROLL_PINS = (
     (0x61072c, 0x0399e021, 'scroll_view_on_event prologue'),
     (0x61083c, 0xa61200a0, 'on_event DOWN: sh 1, 0xa0 (pressed = 1, dragged = 0)'),
     (0x61086c, 0xae020098, 'on_event DOWN: down x'), (0x61087c, 0xae02009c, 'on_event DOWN: down y'),
-    (0x6108c4, 0x920200a0, 'on_event UP: lbu pressed'), (0x610c34, 0xa20200a1, 'on_event MOVE: sb dragged = 1'),
+    (0x6108c4, 0x920200a0, 'on_event UP: lbu pressed'),
+    (0x610878, 0xae0300ac, 'on_event DOWN: xoffset_save = xoffset'), (0x610890, 0xae0200b0, 'on_event DOWN: yoffset_save = yoffset'),
+    (0x610b14, 0x8e160098, 'on_event MOVE: lw down x'), (0x610b18, 0x8e13009c, 'on_event MOVE: lw down y'),
+    (0x610b48, 0x8e0500ac, 'on_event MOVE: lw xoffset_save (x = save - (e.x - down x))'), (0x610b80, 0x8e0500b0, 'on_event MOVE: lw yoffset_save (y = save - (e.y - down y))'), (0x610c34, 0xa20200a1, 'on_event MOVE: sb dragged = 1'),
     (0x610680, 0x90830090, 'is_dragged: xslidable'), (0x610688, 0x90820091, 'is_dragged: yslidable'),
     (0x610694, 0x8c820098, 'is_dragged: down x'), (0x61069c, 0x8c85009c, 'is_dragged: down y'),
     (0x6106cc, 0x90820092, 'is_dragged: snap_to_page'), (0x6106e0, 0x2863000a, 'is_dragged: threshold 10'),

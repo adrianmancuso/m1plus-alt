@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Approximate PIL mock-up of the Now Playing page (ui/playing_page.bin + its page theme); not pixel-exact AWTK.
 
-  preview_nowplaying.py OUT.png LABEL=RAW_DIR[,page=N][,info=cd|hires|dsd|mp3|long][,scroll=PX][,full][,cover=FILE][,tint=RRGGBB][,playing] ...
+  preview_nowplaying.py OUT.png LABEL=RAW_DIR[,page=N][,info=cd|hires|dsd|mp3|long][,scroll=PX][,full][,cover=FILE][,tint=RRGGBB][,playing][,chips=A|B|C][,checked=K][,love=offer|done] ...
 
 RAW_DIR is a tree's rootfs/release/assets/default/raw. Each panel draws a 30 px status bar and the 450 px
 window under it. Styles resolve as on the device: inline style:<state>:<prop>, then the window theme
@@ -10,8 +10,11 @@ window under it. Styles resolve as on the device: inline style:<state>:<prop>, t
 hscroll_label text from margin_left 2 and clipped to its margins); the glyphs themselves are PIL's. App-filled
 values (title, times, cover...) are sample data. The cover is a synthetic gradient, or cover=FILE (drawn at the
 widget's size, and its box average gives the window colour through mod_nowplaying.tone, as patch/nowplaying.c
-does); tint=RRGGBB is a cover's average colour given directly. page=N shows slide page N (0 cover, 1 info; there is no
-lyrics page); scroll=PX shows the info page's content scrolled by that many px, full draws the whole content as a taller panel). The remaining time label is shown in place of the total, as with the hook running.
+does); tint=RRGGBB is a cover's average colour given directly. page=N shows slide page N (0 cover,
+1 info; scroll=PX shows the info page's content scrolled by that many px, full draws the whole content as a taller panel). The remaining time label is shown in place of the total, as with the hook running.
+chips=A|B|C shows the playlist chips with those playlist names as patch/npchips.c lays them out (mod_nowplaying.chip_layout, the built font) under the smaller cover; checked=K
+checks chip K (the song is in that playlist). Without chips the row is hidden and the page is the stock layout (a podcast, a stream, no playlists).
+love=offer|done shows the Love pill first in the row (docs/modules/love.md), the chips after it; with love and no chips the pill shows alone (no "+").
 """
 import argparse, os, sys
 from PIL import Image, ImageDraw, ImageFont
@@ -25,9 +28,7 @@ from mod_nowplaying import tone, tint_alpha, corner_alpha, ART_R, BG
 HSCROLL_MARGIN = 2
 W, BAR, H = 320, 30, 450
 SAMPLE = {'scrlabel_title': 'Money', 'scrlabel_artist': 'Pink Floyd', 'label_album': 'Album: The Dark Side of the Moon',
-          'label_index': '5/10', 'np_elapsed': '1:23', 'np_remaining': '-4:59',
-          # (the information page is drawn by Painter.info_page from INFO)
-          'label_lyricmsg': 'No lyrics'}
+          'label_index': '5/10', 'np_elapsed': '1:23', 'np_remaining': '-4:59'}   # (the information page is drawn by Painter.info_page from INFO)
 # The information page's sample tracks (page=1, info=NAME): what stock writes (the quality line, the lines "Label:value") and the record's title, artist, album
 INFO = {'cd': dict(title='Money', artist='Pink Floyd', album='The Dark Side of the Moon', quality='FLAC|44.1kHz|16bit|1021kbps', genre='Progressive Rock', year='1973', size='48.92MB',
                    location='SD:/Music/Pink Floyd/The Dark Side of the Moon/05 Money.flac', badge=''),
@@ -99,6 +100,9 @@ class Painter:
             ml, mr = (HSCROLL_MARGIN if v is None else int(v) for v in (self.prop(wd, k) for k in ('margin_left', 'margin_right')))
             r = (r[0] + ml, r[1], r[2] - ml - mr, r[3])
             out, layer = layer, Image.new('RGBA', layer.size)
+        elif wd.get('style:normal:margin_left') is not None:   # a label's own margins narrow its text box (the Love pill's room for the heart)
+            ml, mr = (int(wd.get(f'style:normal:{k}') or 0) for k in ('margin_left', 'margin_right'))
+            r = (r[0] + ml, r[1], r[2] - ml - mr, r[3]); full = r   # (not clipped)
         tw = adv(s)
         if tw > r[2] and wd.get('ellipses') == 'true' and wd.get('name') != 'label_album':
             while s and adv(s + '...') > r[2]: s = s[:-1]
@@ -231,9 +235,11 @@ class Painter:
             img = self.image(self.prop(wd, 'icon') or self.prop(wd, 'bg_image'))
             if img: layer.alpha_composite(img, (r[0] + (r[2] - img.width) // 2, r[1] + (r[3] - img.height) // 2))
         elif t in ('label', 'hscroll_label'):
+            bg, rr = self.prop(wd, 'bg_color'), self.prop(wd, 'round_radius')
+            if bg and rr: ImageDraw.Draw(layer).rounded_rectangle([r[0], r[1], r[0] + r[2] - 1, r[1] + r[3] - 1], radius=int(rr), fill=bg)    # a pill (the playlist chips)
             ec = self.prop(wd, 'border_color')
             if ec: ImageDraw.Draw(layer).rectangle([r[0], r[1], r[0] + r[2] - 1, r[1] + r[3] - 1], outline=ec)
-            self.text(layer, r, self.sample.get(name, wd.get('text', '')), wd)
+            self.text(layer, r, self.sample.get(name, wd.get('text', wd.get('tr_text', ''))), wd)
         elif t == 'slider':
             bs = int(wd.get('bar_size', '4')); cy = r[1] + r[3] // 2; d = ImageDraw.Draw(layer)
             fill = r[0] + r[2] * PROGRESS // 100
@@ -253,6 +259,27 @@ class Painter:
         sub = c if t in ('scroll_view', 'slide_view', 'list_view') else clip    # only these clip children in AWTK
         for ch in kids: self.walk(im, ch, r[0], r[1], sub, page, root)
 
+def show_chips(root, p, names, checked, love=None):
+    """patch/npchips.c on the tree: the cover and its shadow small (np_art_small), the row shown, the chips laid out and named (chip_layout), the checked pill's colours.
+    love 'offer' / 'done': the Love pill first (done: the on colours and the filled heart), the chips after it; no names: the pill alone, no "+"."""
+    def find(n): return next(w for w in root.walk() if w.name == n)
+    art, sh, row = find('img_playcover'), find('img_np_shadow'), find('np_chips')
+    art.x, art.w, art.h = MN.CHIP_ART_X, MN.CHIP_ART, MN.CHIP_ART
+    sh.x, sh.y, sh.w, sh.h = MN.CHIP_ART_X - MN.SHADOW_PAD, MN.ART_Y - MN.SHADOW_PAD, MN.SHADOW_S_SIZE, MN.SHADOW_S_SIZE; sh.set('image', 'np_shadow_s')
+    row.set('visible', 'true')
+    laid, plus = MN.chip_layout(names, lambda t: p.stb(MN.CHIP_PX).layout(t)[1] if t else 0, MN.CHIP_LOVE_W + MN.CHIP_GAP if love else 0)
+    if love:
+        lv = find('np_love'); lv.set('visible', 'true')
+        if love == 'done':
+            lv.children[0].set('style:normal:bg_color', MN.CHIP_ON_FILL); lv.children[0].set('style:normal:text_color', MN.CHIP_ON_INK); lv.children[1].set('image', 'np_heart_on')
+    for i in range(MN.CHIP_N):
+        b = find(f'np_chip{i}'); t = b.children[0]
+        if i >= len(laid): b.set('visible', 'false'); continue
+        b.x, b.w = laid[i][0], laid[i][1]; t.w = laid[i][1]; t.set('text', laid[i][2])
+        if i == checked: t.set('style:normal:bg_color', MN.CHIP_ON_FILL); t.set('style:normal:text_color', MN.CHIP_ON_INK)
+    find('np_chip_add').x = plus
+    if not names: find('np_chip_add').set('visible', 'false')
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('out'); ap.add_argument('panels', nargs='+')
@@ -270,6 +297,9 @@ def main():
             if o.startswith('scroll='): p.scroll = int(o[7:])
             if o == 'full': p.full = True
             if o.startswith('tint='): p.tint = tone(*(int(o[5:][k:k + 2], 16) for k in (0, 2, 4)))
+        chips = next((o[6:].split('|') for o in opts if o.startswith('chips=')), None)
+        love = next((o[5:] for o in opts if o.startswith('love=')), None)
+        if chips or love: show_chips(root, p, chips or [], next((int(o[8:]) for o in opts if o.startswith('checked=')), -1), love)
         shots.append((label, p.render(root, page)))
     top, pad = 18, 10
     hmax = max(im.height for _, im in shots)

@@ -12,7 +12,7 @@ Drag a list to scroll; tap a row to open it or play a track.
 | Page | What you can do |
 |---|---|
 | Cover Flow | Drag through albums. Tap a side cover to centre it, then tap it again to open the album. |
-| Albums | Use **…** to switch grid/list or sort by Title, Artist, Recently Added or Year. |
+| Albums | Use **…** to switch grid/list, sort by Title, Artist, Recently Added or Year, or show only **Favorites**. |
 | Artists | Use **…** to switch Artist/Album Artist. Open an artist to play or shuffle their songs. |
 | Songs | Use Search or the A–Z rail. Use **…** to select songs or change the sort order. |
 | Playlists | Open a playlist to play or shuffle it. Use the list-plus button to create, import, export or delete playlists. |
@@ -24,6 +24,13 @@ offers grid/list and album order. A Subsonic server's artists show its own photo
 
 In Albums, Year order groups the list by year and the grid by decade. The list has a decades rail;
 albums without a year appear under Unknown. View and sort choices are remembered.
+
+### Favourite albums
+
+Tap the star beside **Play** on an album page to add the album to your favourites. Tap it again to
+remove it. Your newest favourites appear in **Favorite Albums** on Home, below Recently Played.
+In Albums, **… → Favorites** shows only your favourites; tap it again to show every album.
+Favourites are kept after Update Library. **Reset All Settings** clears them.
 
 ### Repair a playlist
 
@@ -41,11 +48,10 @@ album's cover. Rows without a cached cover keep their icon.
 
 ### Now Playing
 
-- Tap **…** for playback options, **Look up album**, **Look up artist** and **Display Mode**.
-  For display controls, see [Display modes](features-guide.md#display-modes-and-pod).
-- Swipe across the cover for track details, including format, quality and file location. Drag to
+- Tap **…** for playback options, **Look up album** and **Look up artist**.
+- Swipe to the second page for track details, including format, quality and file location. Drag to
   scroll; the page returns to the top when reopened.
-- Open **… → More** for **Sleep Timer** and online [cover and lyrics lookup](features-guide.md#cover-and-lyrics-lookup).
+- Open **… → More** for **Sleep Timer** and online [cover lookup](features-guide.md#find-cover).
 - An amber **LO** in the status bar means Line Out is on.
 
 For Subsonic streams, the lookup options open the server's album and artist. Streaming tracks

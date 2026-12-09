@@ -157,16 +157,16 @@ def menu_page(s, data, home=False):
     return PI.pod_page(s, 'm1plus_menu', 9, home=home, order=names).convert('RGB')
 
 
-def shelf_image(s, albums):
+def shelf_image(s, albums, head='Recently Played'):
     """The Recently Played shelf of ui/m1plus_menu.bin (patch/recent.c) as it shows: the section header (the label pod_sh_head, 20 px white, its text 2 px in from the label),
     then up to SH_TILES cells of the Albums grid (patch/grid.c; geometry from offsets.inc GRID_*) row by row, 2 columns: the cover (rgb, None: the placeholder disc)
     GRID_COVER px square with GRID_R px rounded corners (drawn 4x and reduced), the album (18 px white) and the artist (15 px #AAAAAA) under it, cut with an ellipsis to the
-    cover's width. ceil(albums / 2) rows of covers. tools/pod_ui.py's numbers."""
+    cover's width. ceil(albums / 2) rows of covers. tools/pod_ui.py's numbers. head: the header (the Favorite Albums shelf, patch/favalbums.c, is its twin)."""
     import pod_ui as U
     k = 4
     rows = (len(albums[:U.SH_TILES]) + U.GRID_COLS - 1) // U.GRID_COLS
     im = Image.new('RGBA', (U.SH_W, U.SH_H(rows)), (0, 0, 0, 255))
-    s.text(im, U.SH_HEAD_X + 2, U.SH_HEAD_TOP + U.SH_HEAD_H / 2, s.clip('Recently Played', U.SH_HEAD_PX, U.SH_HEAD_W - 4), U.SH_HEAD_PX)
+    s.text(im, U.SH_HEAD_X + 2, U.SH_HEAD_TOP + U.SH_HEAD_H / 2, s.clip(head, U.SH_HEAD_PX, U.SH_HEAD_W - 4), U.SH_HEAD_PX)
     grey = tuple(int(U.SH_SUB_RGB[i:i + 2], 16) for i in (1, 3, 5))
     for i, (album, artist, rgb) in enumerate(albums[:U.SH_TILES]):
         x = U.GRID_MARGIN + i % U.GRID_COLS * (U.GRID_COVER + U.GRID_GAP)
@@ -184,7 +184,7 @@ def shelf_image(s, albums):
 SHELF_ALBUMS = [('Kind of Blue', 'Miles Davis', (70, 110, 190)), ('Music Has the Right to Children', 'Boards of Canada', None), ('Homogenic', 'Björk', (190, 90, 120)),
                 ('Dummy', 'Portishead', (150, 120, 70)), ('Kid A', 'Radiohead', (60, 140, 150)), ('Mezzanine', 'Massive Attack', (110, 90, 130))]
 
-def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf=None, daily=None):
+def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf=None, daily=None, love=None):
     """The menu as the Home instance with the mini player bar (patch/minibar.c) for a playing track: the list runs to the window bottom,
     scrolled by `scroll` px (the default menu is 6 rows and MB_PAD of padding: shorter than the 430 px, nothing to scroll), under the translucent glass pill
     (the tree's own mb_glass.png composited as the device blends it), the cover (rgb: its colour, None: the placeholder disc) with rounded
@@ -207,7 +207,7 @@ def minibar_page(s, title, artist, rgb, playing=True, scroll=0, blur=True, shelf
         im.paste(content.crop((0, scroll, 320, scroll + 430)), (0, 10))
     import preview_minibar
     art = PI.sample_cover(rgb, U.MB_ART)
-    preview_minibar.draw(im, U.MB_X, U.MB_Y, s.img, lambda im_, x, cy, t, px, col=None: s.text(im_, x, cy, t, px, col) if col else s.text(im_, x, cy, t, px), s.clip, title, artist, art, playing, blur)   # shared with the lock screen's mini layout
+    preview_minibar.draw(im, U.MB_X, U.MB_Y, s.img, lambda im_, x, cy, t, px, col=None: s.text(im_, x, cy, t, px, col) if col else s.text(im_, x, cy, t, px), s.clip, title, artist, art, playing, blur, love)   # shared with the lock screen's mini layout
     return im.convert('RGB')
 
 def extras_page(s, data):
@@ -309,6 +309,9 @@ def main():
     bar3 = minibar_page(s, 'Blue in Green (Remastered, Mono Version)', 'Miles Davis', (70, 110, 190), scroll=0, blur=False)
     bar2 = minibar_page(s, 'Gloomy Sunday', 'Billie Holiday', None, playing=False, scroll=0)
     bar_args = ('Blue in Green (Remastered, Mono Version)', 'Miles Davis', (70, 110, 190))
+    love_offer, love_done = minibar_page(s, *bar_args, love='offer'), minibar_page(s, *bar_args, love='done')   # the Love pill (docs/modules/love.md)
+    for name, panel_im in (('minibar-love-offer', love_offer), ('minibar-love-done', love_done)):
+        panel_im.save(os.path.join(os.path.dirname(os.path.abspath(out)), name + '.png'))
     sh6top = minibar_page(s, *bar_args, shelf=(SHELF_ALBUMS,), scroll=0)
     sh6 = minibar_page(s, *bar_args, shelf=(SHELF_ALBUMS,), scroll=None)
     sh5 = minibar_page(s, *bar_args, shelf=(SHELF_ALBUMS[:5],), scroll=None)
@@ -353,6 +356,7 @@ def main():
     pad, lab = 12, 20
     cols = [('Home page 1', home), ('Home page 3: the M1+ Music icon', home3), ('M1+ Music menu as Home (no top bar)', menu),
             ('Mini player bar: playing, long title', bar1), ('Mini player bar: paused, no cover', bar2), ('Mini player bar: backdrop blur off', bar3),
+            ('Mini player bar: the Love pill offered', love_offer), ('Mini player bar: Love done', love_done),
             ('Home menu with the Recently Played shelf below the rows (list at the top)', sh6top), ('Scrolled to the end: the shelf above the bar, 6 albums (one with no cache file)', sh6), ('Scrolled to the end: 5 albums', sh5), ('Scrolled to the end: 3 albums', sh3),
             ('Scrolled to the end: 1 album', sh1),
             ('Settings page', sett), ('Settings > Library', cfset), ('Settings > Home Screen', homeset),('Shuffle page', shuf),
@@ -368,7 +372,7 @@ def main():
             ("An artist's albums: list mode", PI.albums_list(s, pressed=-1, artist=True).convert('RGB')),
             ('Albums: grid scrolled past the large title (the small title in the navbar)', PI.albums_grid(s, scroll=120).convert('RGB')),
             ('Albums: list scrolled past the large title (the small title in the navbar)', PI.albums_list(s, scroll=120).convert('RGB')),
-            ('Albums: the "..." card (Search Albums first; Grid and Artist ticked, A–Z)', PI.albums_card(s).convert('RGB')),
+            ('Albums: the "..." card (Search Albums and Favorites first; Grid and Artist ticked, A–Z)', PI.albums_card(s).convert('RGB')),
             ('Albums: the "..." card over the list (List and Recently Added ticked, Oldest First)', PI.albums_card(s, list_mode=True, current=2, rev=True).convert('RGB')),
             ('Albums, one artist: the "..." card (no Artist row, 288 px; Title ticked)', PI.albums_card(s, current=0, scoped=True).convert('RGB')),
             ('Playlists: a 2x2 mosaic of each playlist\'s albums (4, 2, 3, 1, 0 and 7 albums)', PI.playlists_grid(s).convert('RGB')),

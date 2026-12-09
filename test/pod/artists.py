@@ -965,7 +965,7 @@ def scoped_albums_tests(ctx):
     expect = ctx.expect
     open_ = PSYMS['artists_open']
     ROWH, RGAP = O['LIST_ROW_H'], O['GRID_ROW_GAP']
-    CELL_PITCH = O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_SUB_H'] + RGAP   # the grid's row pitch (patch/grid.h)
+    CELL_PITCH = O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_TITLE_LINE'] + O['GRID_SUB_H'] + RGAP   # the two-line grid's row pitch (patch/grid.h GRID_PITCH2)
     def block(m): return O['AL_HEAD_END'] - O['PH_SHIFT'] + (0 if m.fs.get('/mnt/data/m1plus/albums-view') == b'1\n' else RGAP)   # the name and pills block above the rows (the header without a circle; a list's first row is RGAP under it; the grid's gap is its own)
 
     def content(m): return [c[3] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.view][-1] - block(m)   # (the rows' height: the block above them is not counted)
@@ -1169,10 +1169,10 @@ def scoped_sort_tests(ctx):
     expect(all(m.props.get((m.widgets['vs_card'], f'style:{st}:bg_image')) == 'vs_glass5' for st in ('normal', 'pressed', 'over')), 'the card is drawn in the 250 px, five-row glass')
     expect([c[2:] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.widgets['vs_card']][-1][1] == 250, 'the card is 250 px high')
     expect([vis(m, f'vs_tick{i}')[0] for i in range(4)] == [1, 0, 0, 0], 'the saved Artist (the default) shows as Title: Title is ticked')
-    # the library page keeps four sorts, the 350 px card and the asset's own seven-row glass
+    # the library page keeps four sorts and adds the Favorites row: eight rows, the eight-row glass
     ml = scoped_machine(); ml.call(PSYMS['albums_open'], count=20000000); ml.calls = []; ml.click('btn_more')
-    expect(all(vis(ml, f'vs_item{i}') == (1, 1) for i in range(7)) and [c[2:] for c in ml.calls if c[0] == 'widget_resize' and c[1] == ml.widgets['vs_card']][-1][1] == 350
-           and ml.props.get((ml.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass7', 'the library page keeps its seven rows on the 350 px card, in the seven-row glass')
+    expect(all(vis(ml, f'vs_item{i}') == (1, 1) for i in range(8)) and ml.props.get((ml.widgets['vs_card'], 'style:normal:bg_image')) == 'vs_glass8',
+           'the library page keeps its rows and the Favorites row, in the eight-row glass')
     # each saved order on the scoped page: the list, the tick, the stock row a tap opens
     for k, order in SCOPED_ORDERS.items():
         m = scoped_machine(f'{k}\n'.encode()); m.call(PSYMS['ar_open'], a0=0, count=40000000)
@@ -1257,7 +1257,7 @@ def scoped_pills_tests(ctx):
     """An artist's albums page (docs/modules/albums.md "Artist page"): Play and Shuffle pills under the large title, the albums' years as their grey line."""
     expect = ctx.expect
     ROWH, RGAP, END = O['LIST_ROW_H'], O['GRID_ROW_GAP'], O['AL_HEAD_END'] - O['PH_SHIFT']   # END: the artist header's block (no circle)
-    PITCH = O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_SUB_H'] + RGAP
+    PITCH = O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_TITLE_LINE'] + O['GRID_SUB_H'] + RGAP
     expect(O['AL_PILLS_END'] == O['SG_PILL_Y'] + O['SG_PILL_H'] == END and O['AL_HEAD_END'] == O['AL_HEAD_PILL_Y'] + O['SG_PILL_H'] and O['AL_PLAY_W'] == 145 and O['AL_SHUFFLE_W'] == 145 and O['AL_PLAY_X'] == 10 and O['AL_SHUFFLE_X'] == 165 and O['AL_SHUFFLE_X'] - (O['AL_PLAY_X'] + O['AL_PLAY_W']) == 10, 'the pill block ends where the Songs page\'s pills do (52 + 40) and, under a source artist\'s circle, 148 + 40; the page\'s Play and Shuffle pills are 145 wide, Play at x 10 and Shuffle at x 165 (a 10 px gap)')
     # the asset: two hidden pills in the content view after the large title, the Songs page's look; Play 145 wide at x 10, Shuffle 145 wide at x 165
     tree = awtk_ui.parse(open(os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui/m1plus_albums.bin'), 'rb').read())
@@ -1854,7 +1854,7 @@ def scoped_head_tests(ctx):
     import awtk_ui
     expect = ctx.expect
     END, RGAP, ROWH, SH = O['AL_HEAD_END'], O['GRID_ROW_GAP'], O['LIST_ROW_H'], O['PH_SHIFT']
-    PITCH = O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_SUB_H'] + RGAP
+    PITCH = O['GRID_COVER'] + O['GRID_TITLE_GAP'] + O['GRID_TITLE_H'] + O['GRID_TITLE_LINE'] + O['GRID_SUB_H'] + RGAP
     CY, CD = O['AL_PHOTO_Y'], O['AL_PHOTO_D']
     NX, NY, NH = O['PH_NAME_X'], O['AL_NAME_Y'], O['PH_NAME_H']
     PY, PX1, PX2 = O['AL_HEAD_PILL_Y'], O['AL_PLAY_X'], O['AL_SHUFFLE_X']
@@ -2943,6 +2943,7 @@ def label_page_tests(ctx):
     expect, P = ctx.expect, pod_pages
     open_, LBF = PSYMS['artists_open'], '/mnt/mmc/.m1plus/labels'
     ROWH = O['LIST_ROW_H']
+    TOPL, FOLDER = O['AL_LB_PILLS_END'] + O['GRID_ROW_GAP'], O['AL_LB_PILLS_END'] + O['AL_LB_GAP']   # a label's list rows start under its count line and pills; its folder AL_LB_GAP under them
     def path(artist, album): return f'/mnt/mmc/{artist}/{album}/1.flac'
     # Bitches Brew and Kind of Blue: Columbia; Pastel Blues: Philips; Jazz Hits: read, no label; a file of no library album: ECM (an entry's label: 1 + its pool index, 0 none)
     rows = [(path('Miles Davis', 'Bitches Brew'), 10, 1), (path('Miles Davis', 'Kind of Blue'), 11, 1), (path('Nina Simone', 'Pastel Blues'), 12, 2),
@@ -2980,15 +2981,15 @@ def label_page_tests(ctx):
     expect(('widget_set_text_utf8', m.widgets['label_title'], 'Columbia') in m.calls, 'the title is the label')
     vh = [c[3] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.view]
     pushed = [c[2] for c in m.calls if c[0] == '_deque_push_back']
-    expect([m.read_cstr(m.word(r + O['REC_ALBUM'])) for r in pushed] == ['Bitches Brew', 'Kind of Blue'] and vh and vh[-1] == O['SG_TITLE_H'] + 2 * O['SG_HDR_H'] + 2 * ROWH,
-           f'the label\'s two albums, in the library order, Jazz Hits (no label) and Pastel Blues (Philips) left out, under their B and K headers ({vh[-1:]}, {O['SG_TITLE_H']}, {O['SG_HDR_H']}, {ROWH})')
+    expect([m.read_cstr(m.word(r + O['REC_ALBUM'])) for r in pushed] == ['Bitches Brew', 'Kind of Blue'] and vh and vh[-1] == TOPL + 2 * O['SG_HDR_H'] + 2 * ROWH,
+           f'the label\'s two albums as a list, in the library order, Jazz Hits (no label) and Pastel Blues (Philips) left out, under their B and K headers ({vh[-1:]}, {TOPL}, {O['SG_HDR_H']}, {ROWH})')
     expect(m.props.get((m.widgets['btn_coverflow'], 'visible')) == 0 and m.props.get((m.widgets['btn_coverflow'], 'sensitive')) == 0,
            'no Cover Flow button (hidden and insensitive)')
     m.click('btn_more')
     expect(vis(m, 'vs_item6') == (0, 0) and vis(m, 'vs_item1') == (1, 1), 'the "..." card has no Search row (hidden and insensitive); the Artist order stays')
     m.call(PSYMS['m1_on_back'], count=200000)
     # the second row (Kind of Blue) opens library row 2 (getAllAlbum: Bitches Brew 0, Jazz Hits 1, Kind of Blue 2, Pastel Blues 3)
-    y = SCREEN_Y0 + O['SG_TITLE_H'] + 2 * O['SG_HDR_H'] + ROWH + 10   # (the window's top, the title block, the two headers, the first row)
+    y = SCREEN_Y0 + TOPL + 2 * O['SG_HDR_H'] + ROWH + 10   # (the window's top, the title block, the count line and pills, the two headers, the first row)
     m.calls = []
     m.touch('down', 100, y, 1000, fn='al_on_down'); calls = list(m.calls)
     m.touch('up', 100, y, 1080, fn='al_on_up', count=40000000); m.calls = calls + m.calls
@@ -3020,18 +3021,18 @@ def label_page_tests(ctx):
         return list(mm.blits), list(mm.texts)
     LOGO, PITCH, GAP = O['AL_LB_LOGO'], O['AL_LB_PITCH'], O['AL_LB_GAP']
     m = with_folder()
-    base = O['SG_TITLE_H'] + 2 * O['SG_HDR_H'] + 2 * ROWH
+    base = TOPL + 2 * O['SG_HDR_H'] + 2 * ROWH
     vh = [c[3] for c in m.calls if c[0] == 'widget_resize' and c[1] == m.view]
     blits, texts = paint(m, 0)
-    logo = [b for b in blits if tuple(b[2]) == (O['SG_TITLE_X'], O['SG_TITLE_H'], LOGO, LOGO)]
-    about = [(t, r) for t, r in texts if r[0] == O['SG_TITLE_X'] and r[2] == O['SG_TITLE_W'] and r[1] >= O['SG_TITLE_H'] + LOGO]
+    logo = [b for b in blits if tuple(b[2]) == (O['SG_TITLE_X'], FOLDER, LOGO, LOGO)]
+    about = [(t, r) for t, r in texts if r[0] == O['SG_TITLE_X'] and r[2] == O['SG_TITLE_W'] and r[1] >= FOLDER + LOGO]
     joined = ' '.join(t.strip() for t, r in about)
-    expect(logo and 'file://' + LD + '/COLUMBIA/logo.png' in m.loads, f'the logo, found in any case, fitted at the title\'s left under it ({blits[:3]})')
-    expect(about and joined.startswith('Founded in 1887. Home of Miles Davis') and about[0][1][1] == O['SG_TITLE_H'] + LOGO + GAP
+    expect(logo and 'file://' + LD + '/COLUMBIA/logo.png' in m.loads, f'the logo, found in any case, fitted at the title\'s left under the pills ({blits[:3]})')
+    expect(about and joined.startswith('Founded in 1887. Home of Miles Davis') and about[0][1][1] == FOLDER + LOGO + GAP
            and all(b[1][1] - a[1][1] == PITCH for a, b in zip(about, about[1:])),
            f'the about text under the logo (the harness measures no width: one line), its newline and double space one space ({about})')
     expect(vh and vh[-1] == base + LOGO + GAP + len(about) * PITCH + GAP, f'the rows move down by the logo and the text ({vh[-1:]}, {base})')
-    blits, texts = paint(m, O['SG_TITLE_H'] + 40)
+    blits, texts = paint(m, FOLDER + 40)
     expect(any(tuple(b[1]) == (0, 40, LOGO, LOGO - 40) for b in blits) and not [t for t, r in texts if r[1] < 0], 'scrolled: the logo cut at the top, no text line drawn above the window')
     m.call(PSYMS['al_on_destroy'], count=2000000)
     expect(any(c[0] == 'bitmap_destroy' for c in m.calls), 'closing frees the logo')
@@ -3041,9 +3042,9 @@ def label_page_tests(ctx):
         vh = [c[3] for c in mm.calls if c[0] == 'widget_resize' and c[1] == mm.view]
         blits, texts = paint(mm, 0)
         if h is None:
-            n = len([t for t, r in texts if r[0] == O['SG_TITLE_X'] and r[2] == O['SG_TITLE_W'] and r[1] >= O['SG_TITLE_H']])
+            n = len([t for t, r in texts if r[0] == O['SG_TITLE_X'] and r[2] == O['SG_TITLE_W'] and r[1] >= FOLDER])
             expect(n == 1 and vh[-1] == base + n * PITCH + GAP and not [b for b in blits if tuple(b[2][2:]) == (LOGO, LOGO)],
-                   f'no logo: the text right under the title ({n}, {vh[-1:]})')
+                   f'no logo: the text right under the pills ({n}, {vh[-1:]})')
         else:
             expect(vh[-1] == base and not [b for b in blits if tuple(b[2][2:]) == (LOGO, LOGO)], 'no folder: the page as before')
 

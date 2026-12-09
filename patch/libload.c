@@ -7,7 +7,7 @@
  * (the stSongInfo copy callback). The old list coexists with the query's rows until the tail clears it; then the query's rows coexist with their copy.
  * On a large library either peak can exhaust memory.
  *
- * Two edits (tools/pod_pins.py LCL_PINS, docs/modules/payload.md hook 29):
+ * Two edits (tools/pod_pins.py LCL_PINS, docs/modules/payload.md hook 28):
  *   ll_load    replaces the prologue (`j ll_load`): for a local class whose destination is the show list (ll_local: the jump tables pinned as LCL_TABLES) the old
  *              list is cleared before the query, then stock's function runs through the trampoline. Stock clears it in the tail anyway; no query reads it (their
  *              arguments are the browsing record's), so only the moment of the free changes.

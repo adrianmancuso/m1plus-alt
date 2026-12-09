@@ -226,7 +226,7 @@ def queue_tests(ctx):
     K_REFRESH, K_PODCASTS, K_ART, K_UPDATE, K_EQ = 1 << 1, 1 << 3 | 1 << 4 | 1 << 8 | 1 << 10, 3 << 5, 1 << 7, 1 << 9
     m = machine(site=server(DATA))
     m.setword(pn_at(0), 1); m.setword(pn_at(KIND), 1)   # a refresh holds the job slot
-    for mask, who in ((K_PODCASTS, 'a search or chart leaving'), (K_ART, 'Find Cover & Lyrics closing'), (K_UPDATE, 'Software Update closing'), (K_EQ, 'AutoEq closing')):
+    for mask, who in ((K_PODCASTS, 'a search or chart leaving'), (K_ART, 'Find Cover closing'), (K_UPDATE, 'Software Update closing'), (K_EQ, 'AutoEq closing')):
         fn(m, 'pn_cancel', a0=mask)
         expect(fn(m, 'pn_cancelling') == 0, f'{who} does not stop a running refresh')
     fn(m, 'pn_cancel', a0=K_REFRESH)

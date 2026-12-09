@@ -13,7 +13,7 @@ from harness import sibling
 
 PCS = sibling('pcsearch')
 PCN, fn, work = PCS.PCN, PCS.fn, PCS.PCN.work
-PN = dict(PCN.PN, CANCELLED=12, CARDFULL=13, NOFEED=16, NOLYRICS=17, OVERLOAD=18, UPCHECK=19, UPBAD=20)
+PN = dict(PCN.PN, CANCELLED=12, CARDFULL=13, NOFEED=16, OVERLOAD=17, UPCHECK=18, UPBAD=19)
 U = dict(IDLE=0, CHECKING=1, CHECKED=2, DOWNLOADING=3, DOWNLOADED=4, FAILED=5)
 REPO = build.REPO
 LATEST = f'https://github.com/{REPO}/releases/latest'

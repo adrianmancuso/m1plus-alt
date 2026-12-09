@@ -3,14 +3,12 @@
  *
  * Copyright (c) 2026 Xin. MIT licence (see LICENSE).
  *
- * The sheet is as high as its page's rows (page 1: PM_PAGE_N = 5 x 50 = 250 px, page 2: PM_PAGE2_N = 6 x 50 = 300 px, the Display Mode page: PM_PAGE_MODE_N = 5 x 50 = 250 px) and sits on the bottom of the screen; the page
+ * The sheet is as high as its page's rows (page 1: PM_PAGE_N = 4 x 50 = 200 px, page 2: PM_PAGE2_N = 6 x 50 = 300 px) and sits on the bottom of the screen; the page
  * above it is dimmed by the asset's own dialog highlight (highlight="default(alpha=..)", the AWTK dialog highlighter the window
  * manager sets up when the dialog opens). The glass is the dialog's first child, an insensitive image (pod_glass) that gets the page's own picture and height
- * (pc_sheet5, pc_sheet6, pc_sheet2): never a crop of a taller one. Page 1 (when it opens): Look up album (listitem4), Look up artist (5), Add to playlist
- * (2), Display Mode (pod_mode: a chevron at its right) and "More" (pod_more, a row the asset adds, hidden until now; a chevron
- * at its right). A tap on Display Mode switches to the Display Mode page: the header row "< Display Mode" (pod_back; a tap returns to page 1), Cassette Mode (pod_tape: it opens the landscape cassette page, patch/tape.c), Vinyl Mode
- * (pod_vinyl: the turntable page, patch/vinyl.c), VU Meter Mode (pod_vu: the needle meters, patch/vupage.c) and Lyrics Mode (pod_lyr: the full-screen lyrics page, patch/idlelyrics.c; dimmed for a track without lyrics).
- * A tap on More switches to page 2: the same header row reading "< More" (a tap returns to page 1), Playback speed (1), Sleep Timer (pod_sleep: a link to the stock Power page), A-B repeat (0), Find Cover & Lyrics (pod_art) and
+ * (pc_sheet4, pc_sheet6, pc_sheet2, pc_sheet1): never a crop of a taller one. Page 1 (when it opens): Look up album (listitem4), Look up artist (5), Add to playlist
+ * (2) and "More" (pod_more, a row the asset adds, hidden until now; a chevron at its right).
+ * A tap on More switches to page 2: the header row "< More" (pod_back; a tap returns to page 1), Playback speed (1), Sleep Timer (pod_sleep: a link to the stock Power page), A-B repeat (0), Find Cover (pod_art) and
  * Delete (6, its label red in the asset). Online search (3) is never shown. A switch only hides one row set and shows the other and sets the sheet to the page's height;
  * there is no slide. A tap above the sheet closes it: that is the stock handler's (pointer y < dialog y), which works unchanged with the new y.
  *
@@ -44,23 +42,15 @@
 #include "coverflow.h"
 #include "entries.h"
 #include "artsplit.h"
-#include "lyrics.h"
 #include "picker.h"
 
-#define PM_ROWS \
-    17 /* listitem0..6, then pod_more, pod_back, pod_tape, pod_vinyl, pod_goep, pod_art, pod_sleep, pod_mode, pod_lyr, pod_vu */
+#define PM_ROWS 12 /* listitem0..6, then pod_more, pod_back, pod_goep, pod_art, pod_sleep */
 #define PM_MORE 7
 #define PM_BACK 8
-#define PM_TAPE 9
-#define PM_VINYL 10
-#define PM_GOEP 11 /* Go to Podcasts: page 1 of a podcast episode */
-#define PM_ART 12
-#define PM_SLEEP 13 /* Sleep Timer: a link to the stock Power page, page 2 */
-#define PM_MODE 14 /* Display Mode: opens the Display Mode page, page 1 */
-#define PM_LYR 15 /* Lyrics Mode: the full-screen lyrics page, the Display Mode page */
-#define PM_VU 16 /* VU Meter Mode: the VU Meter page, the Display Mode page (between Vinyl Mode and Lyrics Mode) */
-#define PM_ART_DIM \
-    100 /* the Find Cover & Lyrics row's opacity (of 255) while the Wi-Fi is off: dimmed, and it takes no tap */
+#define PM_GOEP 9 /* Go to Podcasts: page 1 of a podcast episode */
+#define PM_ART 10
+#define PM_SLEEP 11 /* Sleep Timer: a link to the stock Power page, page 2 */
+#define PM_ART_DIM 100 /* the Find Cover row's opacity (of 255) while the Wi-Fi is off: dimmed, and it takes no tap */
 #define GO_ALBUM 4 /* listitem4, Look up album */
 #define PM_DELETE 6 /* listitem6, Delete song */
 #define PM_ADDPL 2 /* listitem2, Add to playlist */
@@ -70,36 +60,31 @@
 #define PM_ALBUMS_WINDOW "m1plus_albums_page" /* our Albums page's window (tools/pod_pages.py ALBUMS) */
 
 /* what each page shows, top to bottom, as indices into pm.row[]; the sheet is as high as its page's rows (PM_PAGE_N, PM_PAGE2_N) */
-static const unsigned char pm_page[5][PM_PAGE_MAX] = {
-    {4, 5, 2, PM_MODE, PM_MORE}, /* Look up album, Look up artist, Add to playlist, Display Mode, More */
+static const unsigned char pm_page[4][PM_PAGE_MAX] = {
+    {4, 5, 2, PM_MORE}, /* Look up album, Look up artist, Add to playlist, More */
     {PM_BACK, 1, PM_SLEEP, 0, PM_ART,
-     6}, /* the back header, Playback speed, Sleep Timer, A-B repeat, Find Cover & Lyrics, Delete */
+     6}, /* the back header, Playback speed, Sleep Timer, A-B repeat, Find Cover, Delete */
     {PM_GOEP,
      PM_MORE}, /* page 1 of a podcast episode: Go to Podcasts, More (the rows that mean nothing for an episode are hidden) */
-    {PM_BACK, PM_TAPE, PM_VINYL, PM_VU,
-     PM_LYR}, /* the Display Mode page: the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode */
-    {PM_MODE,
-     PM_MORE}, /* page 1 of an audiobook part: Display Mode, More (a part has no album or artist to look up, nor a playlist to join) */
+    {PM_MORE}, /* page 1 of an audiobook part: More (a part has no album or artist to look up, nor a playlist to join) */
 };
-static const unsigned char pm_rows[5] = {PM_PAGE_N, PM_PAGE2_N, PM_PAGE_EP_N, PM_PAGE_MODE_N, PM_PAGE_BOOK_N};
-static const char *const pm_glass[5] = {
-    "pc_sheet5", "pc_sheet6", "pc_sheet2", "pc_sheet5",
-    "pc_sheet2"}; /* each set's own picture, as high as its rows (the bottom sheets' one family of panes, tools/mod_icons.py PC_SHEETS) */
+static const unsigned char pm_rows[4] = {PM_PAGE_N, PM_PAGE2_N, PM_PAGE_EP_N, PM_PAGE_BOOK_N};
+static const char *const pm_glass[4] = {
+    "pc_sheet4", "pc_sheet6", "pc_sheet2",
+    "pc_sheet1"}; /* each set's own picture, as high as its rows (the bottom sheets' one family of panes, tools/mod_icons.py PC_SHEETS) */
 
 static struct {
     void *dlg, *lv, *sv, *bar,
         *glass; /* the dialog, its list_view, scroll_view and scroll bar, and the glass image under them */
     void *row[PM_ROWS];
-    void *back_label; /* the back header's label: "More" on page 2, "Display Mode" on the Display Mode page */
-    int page; /* 0: the first page, 1: the More page, 2: the Display Mode page */
+    int page; /* 0: the first page, 1: the More page */
     int ep; /* the playing track is a podcast episode: the first page is the episode's (set 2) */
-    int book; /* the playing track is an audiobook part: the first page is the part's (set 4) */
-    int srv; /* the playing track is a server track (streamed or downloaded): Find Cover & Lyrics is not for it (its cover and lyrics have no local album or file to be saved under) */
+    int book; /* the playing track is an audiobook part: the first page is the part's (set 3) */
+    int srv; /* the playing track is a server track (streamed or downloaded): Find Cover is not for it (its cover has no local album to be saved under) */
 } pm __attribute__((section(".scratch")));
 
-/* The row set shown: 0 the first page, 1 the More page, 2 the first page of an episode, 3 the Display Mode page, 4 the first page
- * of an audiobook part. */
-static int pm_set(void) { return pm.page == 2 ? 3 : pm.page ? 1 : pm.ep ? 2 : pm.book ? 4 : 0; }
+/* The row set shown: 0 the first page, 1 the More page, 2 the first page of an episode, 3 the first page of an audiobook part. */
+static int pm_set(void) { return pm.page ? 1 : pm.ep ? 2 : pm.book ? 3 : 0; }
 
 /* The rows as pm.page says: the shown ones at y = position x PM_ROW_H, the others hidden and parked under the sheet; the
  * children stacked in that order; the sheet PM_PAGE_N rows high on the bottom of the screen. */
@@ -131,21 +116,12 @@ static void pm_arrange(void) {
     }
     for (i = 0; i < n; i++) widget_restack(pm.row[pm_page[set][i]], k++);
     if (pm.page ==
-        1) { /* Find Cover & Lyrics needs the Wi-Fi: looked at each time page 2 shows (stock's get_wifisignal, as the Podcasts guard) */
+        1) { /* Find Cover needs the Wi-Fi: looked at each time page 2 shows (stock's get_wifisignal, as the Podcasts guard) */
         int online = get_wifisignal() > 0 && !pm.srv;
         widget_set_opacity(pm.row[PM_ART], online ? 255 : PM_ART_DIM);
         widget_set_sensitive(pm.row[PM_ART], online);
     } else
         widget_set_opacity(pm.row[PM_ART], 255);
-    if (pm.page ==
-        2) { /* Lyrics Mode needs lyric rows on Now Playing (ly_has_rows, the idle timer's test): looked at each time the page shows */
-        int rows = ly_has_rows();
-        widget_set_opacity(pm.row[PM_LYR], rows ? 255 : PM_ART_DIM);
-        widget_set_sensitive(pm.row[PM_LYR], rows);
-    } else
-        widget_set_opacity(pm.row[PM_LYR], 255);
-    if (pm.page) /* the one back header serves both pages: it names the page it heads */
-        widget_set_tr_text(pm.back_label, pm.page == 2 ? "Display Mode" : "More");
     /* a Subsonic stream (sbs_playing_stream: no file on the card) takes neither Add to playlist nor Delete: stock's Add to playlist would copy the record, whose path is the stream address with the login
      * token, into a card playlist; stock's Delete would drop it from the queue and report a deleted song. Dimmed and insensitive; a downloaded track is a file and keeps both. The track is the one playing
      * when the rows are laid out, and the handlers ask again at the tap (pm_stream_now): the sheet can stay open while the queue moves on to a stream. */
@@ -159,7 +135,7 @@ static void pm_arrange(void) {
         if (!used[i]) widget_restack(pm.row[i], k++);
     widget_resize(
         pm.glass, PM_DIALOG_W,
-        h); /* the glass of the page's own height: pc_sheet6 (pages 1 and 2, 300 px) or pc_sheet2 (an episode's page 1), never a crop */
+        h); /* the glass of the page's own height (pm_glass: pc_sheet4, pc_sheet6, pc_sheet2 or pc_sheet1), never a crop */
     image_base_set_image(pm.glass, pm_glass[set]);
     widget_resize(pm.dlg, PM_DIALOG_W, h);
     widget_move(pm.dlg, 0, PM_SCREEN_H - h);
@@ -187,59 +163,6 @@ static int pm_on_back(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* Display Mode (the row is pod_mode, page 1): the page of the four Now Playing looks (Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode); its back header returns to page 1 (pm_on_back). */
-static int pm_on_mode(void *ctx, void *e) {
-    (void)e;
-    if (!pm.dlg || ctx != pm.dlg) return RET_OK;
-    pm.page = 2;
-    pm_arrange();
-    return RET_OK;
-}
-
-/* Cassette Mode (the row is pod_tape): the landscape cassette page (patch/tape.c) over Now Playing. The page opens first and the sheet closes once it is up (a window below the top one, as Settings >
- * Shanling Home closes the menu under the Settings page): a page that cannot open leaves the sheet as it was. */
-
-static int pm_on_tape(void *ctx, void *e) {
-    (void)e;
-    if (!pm.dlg || ctx != pm.dlg) return RET_OK;
-    if (tape_open() == 0) window_close(ctx);
-    return RET_OK;
-}
-
-/* Vinyl Mode (the row is pod_vinyl): the turntable page (patch/vinyl.c), opened the same way: the page first, the sheet closed once it is up. */
-
-static int pm_on_vinyl(void *ctx, void *e) {
-    (void)e;
-    if (!pm.dlg || ctx != pm.dlg) return RET_OK;
-    if (vinyl_open() == 0) window_close(ctx);
-    return RET_OK;
-}
-
-/* VU Meter Mode (the row is pod_vu): the needle meters page (patch/vupage.c), opened the same way: the page first, the sheet closed once it is up. */
-
-static int pm_on_vu(void *ctx, void *e) {
-    (void)e;
-    if (!pm.dlg || ctx != pm.dlg) return RET_OK;
-    if (vupage_open() == 0) window_close(ctx);
-    return RET_OK;
-}
-
-/* Lyrics Mode (the row is pod_lyr): the full-screen lyrics page (patch/idlelyrics.c, the page the Idle Display timer opens), opened the same way: the page first, the sheet closed once it is up. Not for a
- * track without lyric rows (the row is dimmed and insensitive then; this is the second look, and the rows are laid out again so that a track that changed under the open sheet shows it): the Album
- * Cover fallback is the idle timer's, not this row's. Closing the sheet under the page sends stock's EVT_WINDOW_TO_FG to the window then on top, the lyrics page (stock's close, 0x6929c8..0x692a44:
- * window_manager_get_top_window after the removal), not to Now Playing, whose handler would take the lyrics engine back (ly_refresh). */
-
-static int pm_on_lyr(void *ctx, void *e) {
-    (void)e;
-    if (!pm.dlg || ctx != pm.dlg) return RET_OK;
-    if (!ly_has_rows()) {
-        pm_arrange();
-        return RET_OK;
-    }
-    if (idlelyrics_open_idle() == 0) window_close(ctx);
-    return RET_OK;
-}
-
 /* Go to Podcasts (the row is pod_goep): the Podcasts page (patch/podcasts.c podcasts_go: uncovered when it is below, else opened), the same order: the page first, the sheet closed once it is up. */
 
 static int pm_on_goep(void *ctx, void *e) {
@@ -249,7 +172,7 @@ static int pm_on_goep(void *ctx, void *e) {
     return RET_OK;
 }
 
-/* Find Cover & Lyrics (the row is pod_art, page 2): our page (patch/onlineart.c) over Now Playing, opened the same way: the page first, the sheet closed once it is up. Not with the Wi-Fi off (the row is dimmed
+/* Find Cover (the row is pod_art, page 2): our page (patch/onlineart.c) over Now Playing, opened the same way: the page first, the sheet closed once it is up. Not with the Wi-Fi off (the row is dimmed
  * and insensitive then; this is the second look). */
 
 static int pm_on_art(void *ctx, void *e) {
@@ -466,7 +389,7 @@ static int pm_on_lookup_album(void *ctx, void *e) {
  * Same mechanism as Look up album: bound after the stock init, so it runs first; RET_STOP keeps the stock handler (0x4793ac) from running, RET_OK
  * lets it run. The artist is the playing track's REC_ARTIST, looked up in the Artists list the stock page would show (loadLocalClassList(0xf004):
  * getAllArtist, or the album-artist list when Settings' artist type says so; a row's name is REC_TITLE, compared ASCII case-insensitively as the list
- * groups; the Unknown Artist row, id -1, never matches). The page opens FIRST (as Cassette Mode does) and the sheet closes once it is up, so any
+ * groups; the Unknown Artist row, id -1, never matches). The page opens FIRST and the sheet closes once it is up, so any
  * failure (nothing playing, no artist tag, not in the list, Cover Flow already open, the page will not open) leaves everything as it was for the
  * stock handler. Like the stock one it sets songerinfoflag (a track tap or Play on an album page above then unwinds to the Now Playing that is
  * in the stack) and closes an albuminfo_page in the stack; the flag is released by the destroy of that page (pm_on_album_gone). */
@@ -602,12 +525,10 @@ static int pm_on_addpl(void *ctx, void *e) {
 }
 
 static void pm_start(void *dlg) {
-    static const char *const names[PM_ROWS] = {"listitem0", "listitem1", "listitem2", "listitem3", "listitem4",
-                                               "listitem5", "listitem6", "pod_more",  "pod_back",  "pod_tape",
-                                               "pod_vinyl", "pod_goep",  "pod_art",   "pod_sleep", "pod_mode",
-                                               "pod_lyr",   "pod_vu"};
-    void *more_label, *back_label, *speed_label, *note_label, *tape_label, *vinyl_label, *goep_label, *art_label,
-        *sleep_label, *mode_label, *lyr_label, *vu_label, *track;
+    static const char *const names[PM_ROWS] = {"listitem0", "listitem1", "listitem2", "listitem3",
+                                               "listitem4", "listitem5", "listitem6", "pod_more",
+                                               "pod_back",  "pod_goep",  "pod_art",   "pod_sleep"};
+    void *more_label, *back_label, *speed_label, *note_label, *goep_label, *art_label, *sleep_label, *track;
     unsigned i;
     if (pm.dlg) memset(&pm, 0, sizeof pm); /* an earlier dialog that never said it was gone */
     pm.dlg = dlg;
@@ -619,37 +540,24 @@ static void pm_start(void *dlg) {
     back_label = widget_lookup(dlg, "pod_back_label", 1);
     speed_label = widget_lookup(dlg, "scrlabel1", 1);
     note_label = widget_lookup(dlg, "label1_msg", 1);
-    tape_label = widget_lookup(dlg, "pod_tape_label", 1);
-    vinyl_label = widget_lookup(dlg, "pod_vinyl_label", 1);
     goep_label = widget_lookup(dlg, "pod_goep_label", 1);
     art_label = widget_lookup(dlg, "pod_art_label", 1);
     sleep_label = widget_lookup(dlg, "pod_sleep_label", 1);
-    mode_label = widget_lookup(dlg, "pod_mode_label", 1);
-    lyr_label = widget_lookup(dlg, "pod_lyr_label", 1);
-    vu_label = widget_lookup(dlg, "pod_vu_label", 1);
     if (!pm.lv || !pm.sv || !pm.bar || !pm.glass || !more_label || !back_label || !speed_label || !note_label ||
-        !tape_label || !vinyl_label || !goep_label || !art_label || !sleep_label || !mode_label || !lyr_label ||
-        !vu_label)
+        !goep_label || !art_label || !sleep_label)
         goto fail;
-    for (i = 0; i < PM_ROWS; i++) { /* exactly the asset: seventeen rows in the scroll_view */
+    for (i = 0; i < PM_ROWS; i++) { /* exactly the asset: twelve rows in the scroll_view */
         pm.row[i] = widget_lookup(dlg, names[i], 1);
         if (!pm.row[i] || *(void **)((char *)pm.row[i] + W_PARENT) != pm.sv) goto fail;
     }
     if (widget_count_children(pm.sv) != PM_ROWS) goto fail;
     if (widget_set_tr_text(more_label, "More") != RET_OK) goto fail;
-    if (widget_set_tr_text(back_label, "Display Mode") != RET_OK)
-        goto fail; /* the Display Mode page's header text, tried here: pm_arrange sets the shown page's */
     if (widget_set_tr_text(back_label, "More") != RET_OK) goto fail;
-    if (widget_set_tr_text(mode_label, "Display Mode") != RET_OK) goto fail;
-    if (widget_set_tr_text(lyr_label, "Lyrics Mode") != RET_OK) goto fail;
     if (widget_set_tr_text(speed_label, "Speed") != RET_OK)
         goto fail; /* the stock "Multiple Speed" is wider than the room before the badges */
     if (widget_set_tr_text(note_label, "Files below 48 kHz only") != RET_OK) goto fail;
-    if (widget_set_tr_text(tape_label, "Cassette Mode") != RET_OK) goto fail;
-    if (widget_set_tr_text(vinyl_label, "Vinyl Mode") != RET_OK) goto fail;
-    if (widget_set_tr_text(vu_label, "VU Meter Mode") != RET_OK) goto fail;
     if (widget_set_tr_text(goep_label, "Go to Podcasts") != RET_OK) goto fail;
-    if (widget_set_tr_text(art_label, "Cover & Lyrics") != RET_OK) goto fail;
+    if (widget_set_tr_text(art_label, "Find Cover") != RET_OK) goto fail;
     if (widget_set_tr_text(sleep_label, "powerm_sleep") != RET_OK)
         goto fail; /* the stock key: the Power page's own row text */
     if (!widget_on(dlg, EVT_DESTROY, pm_on_destroy, dlg)) goto fail;
@@ -657,15 +565,9 @@ static void pm_start(void *dlg) {
         goto fail; /* after the stock one on the dialog (top comment) */
     if (!widget_on(pm.row[PM_MORE], EVT_CLICK, pm_on_more, dlg)) goto fail;
     if (!widget_on(pm.row[PM_BACK], EVT_CLICK, pm_on_back, dlg)) goto fail;
-    if (!widget_on(pm.row[PM_TAPE], EVT_CLICK, pm_on_tape, dlg)) goto fail;
-    if (!widget_on(pm.row[PM_VINYL], EVT_CLICK, pm_on_vinyl, dlg)) goto fail;
     if (!widget_on(pm.row[PM_GOEP], EVT_CLICK, pm_on_goep, dlg)) goto fail;
     if (!widget_on(pm.row[PM_ART], EVT_CLICK, pm_on_art, dlg)) goto fail;
     if (!widget_on(pm.row[PM_SLEEP], EVT_CLICK, pm_on_sleep, dlg)) goto fail;
-    if (!widget_on(pm.row[PM_MODE], EVT_CLICK, pm_on_mode, dlg)) goto fail;
-    if (!widget_on(pm.row[PM_LYR], EVT_CLICK, pm_on_lyr, dlg)) goto fail;
-    if (!widget_on(pm.row[PM_VU], EVT_CLICK, pm_on_vu, dlg)) goto fail;
-    pm.back_label = back_label;
     if (!widget_on(pm.row[GO_ALBUM], EVT_CLICK, pm_on_lookup_album, dlg)) goto fail;
     if (!widget_on(pm.row[GO_ARTIST], EVT_CLICK, pm_on_lookup_artist, dlg)) goto fail;
     if (!widget_on(pm.row[PM_DELETE], EVT_CLICK, pm_on_delete, dlg)) goto fail;

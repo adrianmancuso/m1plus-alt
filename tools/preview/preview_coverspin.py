@@ -5,7 +5,7 @@ laid out from the AH_* numbers (patch/offsets.inc). Sample data.
 
   preview_coverspin.py WORKDIR OUTDIR
 
-WORKDIR is a built tree (work/mod-release). Writes coverspin-albums.png, coverspin-playlists.png, coverspin-albumpage.png (the 28 px wf_spinL frame on the 168 px header cover, and the cover arrived) and coverspin-sheet.png (all three) to OUTDIR.
+WORKDIR is a built tree (work/mod-release). Writes coverspin-albums.png, coverspin-playlists.png, coverspin-albumpage.png (the 28 px wf_spinL frame on the header cover, and the cover arrived) and coverspin-sheet.png (all three) to OUTDIR.
 """
 import argparse, os, sys
 from PIL import Image, ImageDraw
@@ -27,7 +27,7 @@ def centre(im, g, x, y, size):
 
 def tiles(o, n, scroll=0, block=None):
     cover, gap, m = o['GRID_COVER'], o['GRID_GAP'], o['GRID_MARGIN']
-    pitch = cover + o['GRID_TITLE_GAP'] + o['GRID_TITLE_H'] + o['GRID_SUB_H'] + o['GRID_ROW_GAP']
+    pitch = cover + o['GRID_TITLE_GAP'] + o['GRID_TITLE_H'] + o['GRID_TITLE_LINE'] + o['GRID_SUB_H'] + o['GRID_ROW_GAP']
     for a in range(n):
         yield a, m + (a % o['GRID_COLS']) * (cover + gap), 50 + block + o['GRID_ROW_GAP'] + (a // o['GRID_COLS']) * pitch - scroll
 
@@ -66,9 +66,9 @@ def albumpage(s, loaded=False):
     c = PI.rounded(PI.sample_cover(rgb, O['AH_ART']), O['AH_CORNER'])
     im.alpha_composite(c, (O['AH_ART_X'], O['AH_ART_Y']))
     if not loaded: centre(im, spinner(s, 2, True), O['AH_ART_X'], O['AH_ART_Y'], O['AH_ART'])
-    s.text(im, 160, O['AH_TITLE_Y'] + O['AH_TITLE_H'] / 2, 'Kind of Blue', 20, anchor='m')
-    s.text(im, 160, O['AH_ARTIST_Y'] + O['AH_ARTIST_H'] / 2, 'Miles Davis', 17, (0xAA,) * 3, anchor='m')
-    s.text(im, 160, O['AH_META_Y'] + O['AH_META_H'] / 2, '1959 · 8 tracks', 14, (0x9C,) * 3, anchor='m')
+    s.text(im, O['AH_TEXT_X'], O['AH_TITLE_Y'] + O['AH_TITLE_H'] / 2, 'Kind of Blue', 20)
+    s.text(im, O['AH_TEXT_X'], O['AH_ARTIST_Y'] + O['AH_ARTIST_H'] / 2, 'Miles Davis', 17, (0xAA,) * 3)
+    s.text(im, O['AH_TEXT_X'], O['AH_LABEL_Y'] + O['AH_LABEL_H'] / 2, '1959 · 8 tracks', 14, (0x9C,) * 3)
     PS.play_header(s, im, O['AH_BTN_Y'] + 2)
     row = O['LIST_ROW_H']
     for i, t in enumerate(['So What', 'Freddie Freeloader']):

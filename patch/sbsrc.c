@@ -597,7 +597,7 @@ int sbs_playing_ours(void) {
     return rec && sba_rec_track(I(rec, REC_ID))[0];
 }
 
-/* The hook (tools/pod.py PLAYREC_SITE, payload hook 28): stock's add_playrecord, called by on_wm_idle_status once per track start, writes the queue record of a list play into recentplay and oftenplay
+/* The hook (tools/pod.py PLAYREC_SITE, payload hook 27): stock's add_playrecord, called by on_wm_idle_status once per track start, writes the queue record of a list play into recentplay and oftenplay
  * (/mnt/data/database.db). A stream's record is an address with the login token: it is not written (no dead row in the card's Recently Played and Most Played, no token in the database). The test is
  * the path alone, so it holds without the queue map; a downloaded file is a file and is written as any other. With the kill switch it is stock's call. */
 int sbs_play_record(void) {

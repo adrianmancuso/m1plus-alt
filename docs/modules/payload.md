@@ -65,7 +65,7 @@ stock's own behaviour.
 | 5 | library scan folder test, call site `0x5ea6a8`: a directory whose name starts with `.` is neither listed nor walked (so `/mnt/mmc/.m1plus/` audio stays out of Songs); files unaffected | `patch/common.c` `m1_scan_dir` | stock `strcmp`; one first-byte compare, no I/O |
 | 6 | `toolsQueryDbTable` `0x5ee77c` and `toolsQueryDbTableAndSort` `0x5ee9ac` | [songs](songs.md), [albums](albums.md), [podcasts](podcasts.md) | stock SQL (boot); rewrite over 1 KB goes to stock |
 | 7 | `dialog_playmore_dialog_init` `0x479cc4` | [playmore](playmore.md) | stock rows; stock runs first |
-| 8 | status bar battery call, call site `0x5450f8` | [battery](battery.md), [charging](charging.md), [scrobble](scrobble.md#automatic-upload) | stock value; a cached flag when off |
+| 8 | status bar battery call, call site `0x5450f8` | [battery](battery.md) (percentage, clock), [charging](charging.md), [scrobble](scrobble.md#automatic-upload) | stock value; a cached flag when off |
 | 9 | `select_timezone` `0x4d6b2c` | [datetime](datetime.md) | stock function (boot) |
 | 10 | `style_get_color` `0x659fcc` | [accent](accent.md) | stock answer; pass-through while the palette is inactive |
 | 11 | `style_get_gradient` `0x659f9c` (leaf, no trampoline) | [accent](accent.md) | the same function in the payload |
@@ -81,15 +81,14 @@ stock's own behaviour.
 | 21 | Wi-Fi row of the All System Settings hub, call site `0x4b1460` | [wifi](wifi.md) | stock `navigator_to` |
 | 22 | pull-down Playback / System tiles, call sites `0x4cd894` / `0x4cd8bc`; the pull-down open, `0x4cd864` | [pulldown](pulldown.md) | stock `navigator_to` |
 | 23 | `bigcover_page_init` `0x529a24` | [bigcover](bigcover.md) | stock page |
-| 24 | timed open in Now Playing's timer, call site `0x53d0ec` | [bigcover](bigcover.md) | stock `navigator_to` |
-| 25 | `screensaver_page_init` `0x53fd44` | [lockscreen](lockscreen.md) | stock lock screen |
-| 26 | `mclNextSong` List-play end branch `0x5d5988` (mid-function) | [nextalbum](nextalbum.md) | stock's end |
-| 27 | Tidal search page focus call, call site `0x4c2088` | [tidalkb](tidalkb.md) | stock `edit_set_focus` |
-| 28 | `on_wm_idle_status` play-history call, call site `0x4ce930` | [subsonic](subsonic.md) | stock `add_playrecord` |
-| 29 | `loadLocalClassList` `0x4ee504` and its tail `deque_assign` call `0x4ee650` | [libload](libload.md) | stock copy (boot) |
-| 30 | `on_wm_tsdown_fun` `0x4cd6e8` (every touch down) | [pulldown](pulldown.md) | two loads (`lockscreen_pageflag`, `dropdown_menu_state`), then stock; clears a stale nonzero word, nothing else |
-| 31 | `on_wm_idle_status` play-status call, call site `0x4ce968` | [display](display.md) | stock `mclGetPlayStatus` |
-| 32 | Bluetooth row of the All System Settings hub, call site `0x4b1428` | [bluetooth](bluetooth.md) | stock `navigator_to` |
+| 24 | `screensaver_page_init` `0x53fd44` | [lockscreen](lockscreen.md) | stock lock screen |
+| 25 | `mclNextSong` List-play end branch `0x5d5988` (mid-function) | [nextalbum](nextalbum.md) | stock's end |
+| 26 | Tidal search page focus call, call site `0x4c2088` | [tidalkb](tidalkb.md) | stock `edit_set_focus` |
+| 27 | `on_wm_idle_status` play-history call, call site `0x4ce930` | [subsonic](subsonic.md) | stock `add_playrecord` |
+| 28 | `loadLocalClassList` `0x4ee504` and its tail `deque_assign` call `0x4ee650` | [libload](libload.md) | stock copy (boot) |
+| 29 | `on_wm_tsdown_fun` `0x4cd6e8` (every touch down) | [pulldown](pulldown.md) | two loads (`lockscreen_pageflag`, `dropdown_menu_state`), then stock; clears a stale nonzero word, nothing else |
+| 30 | `on_wm_idle_status` play-status call, call site `0x4ce968` | [display](display.md) | stock `mclGetPlayStatus` |
+| 31 | Bluetooth row of the All System Settings hub, call site `0x4b1428` | [bluetooth](bluetooth.md) | stock `navigator_to` |
 
 Sites without a number:
 
@@ -108,13 +107,13 @@ Rules for the table:
 - Page-owned paint events and timers follow their feature's lifetime; there is no added global
   paint or main-loop hook beyond the table. Hooks 10 - 12 are the one accepted relaxation of the
   no-paint-hook rule.
-- Hooks 26 and 28 sit on the main loop's idle path but run only at an album end or a track start
-  (bounded work, stock's call on any refusal). Hook 31 runs on every idle pass and does one
+- Hooks 25 and 28 sit on the main loop's idle path but run only at an album end or a track start
+  (bounded work, stock's call on any refusal). Hook 30 runs on every idle pass and does one
   compare of a cached int when LED Light is not Dynamic.
 - Kill switch `/mnt/mmc/m1plus-off`: scope in [safety](safety.md#kill-switch). Hooks 5, 6, 16 and 22
   never read it (bounded work or tap-only, stock fallback); 13 and 14 use stock's own switch.
 - `tools/reach.py` decides boot reachability; hooks not marked "boot" are reached only through the navigator's page-init dispatcher, a tap or the status bar, never from `main` / `platform_init`.
-- Credit: hooks 4, 5, 6, 9 - 12, 16 and 19 follow q2-pod's equivalents; hook 31's lamp pins came
+- Credit: hooks 4, 5, 6, 9 - 12, 16 and 19 follow q2-pod's equivalents; hook 30's lamp pins came
   from PR #5.
 
 ## Hook 4 and hook 6 detail

@@ -156,13 +156,13 @@ void *m1_bind(void *win, const char *name, int (*fn)(void *, void *), const void
 void m1_centre_pill(void *btn, int pw);
 /* The header's Play pill, the album page's design (patch/albumpage.c, a playlist's page): the pill is a picture (the button), the glyph an image over it and
  * the text painted by the page's content view; glyph and text are centred as a pair for the language (AH_PILL_*). ptext is the hidden label with the text style and the translated
- * text. m1_pill_place puts the glyph and measures the text for a button whose top is y (AH_PLAY_X, AH_BTN_H high; one that cannot be measured, or does not fit, is centred as
+ * text. m1_pill_place puts the glyph and measures the text for a button at x0 whose top is y (AH_PLAY_W wide, AH_BTN_H high; one that cannot be measured, or does not fit, is centred as
  * the English one); m1_pill_paint draws the text for that y less the scroll offset, over the picture. */
 typedef struct {
     void *glyph, *ptext;
     int tx, tw;
 } m1_pill_t;
-void m1_pill_place(m1_pill_t *p, int y);
+void m1_pill_place(m1_pill_t *p, int x0, int y);
 /* The centring m1_pill_place does, for a pill whose touch rectangle is x0, w0: glyph and gap px wide, a text tw px wide. Returns the glyph's x; *tx is the text's x and *twide its paint width (tw + AB_TEXT_SLACK). */
 int m1_pill_pair(int x0, int w0, int glyph, int gap, int tw, int *tx, int *twide);
 void m1_pill_paint(const m1_pill_t *p, void *canvas, int y);

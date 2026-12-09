@@ -1680,7 +1680,7 @@ static void pg_paint_home(void *canvas) {
         az_fill(canvas, 0, pg.y_all - off, pg.y_all - off + PS_MORE_H, PG_W, 0x30ffffffu);
     pg_gspan(&c0, &c1);
     for (a = c0; a <= c1; ++a)
-        grid_blit(canvas, &pg.gg, pg_gtile(a), grid_cell_x(a), grid_cell_y(a, pg.y_grid - off), GRID_VIEW_H);
+        grid_blit(canvas, &pg.gg, pg_gtile(a), grid_cell_x(a), grid_cell_y(&pg.gg, a, pg.y_grid - off), GRID_VIEW_H);
     /* the refresh line */
     if (pg.has_line) {
         int ty = PP_LINE_Y - off;
@@ -1742,7 +1742,7 @@ static void pg_paint_home(void *canvas) {
         pg_style(canvas, i ? ST_GSUB : ST_GTITLE);
         for (a = c0; a <= c1; ++a)
             grid_text(canvas, pg_gtile(a), i, grid_cell_x(a),
-                      grid_cell_y(a, pg.y_grid - off) + GRID_COVER + GRID_TITLE_GAP + (i ? GRID_TITLE_H : 0),
+                      grid_cell_y(&pg.gg, a, pg.y_grid - off) + GRID_COVER + GRID_TITLE_GAP + (i ? GRID_TITLE_H : 0),
                       GRID_COVER, i ? GRID_SUB_H : GRID_TITLE_H, GRID_VIEW_H);
     }
 }
@@ -4238,7 +4238,7 @@ static int pg_hit(void *e, int *part) {
         if (pg.y_sub && pt[1] >= pg.y_sub && pt[1] < pg.y_sub + PC_ROW_H) return *part = PH_SUBROW, 1;
         if (pg.y_sav && pt[1] >= pg.y_sav && pt[1] < pg.y_sav + PC_ROW_H) return *part = PH_SAVROW, 2;
         if (pg.y_all && pt[1] >= pg.y_all && pt[1] < pg.y_all + PS_MORE_H) return *part = PH_ALLROW, 4;
-        a = grid_cell_at(pt[0], pt[1], pg.y_grid, pg_gn());
+        a = grid_cell_at(&pg.gg, pt[0], pt[1], pg.y_grid, pg_gn());
         if (a >= 0) *part = PH_CELL;
         return a;
     }

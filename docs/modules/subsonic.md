@@ -101,7 +101,7 @@ never shown, hashed, looked up or used as a key.
 
 - **Cover**: `sba_rec_cover` gives 1 with the cached file, 0 asked, -1 none. Now Playing (which
   decodes the cached 168 px file into its own 264 px bitmap, as stock draws only
-  `/tmp/coverpic.jpg`), Queue, mini bar, lock screen, timed cover page, Vinyl and the Pod cover
+  `/tmp/coverpic.jpg`), Queue, mini bar, lock screen, timed cover page and the Pod cover
   use it, never the library's album key (a local album of the same name would show its cover).
   Pages ask again on their own ticks while it is pending. The main menu's cover pane skips a
   server track (the rotation shows) instead of a same-named library album. Now Playing keeps the
@@ -109,8 +109,8 @@ never shown, hashed, looked up or used as a key.
 - **Favorite**: Now Playing's star is the server's (`ls_favorite`); stock's handler is kept away
   with `RET_STOP` because it would write the stream address and token into the local `myfav`.
   The star follows the cache, so a refused star puts itself back.
-- **Find Cover & Lyrics** is dimmed and refuses to open ([onlineart](onlineart.md)): a stream has
-  no album key or file to write beside. Lyrics show what stock loaded (nothing for a stream).
+- **Find Cover** is dimmed and refuses to open ([onlineart](onlineart.md)): a stream has
+  no album key or file to write beside.
 - **Queue page**: `qp_stream` tests the player's class word for stock streams; a server queue is
   opened from a list class, so it is this page's.
 - **Info page**: File Size and Location show the server size (`sba_rec_size`) and address, never
@@ -118,7 +118,7 @@ never shown, hashed, looked up or used as a key.
 - **Recently Played**: `recent_note` skips a record whose path is a stream address, so the
   credential never reaches the card.
 - **Stock's play history**: `add_playrecord` would write the stream record (with the token) into
-  `recentplay` and `oftenplay`. `jal sbs_play_record` ([payload](payload.md) hook 28) skips a
+  `recentplay` and `oftenplay`. `jal sbs_play_record` ([payload](payload.md) hook 27) skips a
   record whose path is an http address (the test is the path alone) and calls stock for
   everything else, and always with the kill switch.
 - **Reboot**: stock tests the saved playing file with `access`, which a stream address fails, so

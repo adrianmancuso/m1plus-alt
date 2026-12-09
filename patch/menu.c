@@ -8,7 +8,7 @@
  * last, always shown, never hidden or moved); ui/m1plus_extras.bin holds the same row for every item. The setting is one small file,
  * MENU_FILE: the shown items in menu order, one character each (the item id, its row index: '0'..'8', then 'a'..'i' for ids 9..17,
  * 'j' for Settings, id 18, 'k' for the Pod, id 19), then optionally '-' and the items turned off (the Extras page does not list them), then a newline
- * ("12345\n", Cover Flow ... Playlists, is the default; Now Playing, Shuffle, Settings and the Pod are items that are hidden by default). It is read,
+ * ("12345j\n", Cover Flow ... Playlists and Settings, is the default; Now Playing, Shuffle and the Pod are items that are hidden by default). It is read,
  * strictly, every time the menu, the Extras page or a customise page opens (and when the menu comes back to the foreground):
  * known characters only, no id twice (in either part or across them), '-' at most once, Settings never after it (it stays
  * reachable), a file shorter than POD_MENU_FILE_MAX; anything else, or no file, is the default list with nothing off
@@ -64,8 +64,7 @@ static const unsigned char EX_ORDER[N] = POD_EXTRAS_ORDER; /* the Extras page's 
 
 static const unsigned char EX_GROUP[N] = POD_EXTRAS_GROUP; /* the Extras group (section header) of each item id */
 
-static void
-mn_defaults(void) { /* tools/pod_pages.py DEFAULT_MENU: Cover Flow, Albums, Artists, Songs, Playlists ("12345") */
+static void mn_defaults(void) { /* tools/pod_pages.py DEFAULT_MENU: Cover Flow ... Playlists, Settings ("12345j") */
     static const unsigned char ids[POD_MENU_DEFAULT] = POD_MENU_DEFAULT_IDS;
     unsigned i;
     for (i = 0; i < POD_MENU_DEFAULT; i++) mn.order[i] = ids[i];
@@ -73,10 +72,10 @@ mn_defaults(void) { /* tools/pod_pages.py DEFAULT_MENU: Cover Flow, Albums, Arti
     mn.off = 0;
 }
 
-/* The item id of a saved character ('0'..'8' the menu items, 'a'..'q' the Extras tiles, ids 9..25), or 255. */
+/* The item id of a saved character ('0'..'8' the menu items, 'a'..'s' the Extras tiles, ids 9..27), or 255. */
 static unsigned mn_id(unsigned c) {
     if (c - '0' < 9) return c - '0';
-    if (c - 'a' < 17) return 9 + c - 'a';
+    if (c - 'a' < 19) return 9 + c - 'a';
     return 255;
 }
 
@@ -223,15 +222,15 @@ void menu_plain_paint(void *sv) { mn_plain_paint(sv); } /* patch/pulldown.c: its
  * the order they are shown (hidden rows last, they are skipped), and that layout gives the rows the y and the virtual
  * height set here: any relayout leaves the page as it is.
  *
- * The menu's list has three non-row children (the Home instance's): the Daily Mix section (patch/dailymix.c), DM_SEC_H high, which follows the shown rows (below Extras:
+ * The menu's list has four non-row children (the Home instance's): the Daily Mix section (patch/dailymix.c), DM_SEC_H high, which follows the shown rows (below Extras:
  * the rows keep their places, the section sits at y = shown rows x 52 while it is visible), the Recently Played shelf (patch/recent.c), one to three rows of covers high
- * (its own height), right after the section, and the trailing spacer row pod_pad (the mini player bar's padding), the last child, after the shelf. All three are skipped
+ * (its own height), right after the section, the Favorite Albums shelf (patch/favalbums.c), the same, right after it, and the trailing spacer row pod_pad (the mini player bar's padding), the last child, after the shelves. All four are skipped
  * by the layouter while hidden. The list keeps its scroll position (clamped to the new
  * range): a page just opened is at the top, and the menu back in front (from a page it opened) stays where it was. Returns 0 when
  * the asset is not ours (nothing was changed). */
 static int mn_arrange(void *win, int extras) {
     void *sv = widget_lookup(win, "pod_scrollview", 1), *row[POD_MENU_ROWS], *hdr[POD_EXTRAS_GROUPS],
-         *seq[POD_MENU_ROWS + POD_EXTRAS_GROUPS + 2];
+         *seq[POD_MENU_ROWS + POD_EXTRAS_GROUPS + 3];
     void *pad = extras
                     ? (void *)0
                     : widget_lookup(
@@ -242,8 +241,10 @@ static int mn_arrange(void *win, int extras) {
     void *daily =
         extras ? (void *)0
                : widget_lookup(win, "pod_daily", 1); /* the Daily Mix section (patch/dailymix.c), if the asset has it */
+    /* the Favorite Albums shelf (patch/favalbums.c), if the asset has it */
+    void *fav = extras ? (void *)0 : widget_lookup(win, "pod_favshelf", 1);
     unsigned total = extras ? POD_EXTRAS_ROWS : POD_MENU_ROWS, i, pos = 0, k = 0;
-    int vh, max, shelf_h, daily_h, rows_h;
+    int vh, max, shelf_h, daily_h, fav_h, rows_h;
     if (!sv) return 0;
     for (i = 0; i < total; i++) {
         row[i] = mn_find(win, "pod_row", i);
@@ -255,6 +256,7 @@ static int mn_arrange(void *win, int extras) {
                   : 0; /* its own height: one to three rows of covers (patch/recent.c sets it) */
     daily_h = daily && widget_get_visible(daily) ? widget_get_prop_int(daily, "h", DM_SEC_H)
                                                  : 0; /* the card's section: a fixed DM_SEC_H */
+    fav_h = fav && widget_get_visible(fav) ? widget_get_prop_int(fav, "h", SH_HMAX) : 0; /* as the shelf's */
     if (extras) { /* the rows the menu does not show and the list did not turn off, in the fixed Extras order, under the headers of their groups; the others hidden, last */
         for (i = 0; i < POD_EXTRAS_GROUPS; i++)
             hdr[i] = mn_find(win, "pod_hdr", i); /* (a missing header: that group has none) */
@@ -277,6 +279,10 @@ static int mn_arrange(void *win, int extras) {
             widget_move(shelf, 0, rows_h + daily_h);
             seq[k++] = shelf; /* then the shelf (hidden, the layouter skips it) */
         }
+        if (fav) {
+            widget_move(fav, 0, rows_h + daily_h + shelf_h);
+            seq[k++] = fav; /* then the favourites' shelf */
+        }
         for (i = 0; i < N; i++)
             if (!mn_shown(i)) {
                 seq[k++] = row[i];
@@ -288,8 +294,8 @@ static int mn_arrange(void *win, int extras) {
     mn_plain_paint(sv);
     /* the spacer row is visible only while the mini player bar shows (patch/minibar.c mb_pad); then it is the last row, MB_PAD high, and the
      * stock layout, which sums the heights of the visible children, keeps it */
-    if (pad) widget_move(pad, 0, rows_h + daily_h + shelf_h);
-    vh = rows_h + daily_h + shelf_h + (pad && widget_get_visible(pad) ? MB_PAD : 0);
+    if (pad) widget_move(pad, 0, rows_h + daily_h + shelf_h + fav_h);
+    vh = rows_h + daily_h + shelf_h + fav_h + (pad && widget_get_visible(pad) ? MB_PAD : 0);
     widget_set_prop_int(sv, "virtual_h", vh);
     max = vh - widget_get_prop_int(sv, "h", 0); /* a shorter list may not stay scrolled past its end */
     if (max < 0) max = 0;
@@ -315,6 +321,7 @@ static void mn_section(void *win, const char *name, int on) {
 
 void menu_shelf(void *win, int on) { mn_section(win, "pod_shelf", on); }
 void menu_daily(void *win, int on) { mn_section(win, "pod_daily", on); }
+void menu_favshelf(void *win, int on) { mn_section(win, "pod_favshelf", on); }
 
 /* ---- the Main Menu page */
 

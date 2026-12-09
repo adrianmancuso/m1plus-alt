@@ -253,9 +253,11 @@ class Machine:
         self.pl_rows = []           # the playlist table's song rows addPlayList was given: (row id, playlist id, path, title); checkPlayListExist / getPlayListMaxId read them
         self.pl_created = []        # (name, id) of the playlists createPlayListItem made (a result >= 0)
         self.clobber = False        # createPlayListItem leaves the browsing class, classinfo[0..1] and the navigation title changed (a test of "put back")
+        self.clobber_load = False   # loadLocalClassList(0xf00b) does the same
         self.album_artists = []     # the artists list while artist_type == 1 (the stock page's album-artist switch)
         self.class_lists = {}       # ... per class, where a test sets one (0xf004: the artists)
         self.tracklist = []         # what loadSongList leaves there
+        self.album_songs = {}       # album title -> its song rows, in disc and track order: what getMusicByAlbum leaves in *PDEQ_TOOLS_TMP (none: an empty result)
         self.artist_albums = {}     # artist name -> its album rows (loadAlbumList 0xf004)
         self.artist_songs = {}      # artist name -> all its song rows (loadLocalClassList(0xff11) after loadAlbumdetailList on the All songs row)
         self.composer_songs = {}    # composer name -> all its song rows (0xff14 after loadAlbumdetailList(0xff02) on the composer's All songs row)
@@ -643,6 +645,10 @@ class Machine:
             self.calls.append(('window_close', a0))
         elif name == 'window_manager_switch_to':   # stock's restack (wm, the window left, the target, close): recorded (test/pod/playmore.py and pdtiles.py model the stack)
             self.calls.append(('window_manager_switch_to', a1, a2, a3))
+            fg = self.bound.get((a2, O['EVT_WINDOW_TO_FG'])) if self.__dict__.get('switch_fg') else None
+            if fg:   # switch_fg: stock's EVT_WINDOW_TO_FG to the target inside the call (pinned at 0x6789e8): the handler runs as a tail call, its RET_OK the restack's
+                u.reg_write(UC_MIPS_REG_A0, fg[1]); u.reg_write(UC_MIPS_REG_A1, 0); u.reg_write(UC_MIPS_REG_PC, fg[0])
+                return
         elif name == 'widget_move':
             self.props[(a0, 'x')], self.props[(a0, 'y')] = a1, a2
             if self.mem_geometry: self.setword(a0, a1); self.setword(a0 + 4, a2)   # widget_t x, y @0, 4
@@ -784,6 +790,9 @@ class Machine:
             self.calls.append(('loadLocalClassList', a0))
             if a0 == O['CLASS_PLAYLISTS']:   # getAllPlayList, assigned to *pdeq_playlist
                 self.setword(pod.DATA['PDEQ_PLAYLIST'][0], self.new_deque(self.playlists))
+                if self.clobber_load:
+                    self.setword(pod.DATA['G_CLASS_TYPE'][0], 0xf00b); self.setword(pod.DATA['CLASSINFO'][0], 0xdead); self.setword(pod.DATA['CLASSINFO'][0] + 4, 77)
+                    self.u.mem_write(pod.DATA['NAV_TITLE'][0], b'clobbered\0')
                 u.reg_write(UC_MIPS_REG_V0, len(self.playlists)); u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
                 return
             if a0 == O['CLASS_PLAYLIST_SONGS']:   # getMusicByPlayList(classinfo[1]), assigned to *pdeq_showlist
@@ -887,11 +896,15 @@ class Machine:
                 if not self.word(tmp): self.setword(tmp, self.new_deque())
                 self.deques[self.word(tmp)] = rows
                 ret = len(rows)
-        elif name == 'toolsUpdateDbTable':   # (db, sql): one statement, 1 when it ran. `update playlist set fileurl='..' where id=N` rewrites the path of the playlist row with that id (self.playlist_songs)
+        elif name == 'toolsUpdateDbTable':   # (db, sql): one statement, 1 when it ran. `update playlist set fileurl='..' where id=N` rewrites the path of the playlist row with that id (self.playlist_songs);
+            # `delete from playlist where id > 100 and cd_num=P and filename='..' and fileurl='..' and time=T and time_end=E` removes that playlist's rows of the path (self.pl_rows)
             sql = self.read_cstr(a1); self.calls.append(('toolsUpdateDbTable', self.read_cstr(a0), sql))
             u_ = re.fullmatch(r"update playlist set fileurl='((?:[^']|'')*)' where id=(\d+)", sql)
-            ret = 1 if u_ and not self.__dict__.get('update_fails') else 0xffffffff
-            if ret == 1:
+            d_ = re.fullmatch(r"delete from playlist where id > 100 and cd_num=(-?\d+) and filename='((?:[^']|'')*)' and fileurl='((?:[^']|'')*)' and time=(-?\d+) and time_end=(-?\d+)", sql)
+            ret = 1 if (u_ or d_) and not self.__dict__.get('update_fails') else 0xffffffff
+            if ret == 1 and d_ and not self.__dict__.get('delete_matches_none'):   # delete_matches_none: the statement runs (1) but its WHERE matches no row
+                self.pl_rows = [r for r in self.pl_rows if not (r[0] > 100 and r[1] == int(d_.group(1)) and r[2] == d_.group(3).replace("''", "'"))]
+            elif ret == 1:
                 for rows in self.playlist_songs.values():
                     for r in rows:
                         if self.word(r + O['REC_ID']) == int(u_.group(2)): self.setword(r + O['REC_PATH'], self.cstr(u_.group(1).replace("''", "'")))
@@ -1038,6 +1051,11 @@ class Machine:
             ret = self.seed % a0 if a0 else 0
         elif name == 'time_now_ms':
             ret = self.clock; u.reg_write(UC_MIPS_REG_A3, 0)
+        elif name == 'getMusicByAlbum':   # (title): the album's song rows in *PDEQ_TOOLS_TMP and their count (self.album_songs; the album page's own mock is test/pod/nextalbum.py's)
+            alb = self.read_cstr(a0); rows = list(self.album_songs.get(alb, [])); self.calls.append(('getMusicByAlbum', alb))
+            tmp = pod.DATA['PDEQ_TOOLS_TMP'][0]
+            if not self.word(tmp): self.setword(tmp, self.new_deque())
+            self.deques[self.word(tmp)] = rows; ret = len(rows)
         elif name == 'get_playtimeandlength':   # (the machines that play something set pt; the default is the player without a time)
             pos, ln, r = self.pt; self.setword(a0, pos); self.setword(a1, ln); ret = r
             self.calls.append(('get_playtimeandlength',))

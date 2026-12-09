@@ -127,7 +127,7 @@ def asset_tests(ctx):
         expect([ic.get('image') for ic in icons] == ['rm_ic_next', 'rm_ic_after', 'rm_ic_add', 'rm_ic_fav', 'rm_ic_info'] == [n for n, _ in mod_icons.RM_MENU_ICONS] and mod_icons.RM_FAV_ON == ('rm_ic_unfav', 'star')
                and [g for _, g in mod_icons.RM_MENU_ICONS] == ['list-start', 'list-end', 'list-plus', 'star', 'info']
                and all((ic.x, ic.y, ic.w, ic.h) == (14, 13, 24, 24) and ic.get('sensitive') == 'false' for ic in icons),
-               f'{name}: Lucide list-start, list-end, list-plus, star and info, 24 px at x 14 (the More sheet\'s own rows, pod_tape_icon)')
+               f'{name}: Lucide list-start, list-end, list-plus, star and info, 24 px at x 14 (the More sheet\'s own rows)')
         expect(all(lb.x == 48 and lb.w == LABEL_W == 250 and lb.get('sensitive') == 'false' and lb.get('style:normal:font_size') == '18' and lb.get('style:normal:text_color') == '#FFFFFF'
                    for lb in labels) and [pod_i18n.shown_english(lb) for lb in labels] == list(EN),
                f'{name}: the labels start at x 48, 18 px white: Play Next, Play After, Add to Playlist')
@@ -232,7 +232,7 @@ def paint_tests(ctx):
         nr = len(names)
         dots = dot_blits(blits)
         ys = sorted(b[2][1] for b in dots)
-        want = [AB.row_y(i) - 300 + (ROW - 1 - DOTS) // 2 for i in range(6)]
+        want = [AB.row_y(i) - 300 + (ROW - 1 - DOTS) // 2 for i in range(len(AB.NAMES)) if -ROW < AB.row_y(i) - 300 < AB.WIN_H]   # every row in the window
         expect(nr >= 3 and ys == want and all(b[2][0] == RIGHT - MORE_W + (MORE_W - DOTS) // 2 for b in dots),
                f'{what}: a "..." at x {RIGHT - MORE_W + (MORE_W - DOTS) // 2} on every track ({ys})')
         expect(all(ty[t][2] == 269 - (12 + O['ROW_NUM_W'] + O['AB_NUM_GAP']) for t in names), f'{what}: the titles end {INK_GAP} px before the dots\' ink (x 269): {sorted({ty[t][2] for t in names})}')

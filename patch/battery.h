@@ -37,6 +37,10 @@
 #define BP_LOW \
     5 /* a gauge reading of at most this, on battery, is stored as 0: stock's red bar_lowpower (and its other low-battery readers) */
 
+#define BP_CLOCK "bar_dclock" /* stock's status bar clock (and the pull-down's): hidden until the time is set */
+#define BP_CLOCK_MIN 1640995200 /* the time is set from 2022-01-01 00:00 UTC ... */
+#define BP_CLOCK_END 2556144000u /* ... to before 2051-01-01: stock's Set Date years, 2022 .. 2050 */
+
 /* widget_t fields the label's fit reads and writes (pinned by BATTERY_PINS in tools/pod.py against widget_resize and widget_set_visible) */
 #define BP_W_W 8 /* widget->w */
 #define BP_W_H 0xc /* widget->h */

@@ -57,21 +57,6 @@
 #define OLD_ORDER_FILE \
     "/mnt/data/m1plus/album-order" /* the retired Settings > Library > Album Order ("0" Title, else Artist): cc_sort_mode moves it into ALBUMS_SORT_FILE once and deletes it */
 #define OLD_ORDER_TMP "/mnt/data/m1plus/album-order.tmp"
-#define TAPETHEME_FILE \
-    "/mnt/data/m1plus/cassette-theme" /* the Cassette Mode theme: "0" = Normal, "1" = Chrome, "2" = Metal, "3" = Auto, by the track's quality (each with an optional newline), anything else or missing = Auto (the default) */
-#define TAPETHEME_TMP "/mnt/data/m1plus/cassette-theme.tmp"
-#define IDLE_FILE \
-    "/mnt/data/m1plus/nowplaying-idle" /* where Now Playing's timed view goes: "1" Cassette, "2" Vinyl (each with an optional newline), anything else or missing = Album Cover (the default; docs/modules/bigcover.md "Idle view") */
-#define IDLE_TMP "/mnt/data/m1plus/nowplaying-idle.tmp"
-#define LYRSIZE_FILE \
-    "/mnt/data/m1plus/nowplaying-lyrics-size" /* the lyrics page's text size: "0" Small (22 px), "1" Medium (26), "2" Large (30; also a missing or invalid file); docs/modules/lyrics.md "Text size" */
-#define LYRSIZE_TMP "/mnt/data/m1plus/nowplaying-lyrics-size.tmp"
-#define VINYLREC_FILE \
-    "/mnt/data/m1plus/vinyl-record" /* Vinyl Mode's record colour: "1" Cover (with an optional newline), anything else or missing = Black (the default) */
-#define VINYLREC_TMP "/mnt/data/m1plus/vinyl-record.tmp"
-#define VINYLTHEME_FILE \
-    "/mnt/data/m1plus/vinyl-base" /* Vinyl Mode's plinth theme: "1" Snow (with an optional newline), anything else or missing = Graphite (the default) */
-#define VINYLTHEME_TMP "/mnt/data/m1plus/vinyl-base.tmp"
 #define BG_FILE \
     "/mnt/data/m1plus/appearance-background" /* the background (patch/palette.c): "1" = Tinted, "2" = Light, "3" = Light Auto (07:00 - 18:59; Light is not in the picker), each with an optional newline, anything else or missing = Black (the default) */
 #define BG_TMP "/mnt/data/m1plus/appearance-background.tmp"
@@ -103,6 +88,12 @@
 #define SEARCH_RECENT_FILE \
     "/mnt/data/m1plus/search-history" /* the last searches, newest first, one UTF-8 line each (patch/search.c); missing or malformed = none */
 #define SEARCH_RECENT_TMP "/mnt/data/m1plus/search-history.tmp"
+#define FAVALB_FILE \
+    "/mnt/data/m1plus/favourite-albums" /* the favourite albums, newest first, "album\tartist" a line (patch/favalbums.c); missing or malformed lines = none */
+#define FAVALB_TMP "/mnt/data/m1plus/favourite-albums.tmp"
+#define ALBUMS_SHOW_FILE \
+    "/mnt/data/m1plus/albums-show" /* the Albums page's Show filter: "1" = favourite albums only, anything else or missing = every album */
+#define ALBUMS_SHOW_TMP "/mnt/data/m1plus/albums-show.tmp"
 #define SHELF_FILE \
     "/mnt/data/m1plus/home-recent-albums" /* the Recently Played shelf: "0" = off, anything else or missing = on (Settings > Home Screen) */
 #define SHELF_TMP "/mnt/data/m1plus/home-recent-albums.tmp"
@@ -112,6 +103,10 @@
 #define SHUFFLE_FILE \
     "/mnt/data/m1plus/playback-shuffle" /* Shuffle (patch/shuffle.c): "1" = on, anything else or missing = off; stock's play mode is never 2 */
 #define SHUFFLE_TMP "/mnt/data/m1plus/playback-shuffle.tmp"
+#define SHUFBTN_FILE \
+    "/mnt/data/m1plus/playback-shuffle-pills" /* the Shuffle buttons beside Play (album page, Songs, playlists): "0" = hidden, anything else or missing = shown */
+#define SHUFBTN_TMP "/mnt/data/m1plus/playback-shuffle-pills.tmp"
+extern int ps_shufbtn(void); /* patch/playset.c: 1 while the Shuffle buttons are shown */
 #define REBUILD_FILE \
     "/mnt/data/m1plus/covers-rebuild" /* exists while a Settings > Library > Rebuild Covers is requested; Home's cover build (patch/homecover.c) does it and removes it when done */
 #define REBUILD_TMP "/mnt/data/m1plus/covers-rebuild.tmp"
@@ -198,6 +193,8 @@ extern void menu_shelf(void *win,
                        int on); /* patch/menu.c: show or hide the shelf and move the rows (the list keeps its place) */
 extern void menu_daily(void *win,
                        int on); /* patch/menu.c: the same for the Daily Mix section, which sits above the shelf */
+/* patch/menu.c: the same for the Favorite Albums shelf (patch/favalbums.c), which sits below the Recently Played one */
+extern void menu_favshelf(void *win, int on);
 
 /* patch/dailymix.c: the Daily Mix card of the Home instance of the menu (dailymix_start, called by home_menu_opened) and its Settings > Home Screen rows */
 extern void dailymix_start(void *win);

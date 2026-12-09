@@ -4,7 +4,7 @@
 (`ar_load`), `patch/dailymix.c` (`dm_ph_copy`). **Tests:** `test/pod/libload.py`.
 
 Every local list (Songs, Albums, Artists, Most Played, Recently Played, Favourites, a playlist's
-or an album's songs) is read by stock's `loadLocalClassList(cls)`. Payload hook 29
+or an album's songs) is read by stock's `loadLocalClassList(cls)`. Payload hook 28
 ([payload](payload.md)) removes the copies that function made, and the pages no longer keep a
 second copy of a list they have just read.
 

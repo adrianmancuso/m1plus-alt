@@ -19,3 +19,8 @@ int albums_show_label(const char *name, void *over);
 /* An album page's artist tap (`over` its window): the artist's albums, Split Artists on its split row, else the stock row of that name; our open page swaps in place as albums_show_label does.
  * 0 once shown, -1 not (nothing opened, `over` stays), -2 the new page's asset is not ours (it backed out; nothing else opens, `over` stays). */
 int albums_show_artist(const char *name, void *over);
+/* An Onpu shelf's albums (patch/shelves.h; the Shelves page's tap), by the shelf's name, in the shelf's order (our open page closes first): 0 once up, -1 if it could not open, -2 if the asset is not ours. */
+int albums_open_shelf(const char *name);
+#define AL_UNHEARD 1 /* ACT_ALBUMS's arg for the Unheard page (tools/pod_pages.py AL_UNHEARD); 0 is the Albums page */
+/* The Unheard page (patch/unheard.h; the menu's Unheard row): the unheard albums, waiting longest first (our open page closes first): 0 once up, -1 if it could not open, -2 if the asset is not ours. */
+int albums_open_unheard(void);

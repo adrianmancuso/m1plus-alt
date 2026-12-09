@@ -33,9 +33,8 @@ ID3_SITE = (0x4dff4c, 4)    # get_id3info: the jalr strcpy of the parsed path, n
 QUERY = (0x5ee77c, 0x5ee9ac)   # toolsQueryDbTable, toolsQueryDbTableAndSort: the PIC prologue's first two words, now `j` into the payload and a nop (patch/pcmodel.c, docs/modules/payload.md hook 6)
 SCAN_SITE = (0x5ea6a8, 4)  # the library scan's folder test: the jalr strcmp(name, "."), now jal m1_scan_dir (patch/common.c, docs/modules/payload.md hook 5)
 UPDATE_SITE = (0x4e1124, 4)  # update_firmware: the compare's operand addiu a1 (the literal "V2.1" 0x74773c -> the string "about_version" 0x74772c; docs/modules/version.md)
-IDLE_SITE = (pod.IDLE_SITE, 4)  # the timed open's jalr navigator_to, now jal bc_timed_open (patch/bigcover.c, docs/modules/payload.md hook 24)
-TIDALKB_SITE = (pod.TIDALKB_SITE, 4)  # the stock Tidal search page's edit_set_focus call, now jal tidal_kb_focus (patch/tidalkb.c, docs/modules/payload.md hook 27)
-BTHUB_SITE = (pod.BTHUB_SITE, 4)  # the Bluetooth row of the same hub: its jalr navigator_to, now jal bt_hub_open (patch/btpage.c, docs/modules/payload.md hook 32)
+TIDALKB_SITE = (pod.TIDALKB_SITE, 4)  # the stock Tidal search page's edit_set_focus call, now jal tidal_kb_focus (patch/tidalkb.c, docs/modules/payload.md hook 26)
+BTHUB_SITE = (pod.BTHUB_SITE, 4)  # the Bluetooth row of the same hub: its jalr navigator_to, now jal bt_hub_open (patch/btpage.c, docs/modules/payload.md hook 31)
 WIFIHUB_SITE = (pod.WIFIHUB_SITE, 4)  # the Wi-Fi row of the All System Settings hub: the jalr navigator_to, now jal wifi_hub_open (patch/wifipage.c, docs/modules/payload.md hook 21)
 PULLDOWN_OPEN = tuple(pod.PULLDOWN_OPEN_SITES) + (pod.PULLDOWN_DIALOG_SITE,)  # on_wm_tsmove_fun: the two `bal navigator_to` that open the page a pull-down tile chose, now jal pd_open_settings (patch/pulldown.c, docs/modules/payload.md hook 22)
 BATTERY_SITE = (0x5450f8, 4)  # show_sysbar_face: the jalr get_battery_capacity, now jal bp_capacity (patch/battery.c, docs/modules/payload.md hook 8)
@@ -105,11 +104,10 @@ def main():
     allow(va_to_off(s, BATTERY_SITE[0]), BATTERY_SITE[1], 'battery percentage hook')
     allow(va_to_off(s, 0x4e71cc), 4, 'wake repaint hook (screen_action backlight on, patch/battery.c bp_light_on)')
     allow(va_to_off(s, 0x4e71fc), 4, 'wake repaint hook (screen_action backlight off, patch/battery.c bp_light_off)')
-    allow(va_to_off(s, pod.LCL_ASSIGN_SITE), 4, 'library list hand-over (the jalr deque_assign of loadLocalClassList, now jal ll_assign: patch/libload.c, docs/modules/payload.md hook 29)')
+    allow(va_to_off(s, pod.LCL_ASSIGN_SITE), 4, 'library list hand-over (the jalr deque_assign of loadLocalClassList, now jal ll_assign: patch/libload.c, docs/modules/payload.md hook 28)')
     for q in PULLDOWN_OPEN: allow(va_to_off(s, q), 4, 'pull-down settings tile hook')
     allow(va_to_off(s, WIFIHUB_SITE[0]), WIFIHUB_SITE[1], 'Wi-Fi hub row hook')
     allow(va_to_off(s, BTHUB_SITE[0]), BTHUB_SITE[1], 'Bluetooth hub row hook')
-    allow(va_to_off(s, IDLE_SITE[0]), IDLE_SITE[1], 'idle view hook (the timed open)')
     allow(va_to_off(s, TIDALKB_SITE[0]), TIDALKB_SITE[1], 'Tidal search keyboard hook')
     allow(va_to_off(s, pod.PLAYREC_SITE), 4, 'play history hook')
     allow(va_to_off(s, pod.FORMAT_LAMP_SITE), 4, 'sample rate lamp hook')
@@ -120,7 +118,7 @@ def main():
     allow(va_to_off(s, pod.EQ_ROW), 8, 'Play Settings Equalizer row hook')
     allow(va_to_off(s, pod.LOCKROW), 8, 'Display page Lock Screen row hook')
     allow(va_to_off(s, pod.NEXTALBUM_SITE), 8, 'mclNextSong end branch hook (Continue with Next Album)')
-    allow(va_to_off(s, pod.TSDOWN), 8, 'touch-down hook (on_wm_tsdown_fun: j m1plus_tsdown; nop, patch/pulldown.c, docs/modules/payload.md hook 30)')
+    allow(va_to_off(s, pod.TSDOWN), 8, 'touch-down hook (on_wm_tsdown_fun: j m1plus_tsdown; nop, patch/pulldown.c, docs/modules/payload.md hook 29)')
     for q in SHUFFLE_HOOKS: allow(va_to_off(s, q), 8, 'shuffle hook')
     for q in MODE_SITES: allow(va_to_off(s, q), 4, 'play mode display site')
     allow(va_to_off(s, pod.CLEAR_SITE), 4, 'dmr_serverstart deque_clear site')
@@ -222,19 +220,15 @@ def main():
     good = sw == 0x0320f809 and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
     print(f'Bluetooth hub row hook {BTHUB_SITE[0]:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
     ok = ok and good
-    o = va_to_off(s, IDLE_SITE[0]); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
-    good = sw == 0x0320f809 and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
-    print(f'idle view hook {IDLE_SITE[0]:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
-    ok = ok and good
     o = va_to_off(s, TIDALKB_SITE[0]); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]
     good = sw == 0x0320f809 and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
     print(f'Tidal search keyboard hook {TIDALKB_SITE[0]:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
     ok = ok and good
-    o = va_to_off(s, pod.PLAYREC_SITE); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]   # on_wm_idle_status: jalr add_playrecord, now jal sbs_play_record (patch/sbsrc.c, payload hook 28)
+    o = va_to_off(s, pod.PLAYREC_SITE); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]   # on_wm_idle_status: jalr add_playrecord, now jal sbs_play_record (patch/sbsrc.c, payload hook 27)
     good = sw == 0x0320f809 and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
     print(f'play history hook {pod.PLAYREC_SITE:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
     ok = ok and good
-    o = va_to_off(s, pod.FORMAT_LAMP_SITE); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]   # on_wm_idle_status: jalr mclGetPlayStatus, now jal tl_play_status (patch/tracklamp.c, payload hook 31)
+    o = va_to_off(s, pod.FORMAT_LAMP_SITE); sw = struct.unpack_from('<I', s, o)[0]; mw = struct.unpack_from('<I', m, o)[0]   # on_wm_idle_status: jalr mclGetPlayStatus, now jal tl_play_status (patch/tracklamp.c, payload hook 30)
     good = sw == 0x0320f809 and mw >> 26 == 3 and 0xb00000 <= (mw & 0x3ffffff) << 2 < 0xb00000 + (len(m) - len(s))
     print(f'sample rate lamp hook {pod.FORMAT_LAMP_SITE:#x}: {sw:#010x} -> {mw:#010x}', 'ok' if good else 'WRONG')
     ok = ok and good

@@ -419,7 +419,7 @@ def build_grid_page(page, toggle='list', coverflow=True, names=('albums_listview
         root.children.extend(azlist_labels())
         root.children.extend(azlist_rail())
     if albums:
-        root.children.extend(view_sort_card())   # last: above everything
+        root.children.extend(view_sort_card(select_key='Favorites', act_glyphs=('pod_ic_vssearch', 'pod_ic_vsfav')))   # last: above everything (slot 7 is the Favorites row, the Show filter: patch/albums.c)
     return root
 
 
@@ -907,7 +907,7 @@ RM_KEYS = ('Play Next', 'Play After', 'Add to Playlist', 'Favorite', 'Get Info')
 RM_QUEUE_KEYS = ('Play Next', 'Play After', 'Remove from Queue')   # the Queue page's sheet: three rows (the same code path, patch/rowmenu.c rowmenu_bind_queue), the glass of three rows
 RM_QUEUE_GLASS = 'pc_sheet3'
 RM_GLASS = 'pc_sheet5'                                       # the sheet's glass: Now Playing's More sheet's pane, five rows high, top corners only (tools/mod_icons.py GLASS_ROWMENU)
-RM_ICON_X, RM_TEXT_X, RM_TEXT_R = 14, 48, 22                  # Now Playing's More sheet's rows (pod_tape: the 24 px glyph at x 14, the label from x 48, ending at 298)
+RM_ICON_X, RM_TEXT_X, RM_TEXT_R = 14, 48, 22                  # Now Playing's More sheet's rows (pod_art: the 24 px glyph at x 14, the label from x 48, ending at 298)
 RM_LABEL_PX = 18
 
 
@@ -1399,13 +1399,16 @@ def build_album_page(page):
         for st in ('normal', 'disable', 'focused'):
             styled(lab, (st,), 'font_size', str(px))
             styled(lab, (st,), 'text_color', colour)
-            styled(lab, (st,), 'text_align_h', 'center')
+            styled(lab, (st,), 'text_align_h', 'left')   # the compact header: the lines left-aligned at the cover's right
         kids.append(lab)
-    # the album's record label after the meta line's text, in the accent (patch/albumpage.c ab_texts places, colours and shows it; the Neutral fill here): cut with an ellipsis, never scrolled
-    kids.append(hidden(scroll_text('ab_label', o['AH_TEXT_X'], o['AH_META_Y'], o['AH_TEXT_W'], o['AH_META_H'], 15, '#EEEEEC', 'left')))
+    # the album's record label on its own line under the artist, in the accent (patch/albumpage.c ab_texts colours and shows it; the Neutral fill here): cut with an ellipsis, never scrolled
+    kids.append(hidden(scroll_text('ab_label', o['AH_TEXT_X'], o['AH_LABEL_Y'], o['AH_TEXT_W'], o['AH_LABEL_H'], 15, '#EEEEEC', 'left')))
+    # the heard line under the count (patch/albumpage.c ab_heard_line places, fills and shows it; at AH_META_Y without a label line)
+    kids.append(hidden(scroll_text('ab_heard', o['AH_TEXT_X'], o['AH_HEARD_Y'], o['AH_TEXT_W'], o['AH_HEARD_H'], 14, '#9C9C9C', 'left')))
     kids.append(ab_button('btn_shuffle', o['AH_SHUF_X'], o['AH_SHUF_W'], 'ah_shuffle', 'ah_shuffle_down'))
     kids.append(ab_button('btn_play', o['AH_PLAY_X'], o['AH_PLAY_W'], 'ah_pill', 'ah_pill_down'))
-    pair = o['AH_PILL_GLYPH'] + o['AH_PILL_GAP'] + AB_PLAY_TEXT_W
+    kids.append(hidden(ab_button('btn_fav', o['AH_FAV_X'], o['AH_SHUF_W'], 'ah_fav', 'ah_fav_down')))   # the Favourite Albums star: the payload moves the row and shows it on a library album (patch/albumpage.c)
+    pair =o['AH_PILL_GLYPH'] + o['AH_PILL_GAP'] + AB_PLAY_TEXT_W
     gx = o['AH_PLAY_X'] + (o['AH_PLAY_W'] - pair) // 2
     kids.append(Widget('image', gx, o['AH_BTN_Y'] + (o['AH_BTN_H'] - o['AH_PILL_GLYPH']) // 2, o['AH_PILL_GLYPH'], o['AH_PILL_GLYPH'], [('name', 'ab_glyph'), ('image', 'ah_play'), ('draw_type', 'center'), ('sensitive', 'false')]))
     foot = hidden(label('ab_foot', o['AB_NUM_X'], 0, SCREEN_W - o['AB_NUM_X'] - o['AB_FOOT_R'], o['AB_FOOT_TEXT_H'], '', o['AB_FOOT_PX'], AB_FOOT_RGB, 'left'))   # the track count and the duration under the last row: the payload sets the text and the place, and shows it once the duration is known
@@ -1594,104 +1597,9 @@ def build_ipod_page(page):
     return root
 
 
-# The Tape page (patch/tape.c, docs/modules/tape.md): a fullscreen window (320 x 480; the picture is landscape, turned into it by the payload) in the surface colour behind the cassette,
-# one view over the whole window (tape_view: the touch target, painted by the payload in its own EVT_AFTER_PAINT) and a hidden, insensitive label that only carries the font.
-# label_title (hidden) is the page's title for the i18n and asset tests.
-def build_tape_page(page):
-    root = Widget('window', 0, 0, 0, 0, [('name', page.name), ('fullscreen', 'true')])
-    styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#111112')
-    view = Widget('view', 0, 0, 320, 480, [('name', 'tape_view')])
-    styled(view, ('normal',), 'bg_color', '#111112')
-    holder = hidden(Widget('view', 0, 0, 10, 10, [('name', 'tp_styles')])); styled(holder, ('normal',), 'bg_color', '#111112')
-    holder.children = [*style_labels((('label_tp_font', 16, INK_RGB),)), hidden(Widget('label', 36, 14, 200, 22, [('name', 'label_title'), ('style', 'navbar_label_white'), pod_i18n.text_prop(page.title)]))]
-    root.children = [view, holder]
-    return root
-
-
-# The idle lyrics page (patch/idlelyrics.c, docs/modules/idlelyrics.md; the numbers are patch/offsets.inc IL_*): a fullscreen window (320 x 480, no status bar) in the Now Playing tone (the payload sets
-# its colour) with the cover tint and the lyrics scrim over it (np_tint_idle, np_scrim_idle: insensitive images), then il_view, the touch target over the whole window (transparent; the payload paints the
-# rounded cover in its own EVT_AFTER_PAINT), the title and the artist (hscroll_labels that end in an ellipsis and never scroll, as the mini bar's), il_lyrics (the engine's box: a scroll_view of the
-# lyrics, LY_W x IL_BOX_H) and the hint (20 px #AAAAAA, hidden and insensitive until the track has no lyrics). The window takes Now Playing's theme (styles/playing_page.bin) for the lyric label styles
-# the engine names (np_lyric_style[_m|_s], np_lyric_cjk_style[_m|_s]). label_title (hidden) is the page's name for the i18n and asset tests.
-def build_idlelyrics_page(page):
-    o = OFFSETS
-    root = Widget('window', 0, 0, 0, 0, [('name', page.name), ('theme', 'playing_page'), ('fullscreen', 'true')])
-    styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#202020')
-    tint = Widget('image', 0, 0, o['IL_W'], o['IL_H'], [('name', 'img_il_tint'), ('image', 'np_tint_idle'), ('draw_type', 'default'), ('sensitive', 'false')])
-    scrim = Widget('image', 0, 0, o['IL_W'], o['IL_H'], [('name', 'img_il_scrim'), ('image', 'np_scrim_idle'), ('draw_type', 'default'), ('sensitive', 'false')])
-    view = Widget('view', 0, 0, o['IL_W'], o['IL_H'], [('name', 'il_view')])
-    for st in ('normal', 'disable', 'focused'): styled(view, (st,), 'bg_color', '#00000000')
-    title = scroll_text('il_title', o['IL_TEXT_X'], o['IL_TITLE_Y'], o['IL_TEXT_W'], o['IL_TITLE_H'], o['IL_TITLE_PX'], MB_TITLE_RGB, 'left')
-    artist = scroll_text('il_artist', o['IL_TEXT_X'], o['IL_ARTIST_Y'], o['IL_TEXT_W'], o['IL_ARTIST_H'], o['IL_ARTIST_PX'], MB_ARTIST_RGB, 'left')
-    box = Widget('scroll_view', o['IL_BOX_X'], o['IL_BOX_Y'], o['LY_W'], o['IL_BOX_H'], [('name', 'il_lyrics'), ('floating', 'false')])
-    for st in ('normal', 'disable', 'focused'): styled(box, (st,), 'bg_color', '#00000000')
-    hint = hidden(scroll_text('il_hint', o['IL_BOX_X'], o['IL_BOX_Y'], o['LY_W'], o['IL_BOX_H'], o['IL_HINT_PX'], SUB_RGB, 'center', 'No Lyrics Found'))
-    root.children = [tint, scrim, view, title, artist, box, hint,
-                     hidden(Widget('label', 36, 14, 200, 22, [('name', 'label_title'), ('style', 'navbar_label_white'), pod_i18n.text_prop(page.title)]))]
-    return root
-
-
-# The Vinyl page (patch/vinyl.c, docs/modules/vinyl.md): a fullscreen window (320 x 480, portrait), one view over the whole window (vinyl_view: the touch target, painted by the
-# payload in its own EVT_AFTER_PAINT) and the text over it as insensitive hscroll_labels that never scroll (cut with an ellipsis; tools/vinyl_art.py TEXT): the title (the payload sets its font: the bold face lyrics for a Latin / Greek /
-# Cyrillic title, the default font for any other, patch/lyrics.c ly_title_face), the artist, the times, the status line. label_title (hidden) is the page's name for the i18n and asset tests.
-VN_LABELS = (('vn_title', 'title', 0), ('vn_artist', 'artist', 0), ('vn_times', 'times', 0), ('vn_status', 'status', 0))
-
-
-def build_vinyl_page(page):
-    import vinyl_art
-    th = getattr(page, 'theme', 'graphite'); bg = '#%02X%02X%02X' % tuple(vinyl_art.window_bg(th))
-    root = Widget('window', 0, 0, 0, 0, [('name', page.name), ('fullscreen', 'true')])
-    styled(root, ('normal', 'disable', 'focused'), 'bg_color', bg)
-    view = Widget('view', 0, 0, 320, 480, [('name', 'vinyl_view')])
-    styled(view, ('normal',), 'bg_color', bg)
-    root.children = [view]
-    for name, field, dx in VN_LABELS:
-        t = vinyl_art.TEXT[field]; x, y, w, h = vinyl_art.label_box(field)
-        lab = Widget('hscroll_label', x + dx, y, w, h, [('name', name), ('text', ''), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
-        for st in ('normal', 'disable', 'focused'):
-            styled(lab, (st,), 'font_size', str(t['px']))
-            styled(lab, (st,), 'text_color', '#%02X%02X%02X' % vinyl_art.text_rgb(field, th))
-            styled(lab, (st,), 'text_align_h', 'left')
-            styled(lab, (st,), 'text_align_v', 'middle')
-        root.children.append(lab)
-    title = hidden(Widget('label', 36, 14, 200, 22, [('name', 'label_title'), ('style', 'navbar_label_white'), pod_i18n.text_prop(page.title)]))
-    if th == 'white':   # never seen; the build's contrast scan still reads it against the light plinth
-        for st in ('normal', 'disable', 'focused'): styled(title, (st,), 'text_color', SURFACE_RGB)
-    root.children.append(title)
-    return root
-
-
-# The VU Meter page (patch/vupage.c, docs/modules/vu.md): the Vinyl page's structure, one view (vu_view) painted by the payload and the same four labels (tools/vu_art.py TEXT).
-VU_LABELS = (('vu_title', 'title', 0), ('vu_artist', 'artist', 0), ('vu_times', 'times', 0), ('vu_status', 'status', 0))
-
-
-def build_vu_page(page):
-    import vu_art
-    bg = '#%02X%02X%02X' % tuple(vu_art.WINDOW_BG)
-    root = Widget('window', 0, 0, 0, 0, [('name', page.name), ('fullscreen', 'true')])
-    styled(root, ('normal', 'disable', 'focused'), 'bg_color', bg)
-    view = Widget('view', 0, 0, 320, 480, [('name', 'vu_view')])
-    styled(view, ('normal',), 'bg_color', bg)
-    root.children = [view]
-    for name, field, dx in VU_LABELS:
-        t = vu_art.TEXT[field]; x, y, w, h = vu_art.label_box(field)
-        lab = Widget('hscroll_label', x + dx, y, w, h, [('name', name), ('text', ''), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
-        for st in ('normal', 'disable', 'focused'):
-            styled(lab, (st,), 'font_size', str(t['px']))
-            styled(lab, (st,), 'text_color', '#%02X%02X%02X' % t['rgb'])
-            styled(lab, (st,), 'text_align_h', 'left')
-            styled(lab, (st,), 'text_align_v', 'middle')
-        root.children.append(lab)
-    title = hidden(Widget('label', 36, 14, 200, 22, [('name', 'label_title'), ('style', 'navbar_label_white'), pod_i18n.text_prop(page.title)]))
-    for st in ('normal', 'disable', 'focused'): styled(title, (st,), 'text_color', SURFACE_RGB)   # (never seen; the build's contrast scan reads it against the light faceplate)
-    root.children.append(title)
-    return root
-
-
-# Find Cover & Lyrics (patch/onlineart.c, docs/modules/onlineart.md): the stock navbar, the Search page's chip row (Covers, Lyrics) and line, then the Search page's list (list_view > scroll_view holding
-# ONE content view, oa_view, that the payload paints: the cover thumbnails of the Covers tab, the candidate rows of the Lyrics tab, a lyrics text's lines in a detail). Two details are the same window with other
-# widgets shown (hidden = visible=false and sensitive=false): the cover's confirmation (oa_dc: the larger cover painted on oa_dc_art, its texts and the pill oa_save) and the lyrics' (the header oa_dh_*, the
-# list showing the text, the pill oa_lsave). Every y of the labels is a window y (the navbar is 50 px).
+# Find Cover (patch/onlineart.c, docs/modules/onlineart.md): the stock navbar, a header (oa_dh_title: the album, or the artist, in the Search page's chip row place) and the Search page's line, then
+# the Search page's list (list_view > scroll_view holding ONE content view, oa_view, that the payload paints the cover thumbnails on). The cover's confirmation is the same window with other widgets
+# shown (hidden = visible=false and sensitive=false): oa_dc, the larger cover painted on oa_dc_art, its texts and the pill oa_save. Every y of the labels is a window y (the navbar is 50 px).
 # The empty / failed state's block over the list (patch/onlineart.c OA_ES_*, the same numbers; the payload stacks and centres what a state has on window y OA_ES_CENTRE): a 40 px glyph (the image of the state, pod_es_*),
 # the title (oa_status: white, 18 px), the explanation (oa_es_text, two lines, grey, 14 px, wrapped by the label) and the Try Again pill (oa_es_retry).
 OA_ES_CENTRE, OA_ES_ICON, OA_ES_TITLE_H, OA_ES_TEXT_H, OA_ES_TEXT_W, OA_ES_PILL_W, OA_ES_PILL_H = 260, 40, 26, 40, 260, 168, 36
@@ -1700,9 +1608,7 @@ OA_ES_TEXT_PX = 14
 # The states (patch/onlineart.c oa_es_fail / oa_es_state; test/pod/onlineartpage.py proves the payload shows exactly these; tools/preview/preview_onlineart.py draws them): name -> (glyph image, title, explanation, Try Again pill).
 # "Searching…" has only the title. The failure titles are the Podcasts' words.
 OA_ES_STATES = {
-    'lyrics busy': ('pod_es_timer', 'Lyrics Service Busy', 'LRCLIB is under heavy load. Try again in a moment.', True),
     'covers busy': ('pod_es_timer', 'Cover Service Busy', 'iTunes and Deezer are busy. Try again in a moment.', True),
-    'no lyrics': ('pod_es_music', 'No Lyrics Found', 'LRCLIB has no lyrics for this song.', False),
     'no covers': ('pod_es_image', 'No Covers Found', 'Nothing on iTunes or Deezer for this album.', False),
     'no connection': ('pod_es_plug', "Can't connect", 'Check your Wi-Fi connection.', True),
     'certificate': ('pod_es_lock', 'Certificate problem', "The server's certificate was not accepted.", True),
@@ -1728,9 +1634,7 @@ def oa_es_layout(glyph, text, pill):
 
 
 OA_STATUS =(16, 214, 288, OA_ES_TITLE_H, 18, INK_RGB)    # x, y, w, h, px, colour: the title of the state block
-OA_HEAD_TITLE = (16, 52, 288, 20, 17, INK_RGB)   # the lyrics detail's header, in the chip row's place
-OA_HEAD_SUB = (16, 72, 288, 15, 13, SUB_RGB)
-OA_LPILL = (16, 400, 288, 40)    # the lyrics detail's pill (window y); the text lines stop above it (OA_LY_H of patch/onlineart.c)
+OA_HEAD_TITLE = (16, PS.SE_CHIPS_Y, 288, PS.SE_CHIPS_H, 17, INK_RGB)   # the header: the album (or the title) or the artist, in the Search page's chip row place
 OA_DC = (0, NAVBAR_H, SCREEN_W, CLIENT_H - NAVBAR_H)   # the cover detail's container (window y)
 OA_DC_ART = (40, 8, 240, 240)    # the larger cover (container y)
 OA_DC_LABELS = (   # name, y (container), h, px, colour: the album, the artist, the source, the failure line
@@ -1739,8 +1643,6 @@ OA_DC_LABELS = (   # name, y (container), h, px, colour: the album, the artist, 
     ('oa_dc_source', 304, 20, 13, SUB_RGB),
     ('oa_hint', 326, 20, 14, SUB_RGB))
 OA_PILL = (16, 352, 288, 40)     # the cover detail's pill (container y)
-OA_BADGE_PX = 12
-OA_LINE_PX = 17                  # a lyrics text line
 
 
 def _oa_label(name, x, y, w, h, px, colour, align='center', text=None, valign='middle'):
@@ -1762,13 +1664,9 @@ def build_onlineart_page(page):
     root = Widget('window', 0, 0, 0, 0, [('name', page.name)])
     styled(root, ('normal', 'disable', 'focused'), 'bg_color', '#000000')
     root.children.append(navbar(page.title))
-    # the Search page's chip row, line and list (the same numbers: tools/pod_search.py)
-    chips = Widget('view', 0, PS.SE_CHIPS_Y, SCREEN_W, PS.SE_CHIPS_H, [('name', 'oa_chips'), ('enable', 'true')])
-    for st in STATES:
-        styled(chips, (st,), 'bg_color', '#000000')
-        styled(chips, (st,), 'border_width', '0')
-    chips.children = [kb_view('oa_chip_hl', PS.SE_CHIP_X, PS.SE_CHIP_Y, 80, PS.SE_CHIP_H, PS.CHIP_ON_RGB, PS.SE_CHIP_R)]
-    root.children.append(chips)
+    # the header, then the Search page's line and list (the same numbers: tools/pod_search.py)
+    x, y, w, h, px, colour = OA_HEAD_TITLE
+    root.children.append(hidden(_oa_label('oa_dh_title', x, y, w, h, px, colour, align='left')))
     sep = Widget('view', 0, PS.SE_SEP_Y, SCREEN_W, 1, [('name', 'oa_sep'), ('sensitive', 'false')])
     styled(sep, STATES, 'bg_color', PS.SEP_RGB)
     root.children.append(sep)
@@ -1785,11 +1683,6 @@ def build_onlineart_page(page):
     root.children.append(hidden(Widget('image', (SCREEN_W - OA_ES_ICON) // 2, OA_ES_CENTRE - 100, OA_ES_ICON, OA_ES_ICON, [('name', 'oa_es_icon'), ('image', 'pod_es_info'), ('draw_type', 'center'), ('sensitive', 'false')])))
     root.children.append(hidden(_oa_label('oa_es_text', (SCREEN_W - OA_ES_TEXT_W) // 2, OA_ES_CENTRE - 20, OA_ES_TEXT_W, OA_ES_TEXT_H, OA_ES_TEXT_PX, SUB_RGB, valign='top')))
     root.children.append(_oa_pill('oa_es_retry', (SCREEN_W - OA_ES_PILL_W) // 2, OA_ES_CENTRE + 30, OA_ES_PILL_W, OA_ES_PILL_H))
-    x, y, w, h, px, colour = OA_HEAD_TITLE
-    root.children.append(hidden(_oa_label('oa_dh_title', x, y, w, h, px, colour)))
-    x, y, w, h, px, colour = OA_HEAD_SUB
-    root.children.append(hidden(_oa_label('oa_dh_sub', x, y, w, h, px, colour)))
-    root.children.append(_oa_pill('oa_lsave', *OA_LPILL))
     # the cover detail
     dc = hidden(Widget('view', *OA_DC, [('name', 'oa_dc')]))
     styled(dc, ('normal',), 'bg_color', '#000000')
@@ -1799,10 +1692,6 @@ def build_onlineart_page(page):
         dc.children.append(hidden(_oa_label(name, 16, y, SCREEN_W - 32, h, px, colour)) if name == 'oa_hint' else _oa_label(name, 16, y, SCREEN_W - 32, h, px, colour))
     dc.children.append(_oa_pill('oa_save', 16, OA_PILL[1], OA_PILL[2], OA_PILL[3]))
     root.children.append(dc)
-    # text styles only (widget_prepare_text_style), never shown; the title of the navbar is its own label_title
-    root.children += style_labels((('label_row_title', LIST_TITLE_PX, PS.TITLE_RGB), ('label_row_sub', LIST_SUB_PX, PS.SUB_RGB), ('label_chip', PS.SE_CHIP_PX, PS.CHIP_INK, 'center'),
-                                   ('label_chip_on', PS.SE_CHIP_PX, PS.CHIP_ON_INK, 'center'), ('label_badge', OA_BADGE_PX, PS.SUB_RGB, 'center'), ('label_badge_on', OA_BADGE_PX, PS.CHIP_ON_INK, 'center'),
-                                   ('label_line', OA_LINE_PX, INK_RGB)), {'label_chip_on': PS.CHIP_ON_RGB, 'label_badge': PS.SEP_RGB, 'label_badge_on': PS.CHIP_ON_RGB})
     return root
 
 
@@ -1834,7 +1723,7 @@ def build_update_page(page):
 
 
 # Release Notes (patch/relnotes.c, docs/modules/update.md "Release notes"): the stock navbar over a stock list (list_view > scroll_view + scroll bar) holding one content view the payload paints the heading and the wrapped
-# notes on, as the Find Cover & Lyrics lyrics detail does. Two hidden labels only carry the text styles (22 px white heading, 18 px light grey text). Neutral, no accent colour.
+# notes on. Two hidden labels only carry the text styles (22 px white heading, 18 px light grey text). Neutral, no accent colour.
 RN_HEAD_PX, RN_LINE_PX, RN_LINE_RGB = 22, 18, '#E6E6E6'
 RN_LOCK_LINE_PX = 20   # the Custom Wallpaper instructions' text (pod_pages.LOCKINFO_PAGE, same asset otherwise); the painter's pitch for it is 27 px (patch/relnotes.c RN_PITCH_LOCK)
 
@@ -2466,7 +2355,31 @@ MB_PLAY_X, MB_NEXT_X, MB_BTN_W = 194, 245, 48
 MB_GLASS, MB_GLASS_DOWN = 'mb_glass', 'mb_glass_down'   # the pill's images (tools/mod_icons.py glass_image, MB_W x MB_H, alpha): normal and pressed (brighter)
 MB_PAD = 64                                  # the list's bottom padding while the bar shows: the window's 440 less (MB_Y - MB_GAP), so the last row scrolls clear above the pill
 MB_TITLE_RGB, MB_ARTIST_RGB = INK_RGB, '#D0D0D0'
-MB_NAMES = ('pod_minibar', 'pod_mb_card', 'pod_mb_title', 'pod_mb_artist', 'pod_mb_play', 'pod_mb_pause', 'pod_mb_next')
+# The Love pill (patch/minibar.c, docs/modules/love.md): pod_mb_love, a hidden and insensitive button over the artist line (MB_LOVE_W x the rest of the pill), holding a
+# MB_LOVE_PILL_H px pill label pod_mb_love_t ("Love", MB_LOVE_PX, Now Playing's chip colours) and the MB_LOVE_HEART px heart pod_mb_love_i (np_heart, filled np_heart_on),
+# centred together MB_LOVE_GAP apart; MB_LOVE_TEXT_W is "Love"'s width at MB_LOVE_PX in the built font (test/pod/minibar.py measures it).
+MB_LOVE_W, MB_LOVE_PILL_H, MB_LOVE_PX, MB_LOVE_HEART, MB_LOVE_GAP, MB_LOVE_TEXT_W = 80, 20, 14, 16, 4, 28
+MB_LOVE_FILL, MB_LOVE_INK = '#FFFFFF2E', '#FFFFFF'   # tools/mod_nowplaying.py CHIP_FILL, CHIP_INK (the payload's NC_OFF_BG, NC_INK)
+MB_NAMES = ('pod_minibar', 'pod_mb_card', 'pod_mb_title', 'pod_mb_artist', 'pod_mb_play', 'pod_mb_pause', 'pod_mb_next', 'pod_mb_love', 'pod_mb_love_t', 'pod_mb_love_i')
+
+
+def mb_love():
+    """pod_mb_love: hidden and insensitive; its pill and heart insensitive (the payload shows it in the artist line's place while love_state offers the album)."""
+    b = hidden(Widget('button', MB_TEXT_X, MB_ARTIST_Y, MB_LOVE_W, MB_H - MB_ARTIST_Y, [('name', 'pod_mb_love'), ('text', '')]))
+    for st in ('normal', 'pressed', 'over', 'focused', 'disable', 'selected'):
+        styled(b, (st,), 'bg_color', '#00000000'); styled(b, (st,), 'border_width', '0'); styled(b, (st,), 'border_color', '#00000000')
+        styled(b, (st,), 'text_color', INK_RGB)   # (no text; every inline-styled button is dark with light text, test/pod/assets.py)
+    lead = MB_LOVE_HEART + MB_LOVE_GAP
+    t = Widget('label', 0, 0, MB_LOVE_W, MB_LOVE_PILL_H, [('name', 'pod_mb_love_t'), pod_i18n.text_prop('Love'), ('sensitive', 'false')])
+    for st in ('normal', 'disable', 'focused'):
+        styled(t, (st,), 'font_size', str(MB_LOVE_PX)); styled(t, (st,), 'text_color', MB_LOVE_INK)
+        styled(t, (st,), 'text_align_h', 'center'); styled(t, (st,), 'text_align_v', 'middle')
+        styled(t, (st,), 'bg_color', MB_LOVE_FILL); styled(t, (st,), 'round_radius', str(MB_LOVE_PILL_H // 2)); styled(t, (st,), 'border_width', '0')
+        styled(t, (st,), 'margin_left', str(lead)); styled(t, (st,), 'margin_right', '0')
+    i = Widget('image', (MB_LOVE_W - lead - MB_LOVE_TEXT_W) // 2, (MB_LOVE_PILL_H - MB_LOVE_HEART) // 2, MB_LOVE_HEART, MB_LOVE_HEART,
+               [('name', 'pod_mb_love_i'), ('image', 'np_heart'), ('draw_type', 'icon'), ('clickable', 'false'), ('sensitive', 'false')])
+    b.children += [t, i]
+    return b
 
 
 def minibar():
@@ -2489,6 +2402,7 @@ def minibar():
             styled(lab, (st,), 'text_align_h', 'left')
             styled(lab, (st,), 'text_align_v', 'middle')
         bar.children.append(lab)
+    bar.children.append(mb_love())   # over the artist line, under the buttons
     for name, x, icon, off in (('pod_mb_play', MB_PLAY_X, 'mb_play', False), ('pod_mb_pause', MB_PLAY_X, 'mb_pause', True),
                                ('pod_mb_next', MB_NEXT_X, 'mb_next', False)):
         btn = Widget('button', x, 0, MB_BTN_W, MB_H, [
@@ -2521,22 +2435,23 @@ SH_BOTTOM = 0                                      # the artist line's box ends 
 def SH_H(n): return SH_TOP + n * GRID_CELL_H + (n - 1) * GRID_ROW_GAP + SH_BOTTOM   # the shelf's height for n rows of covers: 234, 434, 634
 SH_HMAX = SH_H(SH_ROWS)
 SH_NAMES = ('pod_shelf', 'pod_sh_head', 'pod_sh_title', 'pod_sh_sub')
+FS_NAMES = ('pod_favshelf', 'pod_fs_head', 'pod_fs_title', 'pod_fs_sub')   # the Favorite Albums shelf (patch/favalbums.c): the same shelf under its own names, below this one
 SH_TITLE_RGB, SH_SUB_RGB = INK_RGB, SUB_RGB
 SH_TITLE_PX, SH_SUB_PX = GRID_ALBUM_PX, GRID_ARTIST_PX
 
 
-def shelf():
-    sh = hidden(Widget('view', 0, 0, SH_W, SH_HMAX, [('name', 'pod_shelf')]))
+def shelf(names=SH_NAMES, title='Recently Played'):
+    sh = hidden(Widget('view', 0, 0, SH_W, SH_HMAX, [('name', names[0])]))
     styled(sh, ('normal', 'disable', 'focused', 'pressed', 'over', 'selected'), 'bg_color', '#000000')   # (no state of a plain view shows another colour)
     head = Widget('hscroll_label', SH_HEAD_X, SH_HEAD_TOP, SH_HEAD_W, SH_HEAD_H, [
-        ('name', 'pod_sh_head'), pod_i18n.text_prop('Recently Played'), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
+        ('name', names[1]), pod_i18n.text_prop(title), ('only_parent_focus', 'true'), ('ellipses', 'true'), ('sensitive', 'false')])
     for st in ('normal', 'disable', 'focused'):
         styled(head, (st,), 'font_size', str(SH_HEAD_PX))
         styled(head, (st,), 'text_color', SH_TITLE_RGB)
         styled(head, (st,), 'text_align_h', 'left')
         styled(head, (st,), 'text_align_v', 'middle')
     sh.children.append(head)
-    sh.children += style_labels((('pod_sh_title', SH_TITLE_PX, SH_TITLE_RGB), ('pod_sh_sub', SH_SUB_PX, SH_SUB_RGB)))
+    sh.children += style_labels(((names[2], SH_TITLE_PX, SH_TITLE_RGB), (names[3], SH_SUB_PX, SH_SUB_RGB)))
     return sh
 
 
@@ -3365,14 +3280,6 @@ def build_page(page):
         return build_dailymix_page(page)
     if page.kind == 'ipod':
         return build_ipod_page(page)
-    if page.kind == 'tape':
-        return build_tape_page(page)
-    if page.kind == 'idlelyrics':
-        return build_idlelyrics_page(page)
-    if page.kind == 'vinyl':
-        return build_vinyl_page(page)
-    if page.kind == 'vu':
-        return build_vu_page(page)
     if page.kind == 'onlineart':
         return build_onlineart_page(page)
     if page.kind == 'update':
@@ -3398,6 +3305,7 @@ def build_page(page):
         assert sv.w == SH_W
         sv.children.append(daily())   # after the rows, before the shelf: the Daily Mix card (the payload moves it below the last shown row and shows it when there is a mix)
         sv.children.append(shelf())   # then the shelf (the payload moves it below the last shown row and shows it when there are albums to show)
+        sv.children.append(shelf(FS_NAMES, 'Favorite Albums'))   # then the Favorite Albums shelf, the same (patch/favalbums.c)
         sv.children.append(hidden(Widget('view', 0, len(page.rows) * ROW_H, sv.w, MB_PAD, [('name', 'pod_pad')])))   # last child; the payload shows it with the bar
         root.children.append(cache_pill())   # (hidden; the bar stays the last child: it paints over everything)
         root.children.append(minibar())

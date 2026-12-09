@@ -12,7 +12,7 @@
  * One hook, and no code of the stock app is overwritten: the on_event_before_children slot of g_scroll_view_vtable
  * (0x97a330, zero in stock), which widget_on_event_before_children (0x666c34) calls for every pointer event of a
  * scroll_view before the event goes down to its children. It runs only for touches inside a scroll_view; never at boot,
- * in paint or in the main loop. A MOVE costs two compares. No allocation, no syscall, no log: the kill switch
+ * in paint or in the main loop. A MOVE costs a few compares. No allocation, no syscall, no log: the kill switch
  * (/mnt/mmc/m1plus-off, or the flash one) is read once, at the first DOWN or UP, and the hook is a no-op for a session
  * that starts with it.
  *
@@ -72,11 +72,31 @@ __attribute__((noinline)) static int sc_up(void *w, void *e) {
     return RET_OK;
 }
 
+/* MOVE while pressed and not yet dragged. Stock marks the drag on the MOVE that is SC_DRAG_PX from the press without
+ * scrolling, and from the next MOVE on scrolls to the saved offset minus the whole distance from the press: the list jumps
+ * by the threshold distance (more in a quick start). On that MOVE the saved offsets take up the distance so far, so the
+ * list moves from where the drag was recognised, step by step with the finger. The test is stock's own (slidable axes,
+ * the larger distance), and the press position stays as it is for it. */
+__attribute__((noinline)) static void sc_move(void *w, void *e) {
+    int dx, dy, ax, ay, d;
+    if (B(w, SC_SNAP)) return;
+    dx = I(e, PE_X) - I(w, SC_DOWN_X);
+    dy = I(e, PE_Y) - I(w, SC_DOWN_Y);
+    ax = dx < 0 ? -dx : dx;
+    ay = dy < 0 ? -dy : dy;
+    d = B(w, SC_YSLIDE) ? ay : 0;
+    if (B(w, SC_XSLIDE) && ax > d) d = ax;
+    if (d < SC_DRAG_PX || sc_off()) return;
+    I(w, SC_SAVE_X) += dx;
+    I(w, SC_SAVE_Y) += dy;
+}
+
 /* g_scroll_view_vtable.on_event_before_children (tools/pod.py patch_scroll): widget_on_event_before_children passes the
- * widget and the event, both non-null. Anything but a pointer DOWN or UP is stock. */
+ * widget and the event, both non-null. Anything but a pointer DOWN, UP or the MOVE that starts a drag is stock. */
 int m1plus_scroll_event(void *w, void *e) {
     unsigned type = *(unsigned *)e & 0xffff;
     if (type == EVT_POINTER_DOWN) return sc_down(w, e);
     if (type == EVT_POINTER_UP) return sc_up(w, e);
+    if (type == EVT_POINTER_MOVE && B(w, SC_PRESSED) && !B(w, SC_DRAGGED)) sc_move(w, e);
     return RET_OK;
 }

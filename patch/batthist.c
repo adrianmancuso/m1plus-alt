@@ -4,7 +4,7 @@
  *
  * Opt-in: Settings > Battery > Battery History (BH_FILE, off by default). While it is on one detached thread (bh_main) wakes every BH_PERIOD seconds and takes a sample:
  * the wall clock, CLOCK_MONOTONIC and CLOCK_BOOTTIME, the backlight byte (m1_screen_lit), stock's play state (mclGetPlayStatus == MB_PLAYING: a plain load of the word
- * the lock screen and the VU page read) and the power_supply status text; every BH_GAUGE seconds, and at once after a standby, also the AXP2101 gauge (battery_gauge). The thread
+ * the lock screen reads) and the power_supply status text; every BH_GAUGE seconds, and at once after a standby, also the AXP2101 gauge (battery_gauge). The thread
  * is not the status bar's tick on purpose: show_sysbar_face returns early in stock's standby (with the screen merely dark it keeps ticking, as the wake probe's logs show). The thread is started by
  * bh_poll (called from bp_capacity, patch/battery.c, with the kill switch absent: a cached compare per tick while the setting is off, no hook of its own) and by the switch.
  * It ends when the setting file says off (Reset All Settings deletes it too), after deleting the data.

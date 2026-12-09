@@ -22,6 +22,7 @@
 #include "covercache.h"
 #include "durations.h"
 #include "labels.h"
+#include "favalbums.h"
 #include "common.h"
 #include "i18n.h"
 
@@ -597,6 +598,7 @@ static int hc_on_start(const void *unused) {
         hc.trunc = 0;
         /* Recently Played: a stale cover key names a file the build never makes; its albums are queued first */
         hc.shelf = recent_rekey(hc.albums, hc.rows);
+        favalbums_rekey(hc.albums); /* Favorite Albums: the rows' artists, and which favourites the library lacks */
         hc.count = hc.albums ? deque_size(hc.albums) : 0;
         hc_lib_of(hc.albums); /* the library's signature, and the database's state it was read in */
         st_read();

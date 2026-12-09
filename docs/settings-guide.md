@@ -4,7 +4,7 @@
 
 ## Find a setting
 
-Open **Extras → Settings**, then follow the path below. Paths start at Settings.
+Open **Settings** on the main menu (or **Extras → Settings**), then follow the path below. Paths start at Settings.
 
 | To change… | Open |
 |---|---|
@@ -14,7 +14,7 @@ Open **Extras → Settings**, then follow the path below. Paths start at Setting
 | Pull-down tiles | **Appearance → Control Center** |
 | Library, covers, list navigation or Cover Flow | **Library** |
 | Podcast discovery or scrobbling | **Library → Podcasts** or **Library → Scrobbling** |
-| Cassette, vinyl, lyrics or idle display | **Now Playing** |
+| Idle display | **Now Playing** |
 | Equalizer | **Playback → EQ**; see [Equalizer](equalizer-guide.md) |
 | Playback, volume or output | **Playback → Playback Settings** |
 | Brightness, lock screen or LED | **Display** |
@@ -102,10 +102,7 @@ stops the work until the next restart. **Rebuild Covers** asks first and rebuild
 
 | Setting | Choices |
 |---|---|
-| Cassette Theme | Normal, Chrome, Metal or Auto (default). Auto chooses by audio quality; a change applies when Cassette Mode next opens. Hi-res and DSD get a gold sticker in every theme. |
-| Vinyl Record / Base | Choose the record and base colours. |
-| Lyrics Text Size | Small, Medium or Large (default); an open Now Playing updates when you return to it. |
-| Idle Display | Off, Album Cover, Cassette, Vinyl, Lyrics or VU Meter after 10 seconds. Off is the same switch as Playback Settings → Cover mode. |
+| Idle Display | On shows Album Cover after 10 seconds. It is the same switch as Playback Settings → Cover mode. |
 
 ### Playback
 
@@ -114,7 +111,7 @@ Open **Settings → Playback → EQ** for the [equalizer](equalizer-guide.md), o
 
 | Page | Settings |
 |---|---|
-| Playback Settings | Play Mode, Gapless, Resume, Folder Skip and Continue Playing. |
+| Playback Settings | Play Mode, Shuffle Buttons, Gapless, Resume, Folder Skip and Continue Playing. |
 | Volume & Sound | Gain, Max Volume, Default Volume, ReplayGain, Channel Balance, Mono Audio and Crossfeed. |
 | Output | Digital Filter, DSD Output Mode, USB Mode, USB Volume and Digital Output. |
 

@@ -26,6 +26,7 @@ The two pages come last in `PAGE_ORDER` so no other page's number moved. Rows, i
 | Section | Row | Control | State (stock's own) | Setter = stock's click, in its order |
 |---|---|---|---|---|
 | Hub | Play Mode | value row, picker: List Play, Repeat Track, Shuffle, Repeat All | `pod_play_mode()` ([shuffle](shuffle.md)) | `pod_set_mode(m)`: `mclSetPlayMode`, `notifyPlayMode`, `dmrSendPlayMode`, `write_int_config(m, "PLAYSET", "PLAYMODE")`; nothing when `m` is shown already |
+| | Shuffle Buttons | switch | ours: file `playback-shuffle-pills` ([shuffle](shuffle.md) "Shuffle Buttons") | `ps_shufbtn_toggle` |
 | | Gapless | switch | `mclGetGaplessMode()` | `write_int_config(new, "PLAYSET", "GAPLESS")`, `mclSetGaplessMode(new)` |
 | | Resume | value row, picker: Off, Track, Location | word `memory_play` | the word, `write_int_config(i, "PLAYSET", "MEMORYPLAY")` |
 | | Folder Skip | switch | `mclGetJumpFolder()` | `write_int_config(new, "PLAYSET", "JUMPFOLDER")`, `mclSetJumpFolder(new)` |

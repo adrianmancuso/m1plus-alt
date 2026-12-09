@@ -1,30 +1,34 @@
-# Continue Playing: Next Albums
+# Continue Playing
 
 **Sources:** `patch/nextalbum.c` / `nextalbum.h` (prefix `na_`), `patch/albumpage.c`, `albums.c`,
 `coverflow.c`, `shuffle.c`, `m1plus.c`, `setfiles.c`, `tools/pod.py` (`NEXTALBUM_SITE`,
-`NEXTALBUM_PINS`), `tools/pod_pages.py`, `pod_i18n.py`, `mod_icons.py` (`skip-forward`).
+`NEXTALBUM_PINS`), `tools/pod_pages.py`, `pod_i18n.py`, `mod_icons.py` (`skip-forward`); Unheard's list in `patch/unheard.c`.
 **Tests:** `test/pod/nextalbum.py`, `albumpage.py`, `albums.py`, `artists.py`, `nextalbumcf.py`.
 
-Settings > Playback > **Continue Playing** is a value row (Off by default, or Albums) that opens a
-picker with **Off** and **Next Albums** and the hint "Plays the next album in the order of Albums,
-the artist or Cover Flow". When a List play queue started from an album ends, the next album plays,
-in the order of the page that album was opened from. The row shows "Albums" rather than "Next
-Albums", so label plus value fit the 216 px between the label and the value's right edge in all 13
-languages.
+Settings > Playback > **Continue Playing** is a value row (Off by default, Albums or Unheard) that
+opens a picker: **Off**, **Next Albums** with the hint "Plays the next album in the order of Albums,
+the artist or Cover Flow", and **Unheard** with the hint "Plays the album that has waited longest".
+When a List play queue started from an album ends, Next Albums plays the next album in the order of
+the page that album was opened from; Unheard plays the unheard album that has waited longest
+([unheard](unheard.md)). The row shows "Albums" rather than "Next Albums", so label plus value fit
+the 216 px between the label and the value's right edge in all 13 languages.
 
-Two parts: the order an album was opened from, kept in memory, and the end of the queue (hook 26,
+Two parts: the order an album was opened from, kept in memory, and the end of the queue (hook 25,
 `na_end`).
 
 ## Setting
 
-`/mnt/data/m1plus/playback-next-album`: `1` is Next Albums; missing or anything else is Off.
+`/mnt/data/m1plus/playback-next-album`: `1` is Next Albums (`NA_ALBUMS`), `3` is Unheard
+(`NA_UNHEARD`); missing or anything else is Off. `2` is reserved for Auto Mix and reads as Off.
 `na_setting` reads it and `na_set(mode)` saves it with `home_write_atomic`. A mode that is not
-offered or a failed save changes nothing. Turning Off drops the active source.
+offered or a failed save changes nothing. A mode other than Next Albums drops the active source;
+every change drops the Unheard chain.
 
 - `ACT_NEXTALBUM` 90 is the value row on the Settings root after EQ (`VK_NA`, `NEXTALBUM_PAGE`),
-  glyph `skip-forward`. `ACT_NASET` 91 are the picker rows.
+  glyph `skip-forward`. `ACT_NASET` 91 are the picker rows (arg 0, 1, 3).
 - The file is in `SETTING_FILES`, so Settings Files and Reset All Settings list and delete it.
-- Off, or while `/mnt/mmc/m1plus-off` exists, nothing is recorded or allocated.
+- The order is recorded only in Next Albums mode. Off, or while `/mnt/mmc/m1plus-off` exists,
+  nothing is recorded or allocated and `na_end` reads no file.
 
 ## The order
 
@@ -60,7 +64,7 @@ and Pod mode are not sources: they stop at the end of the queue as stock does.
 
 ## The hook
 
-Hook 26, `na_end` ([payload](payload.md)). `mclNextSong` is stock's Next: `mclAutoChange` calls it
+Hook 25, `na_end` ([payload](payload.md)). `mclNextSong` is stock's Next: `mclAutoChange` calls it
 with `a0` = 1 when a song ends, `next_music` / `change_music` with 0 for the Next key. In List play
 it plays pos + 1 if `pos < size - 1`. At the end it falls through to the folder-callback check,
 `mclStop` and `{mcl-orderstop}` (or restarts the same song for a manual Next).
@@ -102,10 +106,35 @@ Then:
 
 `na_end` holds no lock. The payload mutex is taken once, inside the insert, after both queries.
 
+## Unheard
+
+The chain is a flag, `na.chain`, and the keys (`uh_key`) of the albums it played or passed over,
+`na.skip[NA_CHAIN]` (32). **Ruling 6:** Unheard follows any album page's Play, Shuffle pill or
+track row, whatever opened the album, so it does not use the page's note: the armed load
+(`na_on_load` after `na_arm`) sets the chain and empties the keys; any other load and `na_set`
+drop it. A Play that loads nothing leaves the chain as it was.
+
+`na_end` in Unheard mode takes the same gate with the chain in place of a source (steps 1, 3, 4, 5
+above). Then, matching as the Unheard page does ([albums](albums.md)):
+
+1. The playing album (the queue's last row's `REC_ALBUM`) joins the chain, so an album played from
+   its own page is not appended again.
+2. `uh_update()` and `uh_list` (at most `UH_MAX` keys, waiting longest first), holding the
+   listening view once (`lg_acquire`); only the keys are kept (heap, freed on every path).
+3. The library's album list (one query, the Albums list's statement): the row whose `uh_key` is
+   the earliest unheard key not in the chain. A title in `seen` with no library row (retagged or
+   deleted) costs no query and no chain slot.
+4. Its tracks by `getMusicByAlbum` with the row's own title, then `upnext_add(rows, 1)`. On
+   `UPNEXT_ADDED` its key joins the chain and `na_end` answers 1. Any other answer is stock's end
+   and the album is tried again at the next end.
+
+Every unheard album appended, or a full chain: stock's end; nothing loops back. The chain does not
+use `na_set_cur` (the source's keys are `cc_album_key`, the chain's `lg_key`).
+
 ## Limits
 
 - There is a gap between albums; it is not gapless.
-- The source is memory only: lost on reboot (the resume plays the saved queue as stock does) and
+- The source and the chain are memory only: lost on reboot (the resume plays the saved queue as stock does) and
   dropped by any other queue load.
 - Up Next and the Queue page show the appended album once its first song plays; Previous goes
   back into the old album.

@@ -38,21 +38,24 @@ SHUF_DOWN_R = C['ACC_SHUF_DOWN_R']
 # The pressed-surface roles (colour -> the rest surface it is tinted from); patch/palette.c pal_role. Row: the page black.
 PRESS_SURFACES = {ROLE_PRESS_ROW: (0, 0, 0), ROLE_PRESS_PILL: PILL, ROLE_PRESS_QPILL: QPILL}
 
-# Images that are never flipped, by name prefix: objects with materials of their own (the cassette, the Pod's wheel and marks), the soft shadow under the Now Playing cover, and the glass
+# Images that are never flipped, by name prefix: objects with materials of their own (the Pod's wheel and marks), the soft shadow under the Now Playing cover, and the glass
 # the lock screen's card and the Daily Mix's Add disc put over a photo or art (their text stays white there). Every other image follows the rule below.
-KEEP = ('tape_', 'ipod_', 'np_shadow', 'lk_card', 'dm_disc', 'pod_sw')
-# Images of ours that are plates, cards and gradients rather than glyphs, flipped whole (every neutral pixel): the Settings cards, the bottom sheets, the mini player's glass pane, and the
-# black fades over a page (the navbar's, the tint under Now Playing / the album page, the lyrics scrim), which become paper fades.
-WHOLE = ('pod_cd_', 'pod_cdl_', 'pc_sheet', 'mb_glass', 'nb_fade', 'np_tint', 'np_scrim', 'ah_tint')
+KEEP = ('ipod_', 'np_shadow', 'lk_card', 'dm_disc', 'pod_sw')
+# Images of ours that are plates, cards and gradients rather than glyphs, flipped whole (every neutral pixel): the Settings cards, the bottom sheets, the mini player's glass pane, the
+# glass cards (the view/sort cards, the Playlists menu, the PEQ dialog, the band keypad, the message and confirm dialogs), and the
+# black fades over a page (the navbar's, the tint under Now Playing / the album page, the info page's scrim), which become paper fades.
+# The glass cards keep their glass on the Tinted background (as before); only Light and the schemes flip them.
+GLASS_CARDS = ('vs_glass', 'pl_glass', 'pq_glass', 'bk_glass', 'msginfo_bg', 'confirminfo_bg')
+WHOLE = ('pod_cd_', 'pod_cdl_', 'pc_sheet', 'mb_glass') + GLASS_CARDS + ('nb_fade', 'np_tint', 'np_scrim', 'ah_tint')
 # The fades over a cover-tinted page (Now Playing, the album page): they stay black on the Tinted background, as the pages' cover tones do. The other WHOLE images are surfaces the Tinted background tints.
 COVER_FADES = ('np_tint', 'np_scrim', 'ah_tint')
-TINT_SURFACE = tuple(n for n in WHOLE if n not in COVER_FADES)
+TINT_SURFACE = tuple(n for n in WHOLE if n not in COVER_FADES + GLASS_CARDS)
 # Windows that stay as they are in Light Mode (the style hooks pass through while one is the top main window): the lock screen's wallpaper and glass card, the full-screen cover, the
-# power-off splash, and the two pages with a look of their own, the Pod and Cassette Mode.
-EXEMPT = ('screensaver_page', 'bigcover_page', 'poweroff_page', 'm1plus_ipod_page', 'm1plus_tape_page')
-# The cover-tinted pages (patch/palette.c pal_cover_page; the order is its PAL_COVER_* codes): Now Playing, the album page, the Podcasts Show page, the Daily Mix page and the idle lyrics page. While one is the top main
+# power-off splash, and the Pod, which has a look of its own.
+EXEMPT = ('screensaver_page', 'bigcover_page', 'poweroff_page', 'm1plus_ipod_page')
+# The cover-tinted pages (patch/palette.c pal_cover_page; the order is its PAL_COVER_* codes): Now Playing, the album page, the Podcasts Show page, the Daily Mix page and the radio Now Playing page. While one is the top main
 # window and shows a cover's tone (the album page once tinted, the Show page but not the shows list or an episode) the Tinted wash leaves every colour alone; the accent's roles still apply.
-COVER_PAGES = ('playing_page', 'm1plus_album_page', 'm1plus_podcasts_page', 'm1plus_dailymix_page', 'm1plus_radionp_page', 'm1plus_idlelyrics_page')
+COVER_PAGES = ('playing_page', 'm1plus_album_page', 'm1plus_podcasts_page', 'm1plus_dailymix_page', 'm1plus_radionp_page')
 
 
 def flip_v(v):

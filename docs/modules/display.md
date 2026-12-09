@@ -76,7 +76,7 @@ shows the playing track's sample rate as a colour. Contributed in PR #5.
   on with that theme.
 - **Opt-in:** with the setting off the feature costs one compare of a cached int on the hook's
   path: no file, no timer, no lamp write.
-- **Hook:** payload hook 31 ([payload](payload.md)) wraps the idle handler's play-status call and
+- **Hook:** payload hook 30 ([payload](payload.md)) wraps the idle handler's play-status call and
   returns its result unchanged. With the setting on, it starts the module's timer if it is not
   running. All other work is the timer's.
 - **Kill switch:** the card's kill switch makes the lamp stock's again.
@@ -114,6 +114,6 @@ the highest rates. A theme's clock stands still while paused.
 
 ## Limits
 
-- The landscape Cover Flow and Cassette frames turn inside the page's portrait bitmap and map touch
-  by hand. Nothing there reads the rotation word, so their frame and touch mapping under 180 degrees are
+- The landscape Cover Flow frame turns inside the page's portrait bitmap and map touch
+  by hand. Nothing there reads the rotation word, so its frame and touch mapping under 180 degrees are
   unchecked.

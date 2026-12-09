@@ -95,8 +95,7 @@ An audit found cache reads dominate cost, mostly in long sessions and subagents.
   `LLVM_BIN` or `CLANG_FORMAT`. Keep formatting apart from functional changes and verify package
   hashes afterward.
 - `make lint` runs pinned Ruff bug and syntax checks without formatting. Test, dev and check
-  targets run it first. Star imports are allowed in `test/pod/*.py` and
-  `tools/preview/preview_tape.py`.
+  targets run it first. Star imports are allowed in `test/pod/*.py`.
 
 ## Integration and restore
 

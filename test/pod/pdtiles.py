@@ -1210,7 +1210,7 @@ def close_tests(ctx):
                f'BUILT, y {y}: the slide timer is removed at the close, timer_idex is -1, no tick runs, the state stays 0, the swipe opens ({m.removed}, {ran}, {state}, {opened})')
         state, ran, opened, m = run(y, False, False)
         expect(ran and state == 3 and opened,
-               f'hook 30 without our close handler, y {y}: the late tick still fires and the swipe still opens (the two fixes are independent) ({ran}, {state}, {opened})')
+               f'hook 29 without our close handler, y {y}: the late tick still fires and the swipe still opens (the two fixes are independent) ({ran}, {state}, {opened})')
     for y in (-340, -120):
         state, ran, opened, m = run(y, False, True)
         expect(ran and state == 0 and opened, f'STOCK handlers, y {y}: a late tick before the last frame leaves state 0 ({ran}, {state}, {opened})')

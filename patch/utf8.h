@@ -7,6 +7,15 @@
 /* The bytes code point cp takes as UTF-8 (1..4). */
 static inline unsigned m1_utf8_len(unsigned cp) { return cp < 0x80 ? 1u : cp < 0x800 ? 2u : cp < 0x10000 ? 3u : 4u; }
 
+/* The bytes of s to keep for at most max bytes: all of a shorter s, else cut back to a character boundary. */
+static inline unsigned m1_utf8_cut(const char *s, unsigned max) {
+    unsigned n = 0;
+    while (s[n] && n < max) ++n;
+    if (s[n])
+        while (n && ((unsigned char)s[n] & 0xc0) == 0x80) --n;
+    return n;
+}
+
 /* The line [p, stop) up to its newline; the next line starts at *next. Its length is without the CR. */
 static inline unsigned m1_line(const char *p, const char *stop, const char **next) {
     const char *q = p;

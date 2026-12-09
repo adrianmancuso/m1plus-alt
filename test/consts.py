@@ -7,7 +7,7 @@ Each ROWS entry is (module, python name or expression, C define or integer expre
   kind 'int' (default) compares integers; 'rgb' compares colours, the Python side a '#RRGGBB' string or an (r, g, b) tuple,
   the C side a colour word 0xAABBGGRR (red in the low byte, as offsets.inc writes them).
 The Python value is read from the module (importable tools/ module), the C value with tools/cdefs.py over offsets.inc
-and the headers of MORE (patch/keyboard.h, patch/grid.h), whose defines may use offsets.inc names.
+and the headers of MORE (patch/keyboard.h, patch/grid.h, patch/listens.h), whose defines may use offsets.inc names.
 A row that disagrees fails, naming both sides with file:line. XFAIL marks a known MISMATCH (kept, not fixed): it is printed
 as MISMATCH and does not fail; once the two agree the XFAIL entry itself fails so it gets removed.
 SKIPPED lists literals that copy nothing in C or whose meaning differs; each has its reason.
@@ -20,7 +20,7 @@ import cdefs   # noqa: E402
 
 HEADER = os.path.join(ROOT, 'patch', 'offsets.inc')
 O = cdefs.defines(HEADER)
-MORE = [os.path.join(ROOT, 'patch', h) for h in ('keyboard.h', 'grid.h')]
+MORE = [os.path.join(ROOT, 'patch', h) for h in ('keyboard.h', 'grid.h', 'listens.h')]
 C_ALL = dict(O)
 for _h in MORE: C_ALL.update(cdefs.defines(_h, known=O))
 
@@ -56,9 +56,7 @@ ROWS = (
     ('mod_icons', 'GLASS[2]', 'MB_R'),
     ('mod_icons', 'RM_DOTS_PX', 'RM_DOTS_PX'),
     *[('mod_icons', n, n) for n in PA],
-    # tools/mod_nowplaying.py: the lyrics and the cover tone
-    ('mod_nowplaying', 'DOT', 'LY_DOT'),
-    ('mod_nowplaying', 'LYR_FONT', 'LY_FONT'),
+    # tools/mod_nowplaying.py: the cover tone
     ('mod_nowplaying', 'BG', 'NP_NEUTRAL', 'rgb'),
     ('mod_nowplaying', 'NP_V_MIN', 'NP_V_MIN'),
     ('mod_nowplaying', 'NP_V_MAX', 'NP_V_MAX'),
@@ -79,61 +77,6 @@ ROWS = (
     ('pod_search', 'PRESS_RGB', 'LIST_PRESS', 'rgb'),
     # tools/pod_recent.py
     ('pod_recent', 'MAX', 'RC_MAX'),
-    # tools/tape_art.py: the Now Playing tape picture (framebuffer px)
-    ('tape_art', 'W', 'TP_W'),
-    ('tape_art', 'H', 'TP_H'),
-    ('tape_art', 'HUB_R', 'TP_HUB_R'),
-    ('tape_art', 'HOLE_R', 'TP_HOLE_R'),
-    ('tape_art', 'PACK_MIN', 'TP_PACK_MIN'),
-    ('tape_art', 'PACK_MAX', 'TP_PACK_MAX'),
-    ('tape_art', 'HUB_PX', 'TP_HUB_PX'),
-    ('tape_art', 'SPRITES', 'TP_SPRITES'),
-    ('tape_art', 'MARK_PX', 'TP_MARK_PX'),
-    ('tape_art', 'TOP_RECT[0]', 'TP_TOP_X'),
-    ('tape_art', 'TOP_RECT[1]', 'TP_TOP_Y'),
-    ('tape_art', 'TOP_RECT[2]', 'TP_TOP_X + TP_TOP_W'),
-    ('tape_art', 'TOP_RECT[3]', 'TP_TOP_Y + TP_TOP_H'),
-    ('tape_art', 'CLEAR[0]', 'TP_CLEAR_X0'),
-    ('tape_art', 'CLEAR[1]', 'TP_CLEAR_Y0'),
-    ('tape_art', 'CLEAR[2]', 'TP_CLEAR_X1'),
-    ('tape_art', 'CLEAR[3]', 'TP_CLEAR_Y1'),
-    ('tape_art', 'CLOSE_RECT[0]', 'TP_CLOSE_X0'),
-    ('tape_art', 'CLOSE_RECT[1]', 'TP_CLOSE_Y0'),
-    ('tape_art', 'CLOSE_RECT[2]', 'TP_CLOSE_X1'),
-    ('tape_art', 'CLOSE_RECT[3]', 'TP_CLOSE_Y1'),
-    ('tape_art', 'REEL_CX[0]', 'TP_REEL_X0'),
-    ('tape_art', 'REEL_CX[1]', 'TP_REEL_X1'),
-    ('tape_art', 'REEL_CY', 'TP_REEL_Y'),
-    # tools/vinyl_art.py: the Vinyl Mode record (framebuffer px)
-    ('vinyl_art', 'W', 'VN_W'),
-    ('vinyl_art', 'H', 'VN_H'),
-    ('vinyl_art', 'REC_C[0]', 'VN_REC_X'),
-    ('vinyl_art', 'REC_C[1]', 'VN_REC_Y'),
-    ('vinyl_art', 'REC_R', 'VN_REC_R'),
-    ('vinyl_art', 'LAB_R', 'VN_LAB_R'),
-    # tools/vu_art.py: the VU Meter page's dials, pivots, needle and the hood and lamp pictures (framebuffer px)
-    ('vu_art', 'WINDOWS[0][0]', 'VU_WIN_X0'),
-    ('vu_art', 'WINDOWS[0][2]', 'VU_WIN_X1'),
-    ('vu_art', 'WINDOWS[0][1]', 'VU_WIN_Y0'),
-    ('vu_art', 'DIAL_H', 'VU_WIN_H'),
-    ('vu_art', 'METER_DY', 'VU_METER_DY'),
-    ('vu_art', 'PIVOTS[0][0]', 'VU_PIV_X'),
-    ('vu_art', 'PIVOTS[0][1]', 'VU_PIV_Y'),
-    ('vu_art', 'R0', 'VU_R0'),
-    ('vu_art', 'R1', 'VU_R1'),
-    ('vu_art', 'RECT_PAD', 'VU_RECT_PAD'),
-    ('vu_art', 'SHADOW_DX', 'VU_SH_DX'),
-    ('vu_art', 'SHADOW_DY', 'VU_SH_DY'),
-    ('vu_art', 'HOOD_RECT[0]', 'VU_HOOD_X'),
-    ('vu_art', 'HOOD_RECT[1]', 'VU_HOOD_Y'),
-    ('vu_art', 'HOOD_RECT[2] - HOOD_RECT[0]', 'VU_HOOD_W'),
-    ('vu_art', 'HOOD_RECT[3] - HOOD_RECT[1]', 'VU_HOOD_H'),
-    ('vu_art', 'LAMP_RECT[0]', 'VU_LAMP_X'),
-    ('vu_art', 'LAMP_RECT[1]', 'VU_LAMP_Y'),
-    ('vu_art', 'LAMP_RECT[2] - LAMP_RECT[0]', 'VU_LAMP_W'),
-    ('vu_art', 'LAMP_RECT[3] - LAMP_RECT[1]', 'VU_LAMP_H'),
-    ('vu_art', 'KEY_SHEET[0]', 'VN_KEYS_W'),
-    ('vu_art', 'BAND_Y[0]', 'VN_BAND_Y0'),
     # tools/pod.py: the stock style colour return address and the default layout vtable / function
     ('pod', 'STYLE_COLOR_RET', 'STYLE_COLOR_GRADIENT_RET'),
     ('pod', 'DEFAULT_LAYOUT_VTABLE', 'DEFAULT_LAYOUT_VTABLE'),
@@ -174,12 +117,12 @@ SKIPPED = (
     ('mod_icons', 'PA_TRACK_A, PA_TILE_R, PA_TILE_GLYPH, PA_DL_TRACK, PA_DL_STROKE, PA_DL_STOP_PX', 'no C define (the stop square\'s size is in the atlas cell)'),
     ('mod_icons', 'CARD_PIECE (ROW_W, ROW_H, CARD_X, CARD_W, CARD_R)', 'no C define (tools/pod_settings.py geometry)'),
     ('mod_nowplaying', 'TITLE_PX, META_PX, TIMES_PX', 'font sizes, no C define'),
+    ('test/pod/listens.py', 'LG_SITTINGS, LG_SITTING_MS, LG_TRACKS, LG_FIELD', 'no Python copy: test/pod/listens.py reads patch/listens.h (also in MORE) and checks the values'),
     ('mod_ipodrows', 'TITLE_PX, ARTIST_PX, META_PX = 22, 18, 15', 'font sizes; the offsets.inc AH_TITLE_H (22) is a height'),
     ('pod_ui', 'CHEV_TEXT_END = 278', 'no C define'),
     ('pod_ui', 'LIST_TITLE_PX, LIST_SUB_PX, MB_TITLE_PX, MB_ARTIST_PX', 'font sizes, no C define'),
     ('mod_battery', 'ICON_W = 22', 'the battery glyph\'s canvas; offsets.inc ICON_W (154) is a Home grid icon\'s cell'),
     ('mod_ipodrows', 'NAV_H = 44', 'the navbar builder\'s button height; offsets.inc NAV_H (50) is our navbar'),
-    ('tape_art', 'SCREW_AT, PLAY_AT, REPEAT_AT', 'centres of the mark or screw; TP_SCREW_X/Y, TP_PLAY_X/Y, TP_REPEAT_X/Y are top-left corners'),
 )
 
 

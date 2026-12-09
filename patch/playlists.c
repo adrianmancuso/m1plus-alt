@@ -44,13 +44,16 @@
 #include "playlists.h"
 #include "fnv.h"
 #include "entries.h"
+#include "shelves.h"
+#include "albums.h"
 
-#define CELL_H GRID_CELL_H
-#define PITCH GRID_PITCH
+#define CELL_H GRID_CELL2_H /* the grid's two-line cells (pl.g.lines 2: the name wraps to a second line) */
+#define PITCH GRID_PITCH2
 #define PL_W 320
 #define PL_AHEAD (pl.list ? 2 : 1)
 #define HOME_PLAYLIST 14
 #define PL_PICK_MS 400 /* the picker's add after a New playlist: the keyboard page's close is over */
+#define PL_STATUS_TWO 50 /* the Shelves page's status: two 20 px lines (the asset's label_status is one, 30 px) */
 #define PL_TOP \
     SG_TITLE_H /* the content starts with the large title (as Albums' al_top without pills): the rows or the grid's first gap follow it */
 #if GRID_TILES < GRID_COLS * ((GRID_VIEW_H + CELL_H) / PITCH + 2 + 1) + 2
@@ -113,6 +116,7 @@ static struct {
     void *spin; /* a source's loading spinner (pl_spin, optional) */
     ls_cpoll_t
         cp; /* the shared cover poll (patch/libsrc.c ls_cover_poll): the rescan and the cover spinners' turn while a source's mosaic is still filling */
+    int shelves; /* the Shelves page (playlists_open_shelves): the rows are Onpu's shelves (patch/shelves.h), read-only; set before everything else reads it */
     grid_t g; /* LAST (test/pod/playlists.py reads the fields above by index) */
 } pl __attribute__((section(".scratch")));
 
@@ -212,6 +216,12 @@ static void pl_texts(tile_t *t, int a) {
     sub[0] = 0;
     if (a < pl_fixed()) {
         grid_set(t, TR(a ? "Favorites" : "playlist_create"), sub, 0);
+        return;
+    }
+    if (pl.shelves) { /* a shelf: its name, "N albums" */
+        unsigned n = sh_albums((unsigned)a);
+        m1_fmt(sub, sizeof sub, TR(n == 1 ? "%d album" : "%d albums"), (int)n);
+        grid_set(t, sh_name((unsigned)a), sub, 0);
         return;
     }
     if (in->scanned) m1_fmt(sub, sizeof sub, TR(in->songs == 1 ? "%d track" : "%d tracks"), in->songs);
@@ -393,7 +403,7 @@ static int pl_on_paint(void *ctx, void *e) {
         grid_paint(canvas, &pl.g, r0 * GRID_COLS, last, GRID_ROW_GAP - co, GRID_VIEW_H, pl_tile_of, (void *)0);
         for (a = r0 * GRID_COLS; pl.select && pl.mark[0] && a < last; ++a)
             pl_mark(canvas, a, grid_cell_x(a) + GRID_COVER - SG_MARK - 6,
-                    grid_cell_y(a, GRID_ROW_GAP - co) + GRID_COVER - SG_MARK - 6);
+                    grid_cell_y(&pl.g, a, GRID_ROW_GAP - co) + GRID_COVER - SG_MARK - 6);
     }
     I(canvas, CANVAS_OY) -= off;
     return RET_OK;
@@ -424,12 +434,37 @@ static void pl_scan_src(info_t *in, void *rec) {
     if (list) deque_destroy(list);
 }
 
+/* A shelf: its album count, and the mosaic's keys, the first four distinct albums among its first PL_SCAN whose Cover Flow cache file exists (sh_key: one query each, kept by
+ * patch/shelves.c). An album with a key but no file yet: PL_SCAN_MISS (the file may appear: read again when the page returns). */
+static void pl_scan_shelf(info_t *in, unsigned i) {
+    char url[80];
+    unsigned n = sh_albums(i), a, k;
+    int j, miss = 0;
+    in->songs = (int)n, in->nk = 0;
+    for (a = 0; a < n && a < PL_SCAN && in->nk < 4; ++a) {
+        k = sh_key(i, a);
+        if (!k) continue;
+        if (!cc_url(url, k)) {
+            miss = 1;
+            continue;
+        }
+        for (j = 0; j < in->nk && in->key[j] != k; ++j) {
+        }
+        if (j == in->nk) in->key[in->nk++] = k;
+    }
+    in->scanned = miss ? PL_SCAN_MISS : 1;
+}
+
 static void pl_scan(int i) {
     info_t *in = &pl.info[i];
     int n, miss;
     void *list;
     if (i < pl_fixed()) { /* the picker's New playlist and Favourites rows have nothing to read */
         in->scanned = 1;
+        return;
+    }
+    if (pl.shelves) {
+        pl_scan_shelf(in, (unsigned)i);
         return;
     }
     if (!pl.albums_tried) {
@@ -703,7 +738,12 @@ static void pl_load(void) {
     pl_select(0); /* a page read again is not in select mode (the marks were of the old list) */
     m1_timer_stop(&pl.more_timer);
     pl.pls = (void *)0;
-    if (pl.src) { /* the source's own copy; the hash of its rows stands for the database's state */
+    if (pl.shelves) { /* the shelves (patch/shelves.h; nothing read when the kill switch is there): their gen stands for the database's state */
+        memset(sig, 0, sizeof sig);
+        sh_read();
+        sig[0] = sh_gen();
+        have = 1;
+    } else if (pl.src) { /* the source's own copy; the hash of its rows stands for the database's state */
         memset(sig, 0, sizeof sig);
         pl.gen = pl.src->gen(pl.src);
         pl.rows = ls_gen_rows(pl.src);
@@ -723,12 +763,12 @@ static void pl_load(void) {
         picker_restore();
     }
     pl_recent();
-    pl.count = (pl.pls ? deque_size(pl.pls) : 0) + (unsigned)pl_v();
+    pl.count = (pl.shelves ? sh_count() : pl.pls ? deque_size(pl.pls) : 0) + (unsigned)pl_v();
     if (pl.count > PL_MAX + (unsigned)pl_v()) pl.count = PL_MAX + (unsigned)pl_v();
     /* Nothing changed (the same playlists, the database file untouched since the scans were made): the scans and the tiles stay (a visit to a playlist's songs page or a
      * dialog and back does not grey and recompose every mosaic). Any doubt, and everything is dropped. */
     keep = have && pl.have_sig && pl.info && pl.g.tiles && pl.count && oldn == pl.count &&
-           pl_same_list(old, oldn - (unsigned)pl_v(), pl.pls, pl.count - (unsigned)pl_v());
+           (pl.shelves || pl_same_list(old, oldn - (unsigned)pl_v(), pl.pls, pl.count - (unsigned)pl_v()));
     for (oldn = 0; keep && oldn < PL_SIG; ++oldn) keep = sig[oldn] == pl.sig[oldn];
     /* The cover cache grows while another page is open (the Cover Flow build): a playlist whose scan found an album without a file is read again, and its
      * tile composed again, by the loader. Complete scans (every album had its file or none) stay: no query, no decode. */
@@ -759,14 +799,22 @@ static void pl_load(void) {
                       : (unsigned char *)0; /* none: no select mode (the menu's Delete opens the stock page) */
     {
         int st = pl.src && !pl.count && pl.src->state ? pl.src->state(pl.src, LS_PLAYLISTS, (void *)0) : LS_ST_READY;
-        m1_show(pl.view,
-                pl.count != 0 ||
-                    pl.src != (const lib_src_t *)0); /* (a source's page keeps the large title when it has no rows) */
-        ls_room(pl.status, pl.spin,
-                LS_ROOM_NAV + (pl.src ? SG_TITLE_H : 0)); /* (under the title the source's page keeps) */
+        m1_show(
+            pl.view,
+            pl.count != 0 || pl.src != (const lib_src_t *)0 ||
+                pl.shelves); /* (a source's page and the Shelves page keep the large title when they have no rows) */
+        ls_room(
+            pl.status, pl.spin,
+            LS_ROOM_NAV + (pl.src || pl.shelves ? SG_TITLE_H : 0) -
+                (pl.shelves
+                     ? PL_STATUS_TWO - 30
+                     : 0)); /* (under the title those pages keep; the Shelves page's two-line status centred as ls_room centres one line) */
         m1_show(pl.status, pl.count == 0 && !(st == LS_ST_LOADING && pl.spin));
         ls_spin(pl.spin, st == LS_ST_LOADING && pl.count == 0 && pl.spin != (void *)0);
-        if (!pl.count) widget_set_tr_text(pl.status, pl.src ? ls_empty_key(st, "No playlists") : "No playlists");
+        if (!pl.count)
+            widget_set_tr_text(pl.status, pl.shelves ? "No shelves. Send a shelf from Onpu to this card."
+                                          : pl.src   ? ls_empty_key(st, "No playlists")
+                                                     : "No playlists");
     }
     pl_size();
     pl.dir = 1;
@@ -830,7 +878,7 @@ static int pl_cell_at(int x, int y) {
     int a;
     y -= PL_TOP; /* (the title block above the rows is no cell) */
     if (y < 0 || y >= pl_rows_h()) return -1;
-    if (!pl.list) return grid_cell_at(x, y, GRID_ROW_GAP, (int)pl.count);
+    if (!pl.list) return grid_cell_at(&pl.g, x, y, GRID_ROW_GAP, (int)pl.count);
     a = y / LIST_ROW_H; /* a list row: any x */
     return a < (int)pl.count ? a : -1;
 }
@@ -867,6 +915,10 @@ static void pl_open(int i) {
             pl_pick_add(i == 1 ? PICKER_FAVOURITES : pl_id(i), i == 1 ? TR("Favorites") : cc_str(pl_rec(i), REC_TITLE));
         return;
     }
+    if (pl.shelves) { /* a shelf: its Albums page */
+        albums_open_shelf(sh_name((unsigned)i));
+        return;
+    }
     rec = pl_rec(i);
     if (pl.src) {
         pl_open_src(rec);
@@ -887,7 +939,7 @@ static void pl_head(void) { /* the navbar's title: "N Selected" in select mode, 
     char buf[64];
     if (!pl.title) return;
     if (!pl.select) {
-        widget_set_tr_text(pl.title, pl_v() ? "Add to Playlist" : "Playlists");
+        widget_set_tr_text(pl.title, pl_v() ? "Add to Playlist" : pl.shelves ? "Shelves" : "Playlists");
         return;
     }
     m1_fmt(buf, sizeof buf, TR("%d Selected"), (int)pl.nsel);
@@ -896,7 +948,7 @@ static void pl_head(void) { /* the navbar's title: "N Selected" in select mode, 
 
 /* The select mode is there when the asset has its widgets, the marks decoded and the selection bitset exists. */
 static int pl_select_ok(void) {
-    if (pl.src) return 0;
+    if (pl.src || pl.shelves) return 0;
     return pl.btn_selall && pl.bar && pl.del && pl.mark[0] && pl.mark[1] && pl.sel && pl.count;
 }
 
@@ -993,6 +1045,7 @@ static int pl_on_abort(void *ctx, void *e) {
  * playlists again; Delete is select mode (above); Grid and List switch the view in place (below); the Name row sets the order (below).
  */
 #define PL_ROWS_MORE (VS_WITH_VIEWS | 1u << 0) /* the "..." card: Grid, List, Name (the one sort row is slot 0) */
+#define PL_ROWS_SHELVES VS_WITH_VIEWS /* the Shelves page's "..." card: Grid, List (the shelves stay in name order) */
 #define PL_ROWS_ACTIONS \
     (VS_WITH_SEARCH | VS_WITH_SELECT | VS_WITH_ACT2 | \
      VS_WITH_ACT3) /* the list-plus button's card: New Playlist, Import, Export, Delete Playlists (slots 6..9) */
@@ -1000,7 +1053,7 @@ static int pl_on_abort(void *ctx, void *e) {
 /* Closes the open card, or opens card `kind` (1 the "..." card, 2 the list-plus button's: the one card's rows offered again). */
 static void pl_menu_kind(int kind) {
     pl.menu = kind;
-    if (kind) vs_offer(&pl.vs, kind == 1 ? PL_ROWS_MORE : PL_ROWS_ACTIONS);
+    if (kind) vs_offer(&pl.vs, kind != 1 ? PL_ROWS_ACTIONS : pl.shelves ? PL_ROWS_SHELVES : PL_ROWS_MORE);
     vs_menu(&pl.vs, kind != 0, 0, pl.rev, pl.list);
 }
 static void pl_menu(int on) { pl_menu_kind(on ? 1 : 0); }
@@ -1133,7 +1186,7 @@ static int pl_on_more(void *ctx, void *e) {
 static int pl_on_actions(void *ctx, void *e) {
     (void)ctx;
     (void)e;
-    if (pl.view && !pl.menu && !pl.select && !pl.src) pl_menu_kind(2);
+    if (pl.view && !pl.menu && !pl.select && !pl.src && !pl.shelves) pl_menu_kind(2);
     return RET_OK;
 }
 
@@ -1162,6 +1215,7 @@ static int pl_on_item(void *ctx, void *e) {
         }
         return RET_OK;
     }
+    if (which == 0 && pl.shelves) return RET_OK; /* (not offered: the shelves stay in name order) */
     if (which == 0) { /* Name: A-Z, the ticked row the other way; saved first (a save that fails changes nothing) */
         int rev = !pl.rev;
         char text[3];
@@ -1172,7 +1226,8 @@ static int pl_on_item(void *ctx, void *e) {
         return RET_OK;
     }
     which -= VS_SEARCH;
-    if (pl.src) return RET_OK; /* New Playlist, Import, Export, Delete Playlists are the stock library's */
+    if (pl.src || pl.shelves)
+        return RET_OK; /* New Playlist, Import, Export, Delete Playlists are the stock library's */
     *(int *)NAVIGATION_STATUS = 0; /* the stock pages' normal (not multi-select) mode: export all */
     if (which == PL_NEW) {
         pl_create(); /* the keyboard is not modal: pl_named reads the list when the name is in */
@@ -1284,6 +1339,7 @@ static int pl_on_destroy(void *ctx, void *e) {
     free(pl.tmp);
     if (pl.mark[0]) bitmap_destroy(pl.mark[0]);
     if (pl.mark[1]) bitmap_destroy(pl.mark[1]);
+    if (pl.shelves) sh_release();
     memset(&pl, 0, sizeof pl);
     m1_timer_stop(&pick.timer);
     if (pick.star) bitmap_destroy(pick.star);
@@ -1303,13 +1359,17 @@ static int pl_on_destroy(void *ctx, void *e) {
 /* 0 once the page is up, -1 if the window could not open, -2 if the asset is not ours (the page is left again). */
 static int pl_on_gen(const void *unused);
 
-static int pl_open_page(const lib_src_t *src) {
+static int pl_open_page(const lib_src_t *src, int shelves) {
     if (pl.win) return -1;
     memset(&pl, 0, sizeof pl);
     pl.src = src == &lib_stock ? (const lib_src_t *)0 : src;
     pl.win = window_open("m1plus_playlists");
     if (!pl.win) return -1;
     widget_on(pl.win, EVT_DESTROY, pl_on_destroy, (void *)0);
+    if (shelves) { /* held until the window's destroy (pl_on_destroy releases it) */
+        pl.shelves = 1;
+        sh_acquire();
+    }
     pl.back = m1_bind(pl.win, "btn_return", pl_on_back, (void *)0);
     pl.np = m1_bind(pl.win, "btn_backtoplayer", m1_on_player, (void *)0);
     pl.btn_selall = m1_bind(pl.win, "btn_selall", pl_on_selall, (void *)0); /* the select mode's widgets: optional */
@@ -1340,7 +1400,7 @@ static int pl_open_page(const lib_src_t *src) {
     }
     vs_dated(&pl.vs, 0); /* Name reads A-Z / Z-A */
     pl.rev = set_read(PLAYLISTS_SORT_FILE, '0') == 'a';
-    vs_offer(&pl.vs, PL_ROWS_MORE);
+    vs_offer(&pl.vs, pl.shelves ? PL_ROWS_SHELVES : PL_ROWS_MORE);
     if (pl.del) m1_centre_pill(pl.del, PL_BAR_PILL_W);
     pl.tmp = calloc((GRID_COVER / 2) * (GRID_COVER / 2),
                     4); /* one quadrant of a mosaic; without it a mosaic falls back to its first cover */
@@ -1353,7 +1413,7 @@ static int pl_open_page(const lib_src_t *src) {
             widget_set_tr_text(pl.status, "Not enough memory");
             return 0;
         }
-        pl.g.st_title = st_title, pl.g.st_sub = st_sub;
+        pl.g.st_title = st_title, pl.g.st_sub = st_sub, pl.g.lines = 2;
         if (pl.src) pl.g.url = sbs_cover_url; /* (a source's mosaic keys are its cover files' hashes) */
     }
     m1_make_marks(pl.win, pl.mark); /* all or none (no marks: no select mode) */
@@ -1367,12 +1427,25 @@ static int pl_open_page(const lib_src_t *src) {
         if (pl.title) grid_title_end(pl.title, NAV_VIEW_X);
         pl.gen_timer = timer_add(pl_on_gen, (void *)0, LS_GEN_MS);
     }
+    if (pl.shelves) { /* read-only: no list-plus button, no select mode, the title runs on (the shelves are read again on every return to the front, pl_on_fg) */
+        m1_show(pl.btn_plactions, 0);
+        grid_icons(pl.btn_more, "pod_nav_more", "pod_nav_more_down");
+        if (pl.title) grid_title_end(pl.title, NAV_VIEW_X);
+        pl_head();
+        label_set_line_wrap(pl.status,
+                            1); /* the empty copy is two lines: wrapped at spaces, the label as tall as two */
+        widget_set_prop_bool(pl.status, "word_wrap", 1);
+        widget_resize(pl.status, PL_W - 20, PL_STATUS_TWO);
+    }
     if (pl_v()) { /* the picker: Back and the title only */
         m1_show(pl.btn_more, 0), m1_show(pl.np, 0), m1_show(pl.btn_plactions, 0);
         if (pl.title) grid_title_end(pl.title, SG_SELALL_X);
         pl_head();
     }
-    if (pl.big) az_fit(pl.big, pl_v() ? TR("Add to Playlist") : TR("Playlists")); /* (296 px, an ellipsis when wider) */
+    if (pl.big)
+        az_fit(pl.big, TR(pl_v()       ? "Add to Playlist"
+                          : pl.shelves ? "Shelves"
+                                       : "Playlists")); /* (296 px, an ellipsis when wider) */
     pl.noscroll = grid_scroll_bind(pl.sv, pl_on_scroll, pl.title, &pl.title_on);
     widget_on(pl.win, EVT_WINDOW_TO_FG, pl_on_fg, (void *)0);
     widget_on(pl.win, EVT_WINDOW_TO_BG, pl_on_bg, (void *)0);
@@ -1392,10 +1465,13 @@ int playlists_open(void) { return playlists_open_src((const lib_src_t *)0); }
 __attribute__((noinline)) int playlists_open_src(const lib_src_t *src) {
     int r;
     if (src == &lib_stock) src = (const lib_src_t *)0;
-    r = pl_open_page(src);
+    r = pl_open_page(src, 0);
     if (r == -1 && !pl.win && !src) return pod_home_open(HOME_PLAYLIST);
     return r;
 }
+
+/* The M1+ Music menu's Shelves row (ACT_PLAYLISTS, PL_SHELVES): this page over Onpu's shelves. No stock page to fall back to: -1 if the window did not open. */
+int playlists_open_shelves(void) { return pl_open_page((const lib_src_t *)0, 1); }
 
 /* The Add to Playlist picker's page (patch/picker.c picker_open): this page in pick mode. Over our own Playlists page's Songs page the state of the Playlists page below
  * is kept aside first (pl is one struct) and put back by pl_on_destroy. 0 once the page is up; < 0 where it could not open (the caller falls back to the stock picker). */
@@ -1409,7 +1485,7 @@ int playlists_pick(void) {
         memset(&pl, 0, sizeof pl);
     }
     pick.on = 1;
-    r = pl_open_page((const lib_src_t *)0);
+    r = pl_open_page((const lib_src_t *)0, 0);
     if (r < 0) {
         pick.on = 0; /* (a page left again, -2, ends in pl_on_destroy, which puts the stash back) */
         if (r == -1 && pick.stash) {

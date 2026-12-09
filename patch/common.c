@@ -208,7 +208,7 @@ unsigned m1_artist_key(const char *name) {
 }
 
 /* A widget's text as UTF-8 in buf (size bytes, never written past): stock widget_get_text_utf8 ignores its size for a wide text (tk_utf8_from_utf16 at 0x70e790 overwrites
- * its out_size argument before reading it, counts the whole encoding and writes all of it), so a long lyric line or tag overran the caller's stack buffer. This reads the wide
+ * its out_size argument before reading it, counts the whole encoding and writes all of it), so a long tag overran the caller's stack buffer. This reads the wide
  * text (widget_get_text) and encodes it here: a text that does not fit is cut at a character boundary, buf is always NUL terminated (size >= 1). Returns the length the whole
  * text needs (snprintf's), so the text fitted when the result is below size; -1 when the widget has no text (buf is then empty). A code point beyond U+10FFFF or a surrogate is U+FFFD. */
 int m1_text_utf8(void *widget, char *buf, unsigned size) {
@@ -662,11 +662,11 @@ int m1_pill_pair(int x0, int w0, int glyph, int gap, int tw, int *tx, int *twide
     return gx;
 }
 
-void m1_pill_place(m1_pill_t *p, int y) {
+void m1_pill_place(m1_pill_t *p, int x0, int y) {
     const unsigned *text = widget_get_text(p->ptext);
     int tw = text && *text ? m1_text_w(p->ptext, text) : 0, x;
     if (tw <= 0 || AH_PILL_GLYPH + AH_PILL_GAP + tw > AH_PLAY_W) tw = AB_PLAY_TEXT_W;
-    x = m1_pill_pair(AH_PLAY_X, AH_PLAY_W, AH_PILL_GLYPH, AH_PILL_GAP, tw, &p->tx, &p->tw);
+    x = m1_pill_pair(x0, AH_PLAY_W, AH_PILL_GLYPH, AH_PILL_GAP, tw, &p->tx, &p->tw);
     widget_move(p->glyph, x, y + (AH_BTN_H - AH_PILL_GLYPH) / 2);
 }
 

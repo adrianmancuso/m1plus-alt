@@ -26,7 +26,7 @@ Every `BH_PERIOD` (15) s `bh_sample` reads:
 | Wall clock | `time()`; before 2020-01-01 it is an unset RTC: nothing recorded |
 | `CLOCK_MONOTONIC` (1), `CLOCK_BOOTTIME` (7) | `clock_gettime`; without BOOTTIME it stands in for it (a long step is then a clock jump, never standby) |
 | Screen | `m1_screen_lit()`, the backlight byte `0x97cae4` |
-| Playing | `mclGetPlayStatus() == 2`: `lw v0, 0xa0abe4` (pinned in `tools/pod_pins.py`, `0x5d3654`), a plain word load, also read by the lock screen, VU page and tracklamp; radio's status is reconciled into it ([radio](radio.md)) |
+| Playing | `mclGetPlayStatus() == 2`: `lw v0, 0xa0abe4` (pinned in `tools/pod_pins.py`, `0x5d3654`), a plain word load, also read by the lock screen and tracklamp; radio's status is reconciled into it ([radio](radio.md)) |
 | External power | `/sys/class/power_supply/battery/status` (`BH_STATUS`): `Charging`, `Full`, `Not charging` = external power, `Discharging` = battery, anything else keeps the last answer |
 | Gauge | `battery_gauge()` (`/sys/class/power_supply/battery/capacity`), every `BH_GAUGE` (60) s of BOOTTIME and at once after a standby |
 

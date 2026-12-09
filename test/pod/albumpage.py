@@ -14,6 +14,7 @@ SG = sibling('songs')
 NA = sibling('nextalbum')
 
 WIN_H, HDR, ROW, SY0 = O['AH_WIN_H'], O['AH_HDR_H'], O['LIST_ROW_H'], 30   # SY0: the window's screen y (the status bar's 30 px; the list is the whole window)
+VIS = (WIN_H - 1 - HDR) // ROW + 1   # the rows in view at rest (the compact header: 4)
 SC_YOFF = O['SC_YOFF']
 LIB, ALBUMS, ART, COMP = O['CLASS_ALBUM_TRACKS'], O['CLASS_ALBUMS'], O['CLASS_ARTIST_SONGS'], O['CLASS_14']
 CI = pod.DATA['CLASSINFO'][0]
@@ -22,8 +23,8 @@ UI = os.path.join(WORK, 'rootfs', 'release/assets/default/raw/ui/m1plus_album.bi
 ALBUM, ARTIST = 'Kind of Blue', 'Miles Davis'
 RED = (190, 50, 55)
 NAMES = ['So What', 'Freddie Freeloader', 'Blue in Green', 'All Blues', 'Flamenco Sketches', 'Flamenco Sketches (Alt)', 'So What (Alt)', 'Blue in Green (Alt)']
-WIDGETS = ('view_grid', 'btn_return', 'btn_backtoplayer', 'btn_select', 'btn_selall', 'sg_add', 'sg_del', 'btn_cancel', 'btn_play', 'btn_shuffle', 'label_status', 'label_row_num', 'label_row_title', 'label_row_dim', 'label_row_val',
-           'ab_title', 'ab_artist', 'ab_meta', 'ab_label', 'ab_foot', 'ab_spin', 'ab_glyph', 'ab_play_text', 'label_title', 'img_ah_tint',
+WIDGETS = ('view_grid', 'btn_return', 'btn_backtoplayer', 'btn_select', 'btn_selall', 'sg_add', 'sg_del', 'btn_cancel', 'btn_play', 'btn_shuffle', 'btn_fav', 'label_status', 'label_row_num', 'label_row_title', 'label_row_dim', 'label_row_val',
+           'ab_title', 'ab_artist', 'ab_meta', 'ab_label', 'ab_heard', 'ab_foot', 'ab_spin', 'ab_glyph', 'ab_play_text', 'label_title', 'img_ah_tint',
            'btn_more', 'vs_scrim', 'vs_card', 'vs_hair') + tuple(f'vs_item{i}' for i in range(8)) + tuple(f'vs_label{i}' for i in range(8)) + tuple(f'vs_tick{i}' for i in range(6)) + tuple(f'vs_sub{i}' for i in range(4)) + tuple(f'vs_glyph{i}' for i in range(4, 8))
 NAV_BTNS = ('btn_return', 'btn_backtoplayer', 'btn_select', 'btn_selall', 'sg_add', 'sg_del', 'btn_cancel')
 BAR_BLACK = O['NP_BAR_STOCK']
@@ -178,7 +179,7 @@ def row_y(i): return HDR + i * ROW
 def ui(): return awtk_ui.parse(open(UI, 'rb').read())
 
 
-def pill(tw): return O['AH_PLAY_X'] + (O['AH_PLAY_W'] - (O['AH_PILL_GLYPH'] + O['AH_PILL_GAP'] + tw)) // 2   # x of the pill's glyph for a text tw px wide
+def pill(tw, x0=None): return (O['AH_PLAY_X'] if x0 is None else x0) + (O['AH_PLAY_W'] - (O['AH_PILL_GLYPH'] + O['AH_PILL_GAP'] + tw)) // 2   # x of the pill's glyph for a text tw px wide (the pill at x0, the asset's place by default)
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -198,27 +199,39 @@ def asset_tests(ctx):
     expect((lv.x, lv.y, lv.w, lv.h) == (0, 0, 320, WIN_H) and (sv.y, sv.w, sv.h) == (0, 310, WIN_H) and f('scroll_bar_m') is not None
            and all(w.get(f'style:{st}:bg_color') == '#00000000' for w in (lv, sv, grid) for st in ('normal',)),
            'the list is the whole window (y 0, 450 high), its scroll_view 310 wide with the stock scroll bar, all transparent: the window\'s colour and the gradient show through')
-    # the header: the stock page's numbers (docs/modules/album-page.md)
-    expect((O['AH_ART'], O['AH_ART_X'], O['AH_ART_Y'], O['AH_CORNER'], O['AH_HDR_H'], O['AH_TITLE_Y'], O['AH_ARTIST_Y'], O['AH_META_Y'], O['AH_BTN_Y']) == (160, 80, 50, 10, 346, 224, 247, 267, 292)
-           and (O['AH_SHUF_X'], O['AH_SHUF_W'], O['AH_PLAY_X'], O['AH_PLAY_W'], O['AH_BTN_H']) == (42, 44, 96, 180, 44), 'the geometry constants are the stock album page\'s')
-    expect(O['AH_HDR_H'] - (O['AH_BTN_Y'] + (O['AH_BTN_H'] + O['AH_PILL_H']) // 2) == 12, 'the first track row is 12 px under the Play pill (drawn 294 .. 334), as on the Songs, playlist, Folders and Daily Mix pages')
-    for name, y, h, px, colour in (('ab_title', 224, 22, 22, '#FFFFFF'), ('ab_artist', 247, 18, 18, '#AAAAAA'), ('ab_meta', 267, 15, 15, '#9C9C9C')):
+    # the compact header: a 96 px cover at the left, the four lines stacked at its right, the pills under both (docs/modules/album-page.md)
+    expect((O['AH_ART'], O['AH_ART_X'], O['AH_ART_Y'], O['AH_CORNER'], O['AH_HDR_H'], O['AH_TITLE_Y'], O['AH_ARTIST_Y'], O['AH_LABEL_Y'], O['AH_META_Y'], O['AH_BTN_Y']) == (96, 16, 56, 10, 218, 62, 86, 108, 128, 164)
+           and (O['AH_TEXT_X'], O['AH_TEXT_W']) == (124, 182) and (O['AH_SHUF_X'], O['AH_SHUF_W'], O['AH_PLAY_X'], O['AH_PLAY_W'], O['AH_BTN_H']) == (42, 44, 96, 180, 44),
+           'the compact header\'s numbers; the pills keep the stock page\'s x')
+    expect(O['AH_TEXT_X'] == O['AH_ART_X'] + O['AH_ART'] + 12 and O['AH_TEXT_X'] + O['AH_TEXT_W'] <= 310 and O['AH_BTN_Y'] == O['AH_ART_Y'] + O['AH_ART'] + 12
+           and O['AH_META_Y'] + O['AH_META_H'] <= O['AH_ART_Y'] + O['AH_ART'], 'the lines start 12 px right of the cover and end before the scroll bar; the pills start 12 px under the cover; the lines end above its bottom')
+    expect(O['AH_HDR_H'] - (O['AH_BTN_Y'] + (O['AH_BTN_H'] + O['AH_PILL_H']) // 2) == 12, 'the first track row is 12 px under the Play pill, as on the Songs, playlist, Folders and Daily Mix pages')
+    for name, y, h, px, colour in (('ab_title', 62, 22, 22, '#FFFFFF'), ('ab_artist', 86, 18, 18, '#AAAAAA'), ('ab_meta', 128, 15, 15, '#9C9C9C')):
         w = f(name)
-        expect(w.type == 'hscroll_label' and (w.x, w.y, w.w, w.h) == (17, y, 286, h) and w.get('sensitive') == 'false' and w.get('ellipses') == 'true' and w.get('yoyo') == 'true'
-               and w.get('style:normal:font_size') == str(px) and w.get('style:normal:text_color') == colour and w.get('style:normal:text_align_h') == 'center',
-               f'{name}: a centred {px} px {colour} hscroll_label at (17, {y}), 286 x {h}, insensitive (a drag over it scrolls the list), scrolling a long text')
+        expect(w.type == 'hscroll_label' and (w.x, w.y, w.w, w.h) == (124, y, 182, h) and w.get('sensitive') == 'false' and w.get('ellipses') == 'true' and w.get('yoyo') == 'true'
+               and w.get('style:normal:font_size') == str(px) and w.get('style:normal:text_color') == colour and w.get('style:normal:text_align_h') == 'left',
+               f'{name}: a left-aligned {px} px {colour} hscroll_label at (124, {y}), 182 x {h}, insensitive (a drag over it scrolls the list), scrolling a long text')
     lab = f('ab_label')
-    expect(lab.type == 'hscroll_label' and (lab.x, lab.y, lab.w, lab.h) == (17, 267, 286, 15) and lab.get('visible') == 'false' and lab.get('sensitive') == 'false'
+    expect(lab.type == 'hscroll_label' and (lab.x, lab.y, lab.w, lab.h) == (124, 108, 182, 15) and lab.get('visible') == 'false' and lab.get('sensitive') == 'false'
            and lab.get('ellipses') == 'true' and lab.get('only_parent_focus') == 'true' and lab.get('yoyo') != 'true' and lab.get('style:normal:font_size') == '15'
            and lab.get('style:normal:text_align_h') == 'left',
-           'ab_label: a hidden, insensitive 15 px left-aligned hscroll_label on the meta line that cuts with an ellipsis and never scrolls (the payload places and colours it)')
+           'ab_label: a hidden, insensitive 15 px left-aligned hscroll_label on its own line under the artist that cuts with an ellipsis and never scrolls (the payload colours and shows it)')
+    hd = f('ab_heard')
+    expect(hd is not None and hd.type == 'hscroll_label' and (hd.x, hd.y, hd.w, hd.h) == (124, O['AH_HEARD_Y'], 182, O['AH_HEARD_H']) and hd.get('visible') == 'false'
+           and hd.get('sensitive') == 'false' and hd.get('ellipses') == 'true' and hd.get('style:normal:font_size') == '14' and hd.get('style:normal:text_color') == '#9C9C9C'
+           and hd.get('style:normal:text_align_h') == 'left', 'ab_heard: a hidden, insensitive 14 px #9C9C9C left-aligned hscroll_label under the count line (the payload shows it)')
     shuf, play, glyph, ptext = f('btn_shuffle'), f('btn_play'), f('ab_glyph'), f('ab_play_text')
-    expect((shuf.x, shuf.y, shuf.w, shuf.h) == (42, 292, 44, 44) and shuf.get('style:normal:icon') == 'ah_shuffle' and shuf.get('style:pressed:icon') == 'ah_shuffle_down'
-           and (play.x, play.y, play.w, play.h) == (96, 292, 180, 44) and play.get('style:normal:icon') == 'ah_pill' and play.get('style:pressed:icon') == 'ah_pill_down',
+    expect((shuf.x, shuf.y, shuf.w, shuf.h) == (42, 164, 44, 44) and shuf.get('style:normal:icon') == 'ah_shuffle' and shuf.get('style:pressed:icon') == 'ah_shuffle_down'
+           and (play.x, play.y, play.w, play.h) == (96, 164, 180, 44) and play.get('style:normal:icon') == 'ah_pill' and play.get('style:pressed:icon') == 'ah_pill_down',
            'Shuffle is a 44 x 44 touch rectangle with the 40 px disc, Play a 180 x 44 one with the 180 x 40 pill (the disc as high as the pill), 12 px apart')
+    star = f('btn_fav')
+    expect(star is not None and (star.x, star.y, star.w, star.h) == (O['AH_FAV_X'], 164, 44, 44) and star.get('style:normal:icon') == 'ah_fav' and star.get('style:pressed:icon') == 'ah_fav_down'
+           and star.get('visible') == 'false' and star.get('sensitive') == 'false',
+           'btn_fav: the Favourite Albums star, a 44 x 44 disc button (the outline star), hidden and insensitive (the payload places and shows it on a library album)')
     import mod_icons as _mi
+    expect(all(n in _mi.ALBUM for n in ('ah_fav', 'ah_fav_down', 'ah_faved', 'ah_faved_down')), 'the star\'s four images (outline and filled, at rest and pressed) are the album page\'s')
     expect(O['AH_DISC'] == 40 == _mi.AH_DISC_PX == O['AH_PILL_H'] and O['AH_PLAY_X'] == O['AH_SHUF_X'] + (O['AH_SHUF_W'] + O['AH_DISC']) // 2 + 12, 'the Shuffle disc is the pill\'s 40 px high; the pill starts 12 px after it')
-    expect(glyph.type == 'image' and (glyph.w, glyph.h) == (16, 16) and glyph.get('image') == 'ah_play' and glyph.get('sensitive') == 'false' and glyph.y == 292 + 14
+    expect(glyph.type == 'image' and (glyph.w, glyph.h) == (16, 16) and glyph.get('image') == 'ah_play' and glyph.get('sensitive') == 'false' and glyph.y == O['AH_BTN_Y'] + 14
            and glyph.x == pill(O['AB_PLAY_TEXT_W']), 'the pill\'s play glyph is a 16 px insensitive image over the pill (the English pair centred where the payload cannot measure)')
     expect(ptext.get('visible') == 'false' and ptext.get('sensitive') == 'false' and ptext.get('style:normal:font_size') == '18' and ptext.get('style:normal:text_color') == '#141414'
            and ptext.get('style:normal:bg_color') == '#FFFFFF' and ptext.get('text') in (None, 'Play') and ptext.get('tr_text', 'Play') == 'Play',
@@ -344,15 +357,15 @@ def header_tests(ctx):
         m2 = album_machine(); m2.measure = lambda text, tw=tw: tw if text else 0
         open_album(m2)
         fits = 16 + 8 + tw <= 180
-        x = pill(tw if fits else O['AB_PLAY_TEXT_W'])
-        expect(('widget_move', m2.widgets['ab_glyph'], x, 292 + 14) in m2.calls, f'a {tw} px text: the glyph at x {x}' + ('' if fits else ' (too wide: centred as the English one)'))
+        x = pill(tw if fits else O['AB_PLAY_TEXT_W'], O['AH_FAV_PLAY_X'])   # (a library album: the star's row)
+        expect(('widget_move', m2.widgets['ab_glyph'], x, O['AH_BTN_Y'] + 14) in m2.calls, f'a {tw} px text: the glyph at x {x}' + ('' if fits else ' (too wide: centred as the English one)'))
         blits, texts, fills = paint(m2)
         pt = [(t_, r) for (t_, r), s in texts if s == 'ab_play_text']
-        expect(pt == [('Play', (x + 24, 292 + 11, (tw if fits else O['AB_PLAY_TEXT_W']) + O['AB_TEXT_SLACK'], 22))], f'a {tw} px text: painted 8 px after the glyph in a 22 px line in the middle of the pill ({pt})')
+        expect(pt == [('Play', (x + 24, O['AH_BTN_Y'] + 11, (tw if fits else O['AB_PLAY_TEXT_W']) + O['AB_TEXT_SLACK'], 22))], f'a {tw} px text: painted 8 px after the glyph in a 22 px line in the middle of the pill ({pt})')
         m2.call(PSYMS['ab_on_destroy'], count=4000000)
     m2 = album_machine(); m2.measure = lambda text: 0
     open_album(m2)
-    expect(('widget_move', m2.widgets['ab_glyph'], pill(O['AB_PLAY_TEXT_W']), 306) in m2.calls, 'a text that cannot be measured: the English place')
+    expect(('widget_move', m2.widgets['ab_glyph'], pill(O['AB_PLAY_TEXT_W'], O['AH_FAV_PLAY_X']), O['AH_BTN_Y'] + 14) in m2.calls, 'a text that cannot be measured: the English place')
     # the translated text in every language fits the pill beside its glyph (the stock pill's own rule)
     import awtk_strings
     from awtk_text import Ttf, StbText
@@ -363,19 +376,19 @@ def header_tests(ctx):
     expect(not over, f'"Play" and its glyph fit the 180 px pill with a margin in all 13 languages ({over})')
     over = [(loc, w) for loc in pod_i18n.LOCALES for w in [StbText(font, 15).layout(built[loc]['%d tracks'].replace('%d', '9999'))[1] + StbText(font, 15).layout('1959 · ')[1]] if w > 286]
     expect(not over, f'"1959 · 9999 tracks" fits the meta line in all languages ({over})')
-    # the cover: the cache file reduced to 160 px with the corners cut in the alpha, drawn at (80, 50)
+    # the cover: the cache file reduced to 96 px with the corners cut in the alpha, drawn at (16, 56)
     blits, texts, fills = paint(m)
     cov = [b for b in blits if b[2][2] == O['AH_ART']]
-    expect(len(cov) == 1 and cov[0][2] == (80, 50, 160, 160) and cov[0][1] == (0, 0, 160, 160), f'the cover is a 160 px tile at (80, 50) ({cov})')
+    expect(len(cov) == 1 and cov[0][2] == (16, 56, 96, 96) and cov[0][1] == (0, 0, 96, 96), f'the cover is a 96 px tile at (16, 56) ({cov})')
     bmp = cov[0][0]
     px = lambda x, y: SG.pixel(m, bmp, x, y)
-    expect(bmp in m.bitmaps and m.bitmaps[bmp][1:] == (160, 160) and px(0, 0) >> 24 == 0 and px(159, 0) >> 24 == 0 and px(0, 159) >> 24 == 0 and px(159, 159) >> 24 == 0 and px(80, 80) >> 24 == 255
-           and px(10, 0) >> 24 == 255 and px(0, 10) >> 24 == 255 and px(80, 80) & 0xffffff == RED[0] | RED[1] << 8 | RED[2] << 16,
+    expect(bmp in m.bitmaps and m.bitmaps[bmp][1:] == (96, 96) and px(0, 0) >> 24 == 0 and px(95, 0) >> 24 == 0 and px(0, 95) >> 24 == 0 and px(95, 95) >> 24 == 0 and px(48, 48) >> 24 == 255
+           and px(10, 0) >> 24 == 255 and px(0, 10) >> 24 == 255 and px(48, 48) & 0xffffff == RED[0] | RED[1] << 8 | RED[2] << 16,
            'the four 10 px corners are cut in the alpha (whatever lies behind shows: the tint), the picture is the file\'s colour')
     blits, texts, fills = paint(m) if scroll_to(m, 100) is None else (0, 0, 0)
     cov = [b for b in blits if b[2][2] == O['AH_ART']]
-    expect(len(cov) == 1 and cov[0][1] == (0, 50, 160, 110) and cov[0][2] == (80, 0, 160, 110), f'scrolled 100 px the cover is cut at the window\'s top ({cov})')
-    scroll_to(m, 300)
+    expect(len(cov) == 1 and cov[0][1] == (0, 44, 96, 52) and cov[0][2] == (16, 0, 96, 52), f'scrolled 100 px the cover is cut at the window\'s top ({cov})')
+    scroll_to(m, 160)
     blits, texts, fills = paint(m)
     expect(not [b for b in blits if b[2][2] == O['AH_ART']], 'scrolled past it the cover is not drawn')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
@@ -383,7 +396,7 @@ def header_tests(ctx):
     m = album_machine(cover=None); open_album(m)
     blits, texts, fills = paint(m)
     cov = [b for b in blits if b[2][2] == O['AH_ART']]
-    expect(len(cov) == 1 and cov[0][2] == (80, 50, 160, 160) and SG.pixel(m, cov[0][0], 0, 0) >> 24 == 0 and SG.pixel(m, cov[0][0], 80, 80) >> 24 == 255, 'no cache file: the placeholder disc, 160 px with the same corners')
+    expect(len(cov) == 1 and cov[0][2] == (16, 56, 96, 96) and SG.pixel(m, cov[0][0], 0, 0) >> 24 == 0 and SG.pixel(m, cov[0][0], 48, 48) >> 24 == 255, 'no cache file: the placeholder disc, 96 px with the same corners')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
 
 
@@ -504,19 +517,20 @@ def rows_tests(ctx):
     blits, texts, fills = paint(m)
     num = [(t, r) for (t, r), s in texts if s == 'label_row_num']
     ttl = [(t, r) for (t, r), s in texts if s == 'label_row_title']
-    expect(num == [(str(i + 1), (12, row_y(i) + O['AB_TEXT_Y'], O['ROW_NUM_W'], 22)) for i in range(2)], f'the number (position + 1) right aligned in a 24 px column at x 12, a 22 px line AB_TEXT_Y down the row: {num}')
-    expect(ttl == [(NAMES[i], (44, row_y(i) + O['AB_TEXT_Y'], 254, 22)) for i in range(2)], f'the title from x 44 (8 px after the number) to 298: {ttl}')
+    expect(num == [(str(i + 1), (12, row_y(i) + O['AB_TEXT_Y'], O['ROW_NUM_W'], 22)) for i in range(VIS)], f'the number (position + 1) right aligned in a 24 px column at x 12, a 22 px line AB_TEXT_Y down the row: {num}')
+    expect(ttl == [(NAMES[i], (44, row_y(i) + O['AB_TEXT_Y'], 254, 22)) for i in range(VIS)], f'the title from x 44 (8 px after the number) to 298: {ttl}')
     order = [s for _, s in texts if s in ('label_row_num', 'label_row_title')]
-    expect(order == ['label_row_num'] * 2 + ['label_row_title'] * 2, 'the numbers, then the titles: one text style at a time')
+    expect(order == ['label_row_num'] * VIS + ['label_row_title'] * VIS, 'the numbers, then the titles: one text style at a time')
     hair = [f_ for f_ in fills if f_[0] == 0x22ffffff]   # AB_HAIR: 13 % white
-    expect(hair == [(0x22ffffff, 0, row_y(0) + 63, 310, 1)], f'a 1 px hairline of 13 % white across the row\'s foot (row 1\'s lies below the window): {hair}')
-    expect(len([1 for _, s in texts if s.startswith('label_row')]) == 4 and not [f_ for f_ in fills if f_[0] == 0x33ffffff], 'rows 0 and 1 are in view; nothing is pressed at rest')
-    scroll_to(m, 300)
+    expect(hair == [(0x22ffffff, 0, row_y(i) + 63, 310, 1) for i in range(VIS) if row_y(i) + 63 < WIN_H], f'a 1 px hairline of 13 % white across each row\'s foot (the last row\'s lies below the window): {hair}')
+    expect(len([1 for _, s in texts if s.startswith('label_row')]) == 2 * VIS and not [f_ for f_ in fills if f_[0] == 0x33ffffff], f'rows 0 to {VIS - 1} are in view; nothing is pressed at rest')
+    S = HDR - 46   # row 0 still 18 px in view at the top
+    scroll_to(m, S)
     blits, texts, fills = paint(m)
     seen = [t for (t, r), s in texts if s == 'label_row_title']
-    last = (300 + WIN_H - 1 - HDR) // ROW   # the last row in the window: a line it cuts is drawn, the clip cuts it
-    expect(seen == NAMES[:last + 1] and all(r[1] == row_y(i) + O['AB_TEXT_Y'] - 300 for i, ((t, r), s) in enumerate(x for x in texts if x[1] == 'label_row_title')),
-           f'scrolled 300 px: rows 0 to {last} (the header is above the window), at their y less the offset ({seen})')
+    last = (S + WIN_H - 1 - HDR) // ROW   # the last row in the window: a line it cuts is drawn, the clip cuts it
+    expect(seen == NAMES[:last + 1] and all(r[1] == row_y(i) + O['AB_TEXT_Y'] - S for i, ((t, r), s) in enumerate(x for x in texts if x[1] == 'label_row_title')),
+           f'scrolled {S} px: rows 0 to {last} (the header is above the window), at their y less the offset ({seen})')
     # long titles are cut with an ellipsis at the room's end
     long_title = 'The Complete Concert in Paris, Olympia, 1961 (Remastered Live Edition)'
     m2 = opened(n=3, titles=[long_title, 'x', 'y'])
@@ -537,11 +551,11 @@ def rows_tests(ctx):
     scroll_to(m, 0)
     blits, texts, fills = paint(m)
     styles = {s for _, s in texts}
-    expect(styles - {'ab_play_text'} == {'label_row_num', 'label_row_title'} and [t for (t, r), s in texts if s == 'label_row_title'] == NAMES[:2],
+    expect(styles - {'ab_play_text'} == {'label_row_num', 'label_row_title'} and [t for (t, r), s in texts if s == 'label_row_title'] == NAMES[:VIS],
            f'the playing track (is_playing: the file name and the url, the CUE start) keeps the white title style: no gold style ({styles})')
     num = [t for (t, r), s in texts if s == 'label_row_num']
     wv = [b for b in blits if b[2][2] == O['AB_WAVE'] and b[2][3] == O['AB_WAVE']]
-    expect(num == ['1'] and len(wv) == 1 and wv[0][2][:2] == (12 + O['ROW_NUM_W'] - O['AB_WAVE'], row_y(1) + O['AB_WAVE_Y']) and wv[0][1] == (0, 0, O['AB_WAVE'], O['AB_WAVE']),
+    expect(num == [str(i + 1) for i in range(VIS) if i != 1] and len(wv) == 1 and wv[0][2][:2] == (12 + O['ROW_NUM_W'] - O['AB_WAVE'], row_y(1) + O['AB_WAVE_Y']) and wv[0][1] == (0, 0, O['AB_WAVE'], O['AB_WAVE']),
            f'the playing row (row 1, the second) has no number but an AB_WAVE px wave right aligned in the number column, AB_WAVE_Y down the row: {num} {[b[2] for b in wv]}')
     bm = wv[0][0]
     expect(SG.pixel(m, bm, 0, 0) >> 24 == 0 and SG.pixel(m, bm, 5, 8) == 0xff000000 | 0xECEEEE and (SG.pixel(m, bm, 5, 8) & 0xffffff) == 0xECEEEE,
@@ -582,7 +596,7 @@ def play_tests(ctx):
     expect(not any(c[0] == 'mclSetPlayMode' for c in calls), 'a track tap keeps the play mode (the stock row)')
     for label, dx, dy in (('a drag', 0, 14), ('a slide sideways', 12, 0)):
         expect(not [c for c in tap(m, 150, row_y(2) + 20, dx, dy) if c[0] == 'navigator_to_with_context'], f'{label} plays nothing')
-    expect(not [c for c in tap(m, 150, 100) if c[0] == 'navigator_to_with_context'] and not [c for c in tap(m, 150, 330) if c[0] == 'navigator_to_with_context'], 'a tap on the header (the cover, the lines, the gap above the first row) plays nothing')
+    expect(not [c for c in tap(m, 60, 100) if c[0] == 'navigator_to_with_context'] and not [c for c in tap(m, 150, HDR - 6) if c[0] == 'navigator_to_with_context'], 'a tap on the header (the cover, the lines, the gap above the first row) plays nothing')
     touch(m, 'down', 150, row_y(0) + 20, 'ab_on_down')
     _, _, fills = paint(m)
     expect((0x33ffffff, 0, row_y(0), 310, ROW) in fills, f'the row under the finger is filled 20 % white over its whole 64 px: {[f_ for f_ in fills if f_[0] == 0x33ffffff]}')
@@ -629,7 +643,7 @@ def play_tests(ctx):
     fired(m, 'ab_on_stale')
     expect(('loadLocalClassList', LIB) in m.calls or 'loadLocalClassList' in m.names(), 'on top, the page reads its tracks again')
     blits, texts, fills = paint(m)
-    expect(len([t for (t, r), s in texts if s == 'label_row_title']) == 2, 'and paints them')
+    expect(len([t for (t, r), s in texts if s == 'label_row_title']) == VIS, 'and paints them')
     # back in front (from Now Playing): a list that is still the page's is not read again
     m.calls = []
     m.fire(O['EVT_WINDOW_TO_FG'])
@@ -657,7 +671,7 @@ def play_tests(ctx):
 def select_tests(ctx):
     """8. Select mode: the glass toggle, Add, Delete and Cancel in place of Back and the capsule; the marks; Delete and Add on the stock selection vector."""
     expect = ctx.expect
-    OFF = 200   # the list scrolled: the first five rows are in view
+    OFF = HDR - 146   # the list scrolled: the first five rows are in view
     ty = lambda i: row_y(i) - OFF + 20   # the tap point on row i
     m = opened()
     click(m, 'btn_select')
@@ -861,7 +875,7 @@ def source_tests(ctx):
     scope = [c for c in calls if c[0] == 'fake_ap_list'][0][2]
     expect(('_deque_push_back', m.deques and [c for c in calls if c[0] == '_deque_push_back'][0][1], m.fake_row) in calls and m.read_cstr(m.word(scope + O['REC_PATH'])) == 'nd://al1',
            'the scope is the album row, pushed into the page\'s own one-record deque')
-    expect(utf(m.wtext[m.widgets['ab_title']]) == 'Fake Album' and utf(m.wtext[m.widgets['ab_artist']]) == 'Fake Artist' and utf(m.wtext[m.widgets['ab_meta']]) == '2001 \xb7 5 tracks',
+    expect(utf(m.wtext[m.widgets['ab_title']]) == 'Fake Album' and utf(m.wtext[m.widgets['ab_artist']]) == 'Fake Artist' and utf(m.wtext[m.widgets['ab_meta']]) == '2001 \xb7 5 tracks \xb7 15 min',
            f'the header texts come from the row and the tracks: {m.wtext[m.widgets["ab_title"]]!r} {m.wtext[m.widgets["ab_meta"]]!r}')
     expect(vis(m, 'btn_select') == (0, 0) and vis(m, 'btn_return') == (1, 1) and vis(m, 'btn_backtoplayer') == (1, 1), 'the Select button is hidden (no select mode on a source page yet)')
     expect(vis(m, 'btn_more') == (1, 1) and m.props.get((m.widgets['btn_backtoplayer'], 'style:normal:icon')) is None, 'a source page: the "..." shows in Select\'s place and Now Playing stays the capsule\'s right cap')
@@ -901,7 +915,7 @@ def source_tests(ctx):
     m.calls = []
     m.call(PSYMS['ab_on_gen'], count=80000000)
     calls = list(m.calls)
-    expect(any(c[0] == 'fake_ap_list' for c in calls) and utf(m.wtext[m.widgets['ab_meta']]) == '2001 \xb7 3 tracks' and utf(m.wtext[m.widgets['ab_foot']]) == '3 tracks, 6 minutes',
+    expect(any(c[0] == 'fake_ap_list' for c in calls) and utf(m.wtext[m.widgets['ab_meta']]) == '2001 \xb7 3 tracks \xb7 6 min' and utf(m.wtext[m.widgets['ab_foot']]) == '3 tracks, 6 minutes',
            f'a gen change reads the tracks again: {calls[:8]} {m.wtext[m.widgets["ab_meta"]]!r}')
     m.calls = []
     m.call(PSYMS['ab_on_gen'], count=80000000)
@@ -1287,7 +1301,48 @@ def more_tests(ctx):
     m.call(PSYMS['ab_on_destroy'], count=4000000)
 
 
-LBF = '/mnt/mmc/.m1plus/labels'
+SHUFBTN = '/mnt/data/m1plus/playback-shuffle-pills'
+
+
+def shufbtn_tests(ctx):
+    """Settings > Playback > Shuffle Buttons off ("0"): the Shuffle disc hidden and insensitive, the Play pill centred with the star (its glyph and text with it); select mode and a
+    source's loading keep the disc hidden; a missing file or any other content is on (the star's row of three)."""
+    expect = ctx.expect
+    solo = O['AH_FAV_SOLO_PLAY_X']
+    on = O['AH_FAV_PLAY_X']
+
+    def glyph_x(m): return [c[2] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets['ab_glyph']][-1]
+    def text_x(m): return [t[1][0] for t, s in paint(m)[1] if s == 'ab_play_text']
+    text_on = text_x(opened())
+    expect(len(text_on) == 1, f'the pill text is painted once ({text_on})')
+    for content in (None, b'1\n', b'x'):
+        m = album_machine()
+        if content is not None: m.fs[SHUFBTN] = content
+        r, calls = open_album(m)
+        expect(r == 0 and vis(m, 'btn_shuffle') == (1, 1) and vis(m, 'btn_play') == (1, 1) and [c[1:] for c in calls if c[0] == 'widget_move' and c[1] in (m.widgets['btn_play'], m.widgets['btn_shuffle'])]
+               == [(m.widgets['btn_shuffle'], O['AH_FAV_SHUF_X'], O['AH_BTN_Y']), (m.widgets['btn_play'], on, O['AH_BTN_Y'])]
+               and glyph_x(m) == pill(O['AB_PLAY_TEXT_W'], on), f'Shuffle Buttons {content!r}: the disc and the pill in the star\'s row')
+        m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = album_machine(); m.fs[SHUFBTN] = b'0\n'
+    r, calls = open_album(m)
+    expect(r == 0 and vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_play') == (1, 1) and ('widget_move', m.widgets['btn_play'], solo, O['AH_BTN_Y']) in calls
+           and glyph_x(m) == pill(O['AB_PLAY_TEXT_W'], solo), f'off: the disc hidden and insensitive, the pill at x {solo} (centred with the star), its glyph with it')
+    expect(text_x(m) == [x - (on - solo) for x in text_on], f'and its text ({text_x(m)}, {text_on})')
+    click(m, 'btn_select'); click(m, 'btn_cancel')
+    expect(vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_play') == (1, 1), 'select mode in and out: the disc stays hidden and insensitive, the pill live')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = fake_machine(n=5); m.fs[SHUFBTN] = b'0'
+    m.fake_tracks, m.state_ret = [], 1
+    m.call(PSYMS['album_open_src'], a0=m.src, a1=ALBUMS, a2=m.fake_row, count=900000000)
+    expect(vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_play') == (0, 0), 'a source\'s album loading: neither shows')
+    m.fake_tracks = [m.record(album='Fake Album', artist='Fake Artist', path=f'nd://t{i}', title=f'Remote {i}', name='', rid=-3 - i) for i in range(3)]
+    m.state_ret, m.gen = 0, 2
+    m.call(PSYMS['ab_on_gen'], count=80000000)
+    expect(vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_play') == (1, 1), 'the tracks arrive: the pill shows alone, the disc stays hidden and insensitive')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+
+
+LBF ='/mnt/mmc/.m1plus/labels'
 
 
 def label_machine(label='Kye Records', first=True, accent=None, bg=None, scheme=None, wall=None, **kw):
@@ -1313,21 +1368,19 @@ def geo(m, name):
 
 
 def label_tests(ctx):
-    """13. The record label on the metadata line: "1959 . 8 tracks . Kye Records", the label in the accent, the pair centred where ab_meta is, the label cut first; a tap on the line
-    opens the label's albums (albums_show_label, over the album page's window), a drag scrolls; without a label the line is today's and nothing is tappable."""
+    """13. The record label on its own line under the artist, in the accent, the year and count under it; a tap on the lines' band right of the cover opens the label's albums
+    (albums_show_label, over the album page's window), a drag scrolls; without a label the year and count move up to its line and nothing is tappable."""
     expect = ctx.expect
     t = lambda m, n: utf(m.wtext.get(m.widgets[n], ''))
     colours = lambda m: [s[2] for s in m.styled if s[0] == m.widgets['ab_label'] and s[1] == 'normal:text_color']
     opens = lambda m: [c for c in m.calls if c[0] == 'albums_show_label']
     mx, my, mw, mh = O['AH_TEXT_X'], O['AH_META_Y'], O['AH_TEXT_W'], O['AH_META_H']
+    ly = O['AH_LABEL_Y']
     m = label_machine()
-    head, lw = 8 * len('1959 · 8 tracks · '), 8 * len('Kye Records')
-    x0 = mx + (mw - (head + lw)) // 2
-    expect(t(m, 'ab_meta') == '1959 · 8 tracks · ' and t(m, 'ab_label') == 'Kye Records' and vis(m, 'ab_label') == (1, 0),
-           f'the line is "1959 · 8 tracks · " and the label, shown but insensitive ({t(m, "ab_meta")!r}, {t(m, "ab_label")!r}, {vis(m, "ab_label")})')
-    expect(geo(m, 'ab_meta') == (x0, my, head, mh) and geo(m, 'ab_label') == (x0 + head, my, lw, mh),
-           f'the pair is centred on the line at y {my}, the label right after the year and count ({geo(m, "ab_meta")}, {geo(m, "ab_label")})')
-    expect(abs((2 * x0 + head + lw) - (2 * mx + mw)) <= 1, 'the pair\'s centre is the line\'s')
+    expect(t(m, 'ab_meta') == '1959 · 8 tracks' and t(m, 'ab_label') == 'Kye Records' and vis(m, 'ab_label') == (1, 0),
+           f'the label, shown but insensitive, over "1959 · 8 tracks" ({t(m, "ab_meta")!r}, {t(m, "ab_label")!r}, {vis(m, "ab_label")})')
+    expect(geo(m, 'ab_label') in ((mx, ly, mw, mh), (None,) * 4) and geo(m, 'ab_meta') == (mx, my, mw, mh),
+           f'the label on its own line at y {ly}, the year and count under it at y {my}, both the column\'s width ({geo(m, "ab_label")}, {geo(m, "ab_meta")})')
     expect(colours(m)[-1:] == [0xffeceeee], f'Neutral: the label is the #EEEEEC fill ({[hex(c) for c in colours(m)]})')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
     m = label_machine(accent=b'4\n')
@@ -1340,15 +1393,27 @@ def label_tests(ctx):
         lm = label_machine(**kw)
         expect(colours(lm)[-1:] == [want], f'{what} ({[hex(c) for c in colours(lm)]}, want {want:#x})')
         lm.call(PSYMS['ab_on_destroy'], count=4000000)
-    # the tap: anywhere on the line's band, the label's albums open with its name
-    calls = tap(m, 40, my + 7)
-    expect(opens(m) == [('albums_show_label', 'Kye Records', m.window)], f'a tap on the line opens the label\'s albums, the album page\'s window to close ({opens(m)})')
+    # the tap: anywhere on the label's and the count's band right of the cover (44 px and more), the label's albums open with its name
+    expect(O['AH_BTN_Y'] - (O['AH_ARTIST_Y'] + O['AH_ARTIST_H']) >= 44, 'the band is a 44 px target at least')
+    calls = tap(m, 200, ly + 7)
+    expect(opens(m) == [('albums_show_label', 'Kye Records', m.window)], f'a tap on the label opens the label\'s albums, the album page\'s window to close ({opens(m)})')
+    lm = label_machine()
+    tap(lm, 300, my + 7)
+    expect(opens(lm) == [('albums_show_label', 'Kye Records', lm.window)], f'a tap on the count line under it too ({opens(lm)})')
+    lm.call(PSYMS['ab_on_destroy'], count=4000000)
+    # a label past LB_MAX - 1 bytes in the table (the payload's writer never makes one): the name tapped is cut on a character boundary
+    lm = label_machine(label='É' * 100)
+    tap(lm, 200, ly + 7)
+    got = [c[1].encode('latin-1') for c in opens(lm)]
+    expect(got == [('É' * 63).encode()], f'a long label\'s name is cut whole characters at a time ({[len(g) for g in got]} bytes)')
+    lm.call(PSYMS['ab_on_destroy'], count=4000000)
     expect(not any(c[0] == 'navigator_to_with_context' for c in calls), 'and plays nothing')
     m.calls.clear()
-    tap(m, 160, O['AH_TITLE_Y'] + 4)
-    tap(m, 160, my + 7, dy=40)
-    tap(m, 160, my + 7, dx=30)
-    expect(not opens(m) and not any(c[0] == 'albums_show_artist' for c in m.calls), 'a drag that starts on the line scrolls and opens nothing; a tap on the title opens nothing')
+    tap(m, 200, O['AH_TITLE_Y'] + 4)
+    tap(m, 60, ly + 7)
+    tap(m, 200, ly + 7, dy=40)
+    tap(m, 200, ly + 7, dx=30)
+    expect(not opens(m) and not any(c[0] == 'albums_show_artist' for c in m.calls), 'a drag that starts on the label scrolls and opens nothing; a tap on the title or the cover opens nothing')
     tap(m, 290, O['AH_ARTIST_Y'] + 4)
     expect(not opens(m) and [c for c in m.calls if c[0] == 'albums_show_artist'] == [('albums_show_artist', ARTIST, m.window)],
            'a tap on the artist line opens the artist (album-page artist_tests), not the label')
@@ -1357,26 +1422,21 @@ def label_tests(ctx):
     expect(not opens(m) and any(c[0] == 'navigator_to_with_context' for c in m.calls), 'a track\'s tap still plays it')
     m.calls.clear()
     click(m, 'btn_select')
-    tap(m, 160, my + 7)
-    expect(not opens(m), 'Select mode: the line is not a tap target')
+    tap(m, 200, ly + 7)
+    expect(not opens(m), 'Select mode: the label is not a tap target')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
-    # a long label: cut with an ellipsis (the widget's), the year and count whole, the pair the line's width
-    m = label_machine(label='The Long and Winding Record Company of Greater London')
-    expect(t(m, 'ab_meta') == '1959 · 8 tracks · ' and geo(m, 'ab_meta') == (mx, my, head, mh) and geo(m, 'ab_label') == (mx + head, my, mw - head, mh),
-           f'a long label is cut to the room the year and count leave ({geo(m, "ab_meta")}, {geo(m, "ab_label")})')
-    m.call(PSYMS['ab_on_destroy'], count=4000000)
-    # no label: today's line, the label hidden and insensitive, nothing to tap
+    # no label: the year and count move up to the label's line, the label hidden and insensitive, nothing to tap
     for why, kw in (('no table', dict(label=None)), ('the first track has none', dict(first=False))):
         m = label_machine(**kw)
-        expect(t(m, 'ab_meta') == '1959 · 8 tracks' and geo(m, 'ab_meta') in ((mx, my, mw, mh), (None,) * 4) and vis(m, 'ab_label') == (0, 0),
-               f'{why}: the line is today\'s, the label widget hidden and insensitive ({t(m, "ab_meta")!r}, {geo(m, "ab_meta")}, {vis(m, "ab_label")})')
-        tap(m, 160, my + 7)
+        expect(t(m, 'ab_meta') == '1959 · 8 tracks' and geo(m, 'ab_meta') == (mx, ly, mw, mh) and vis(m, 'ab_label') == (0, 0),
+               f'{why}: the year and count on the label\'s line, the label widget hidden and insensitive ({t(m, "ab_meta")!r}, {geo(m, "ab_meta")}, {vis(m, "ab_label")})')
+        tap(m, 200, ly + 7)
         expect(not opens(m), f'{why}: a tap on the line does nothing')
         m.call(PSYMS['ab_on_destroy'], count=4000000)
     # a source's page (no labels table for its tracks): today's line
     m = fake_machine(n=4)
     m.call(PSYMS['album_open_src'], a0=m.src, a1=ALBUMS, a2=m.fake_row, count=900000000)
-    expect(vis(m, 'ab_label')[0] == 0 and t(m, 'ab_meta').endswith(' tracks'), f'a source\'s page has no label ({vis(m, "ab_label")}, {t(m, "ab_meta")!r})')
+    expect(vis(m, 'ab_label')[0] == 0 and ' tracks' in t(m, 'ab_meta'), f'a source\'s page has no label ({vis(m, "ab_label")}, {t(m, "ab_meta")!r})')
     m.call(PSYMS['ab_on_destroy'], count=4000000)
     # the open's cost with a table of 2,000 files and 300 labels that nothing else holds (lb_acquire reads and checks it) against no table (the instruction counts need PERF=1)
     if PERF:
@@ -1434,7 +1494,7 @@ def artist_tests(ctx):
         got = opens(m)
         assert all(c[2] == m.window for c in m.calls if c[0] == 'albums_show_artist'), 'over the album page\'s window'
         return got[0] if len(got) == 1 else got or None
-    org = lambda text: tx + (tw - 8 * len(text)) // 2   # (the mock measures 8 px a character; a line that fits is centred)
+    org = lambda text: tx   # (the mock measures 8 px a character; the compact header's lines start at the line's left)
     # the field split: the boundary is the middle of " & " (x 112..136 of the text: 124)
     duo = 'Graham Lambkin & Jason Lescalleet'
     m = artist_machine(duo)
@@ -1460,9 +1520,12 @@ def artist_tests(ctx):
     # the tags: the album side (ALBUMARTISTS) first, else the track side (ARTISTS); the line shows the album side (album_artist_tests), so its names are all in the text
     tagged = 'Graham Lambkin, Jason Lescalleet & Kye'
     m = artist_machine('Graham Lambkin & J. L. & Kye', names='Nobody\x1eGraham Lambkin\x1fJason Lescalleet\x1fKye')
-    x0 = tx   # (304 px: wider than the line, so it starts at the left)
-    expect(utf(m.wtext[m.widgets['ab_artist']]) == tagged and (at(m, x0 + 119), at(m, x0 + 120), at(m, x0 + 267), at(m, x0 + 268)) == ('Graham Lambkin', 'Jason Lescalleet', 'Jason Lescalleet', 'Kye'),
-           f'ALBUMARTISTS: the line is the tag names and each opens its own page ({at(m, x0 + 119)}, {at(m, x0 + 120)}, {at(m, x0 + 267)}, {at(m, x0 + 268)})')
+    x0 = tx   # (304 px: wider than the line, scrolled 0)
+    near = (at(m, x0 + 119), at(m, x0 + 120))
+    m.props[(m.widgets['ab_artist'], 'xoffset')] = 100   # (scrolled 100 px: text x 267, 268 under the line)
+    far = (at(m, x0 + 167), at(m, x0 + 168))
+    expect(utf(m.wtext[m.widgets['ab_artist']]) == tagged and near + far == ('Graham Lambkin', 'Jason Lescalleet', 'Jason Lescalleet', 'Kye'),
+           f'ALBUMARTISTS: the line is the tag names and each opens its own page ({near}, {far})')
     m = artist_machine('Graham Lambkin & J. L. & Kye', names='Graham Lambkin\x1fJason Lescalleet\x1fKye\x1e')
     x0 = org('Graham Lambkin & J. L. & Kye')
     expect((at(m, x0 + 155), at(m, x0 + 156), at(m, tx + tw - 1)) == ('Graham Lambkin', 'Kye', 'Kye'),
@@ -1480,9 +1543,9 @@ def artist_tests(ctx):
     # a line that scrolls: from the line's left, less the label's xoffset
     long = 'Graham Lambkin & Jason Lescalleet & Darren Harris'
     m = artist_machine(long)
-    expect(at(m, 200) == 'Jason Lescalleet', 'a long line starts at the line\'s left (Jason at 136..264 of the text)')
+    expect(at(m, tx + 150) == 'Jason Lescalleet', 'a long line starts at the line\'s left (Jason at 136..264 of the text)')
     m.props[(m.widgets['ab_artist'], 'xoffset')] = 100
-    expect(at(m, 200) == 'Darren Harris' and at(m, tx + 10) == 'Graham Lambkin', 'scrolled 100 px: the targets move with the text')
+    expect(at(m, tx + 180) == 'Darren Harris' and at(m, tx + 10) == 'Graham Lambkin', 'scrolled 100 px: the targets move with the text')
     # Split Artists off, the Album Artists view: the whole line is the field
     for why, kw in (('Split Artists off', dict(split=b'0\n')), ('the Album Artists view', dict(atype=1)), ('Split Artists on by default (no file), the Album Artists view', dict(split=None, atype=1))):
         m = artist_machine(duo, **kw)
@@ -1570,5 +1633,160 @@ def album_artist_tests(ctx):
     expect(up and not held(), f'the labels table is held while the page is up and released with it ({up})')
 
 
-SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, label_tests,
+LGLOG = '/mnt/mmc/.m1plus/listens.log'
+LGONPU = '/mnt/mmc/.m1plus/listens-onpu'
+NOV12, NOV12_25, DEC3 = 1794484800, 1762948800, 1796299200   # 2026-11-12, 2025-11-12 12:00 UTC; the clock: 2026-12-03 12:00 UTC
+
+
+def heard_machine(times=(), label=None, kill=False, card=True, onpu=None, album=ALBUM, logged=None):
+    """An album with the listening log's H lines at `times` (seconds) for it, the clock on 2026-12-03; Onpu's snapshot rows when onpu; a labels table when label; the kill
+    switch; the card; the album's library title, and its title in the H lines when that differs (the log's form). Opened."""
+    m = album_machine(album=album)
+    logged = album if logged is None else logged
+    data = ('#M1PLUS-LISTENS/1\n#SINCE\t1780000000\n' + ''.join(f'{t}\tH\tMusic/x\t{logged.upper() if i % 2 else logged}\t{ARTIST}\n' for i, t in enumerate(times))).encode()
+    m.fs[LGLOG] = data; m.db = {LGLOG: [DEC3 - 60, 0, len(data)]}
+    if onpu is not None:
+        snap = ('#ONPU-LISTENS/1\n' + onpu).encode()
+        m.fs[LGONPU] = snap; m.db[LGONPU] = [DEC3 - 30, 0, len(snap)]
+    if label: m.fs[LBF] = sibling('labels').table([('/mnt/mmc/m/0.flac', 10, 1), ('/mnt/mmc/m/1.flac', 11, 1)], [label])
+    if kill: m.present.add('/mnt/mmc/m1plus-off')
+    m.card_mounted = card
+    m.wall = DEC3
+    r, calls = open_album(m)
+    assert r == 0
+    m.open_calls = calls
+    return m
+
+
+def heard_tests(ctx):
+    """The album page's heard line (patch/listens.c lg_view, docs/modules/album-page.md): "Heard 3 times · last Nov 12", "Heard once · …", the year in another year, "Not heard
+    yet"; grey, insensitive, under the year and count (under the label line when there is one); hidden and insensitive with no card, under the kill switch and on a source's page;
+    the view read once as the page opens, never in paint; held while the page is open."""
+    expect = ctx.expect
+    t = lambda m, n: utf(m.wtext.get(m.widgets[n], ''))
+    x, w, hh = O['AH_TEXT_X'], O['AH_TEXT_W'], O['AH_HEARD_H']
+    expect((O['AH_HEARD_Y'], hh) == (146, 14) and O['AH_HEARD_Y'] >= O['AH_META_Y'] + O['AH_META_H'] and O['AH_HEARD_Y'] + hh <= O['AH_BTN_Y'] - 4,
+           'the heard line: 14 px at y 146, under the count line and clear of the pills')
+    m = heard_machine((NOV12 - 86400 * 30, NOV12 - 86400, NOV12))
+    expect(t(m, 'ab_heard') == 'Heard 3 times · last Nov 12' and vis(m, 'ab_heard') == (1, 0), f'heard 3 times: shown, insensitive ({t(m, "ab_heard")!r}, {vis(m, "ab_heard")})')
+    expect(geo(m, 'ab_heard') == (x, O['AH_META_Y'], w, hh) and geo(m, 'ab_meta')[1] == O['AH_LABEL_Y'], f'no label: the count on the label\'s line, the heard line under it at y 128 ({geo(m, "ab_heard")})')
+    reads = [c for c in m.open_calls if c[0] in ('open', '__xstat') and c[1] == LGLOG]
+    expect(reads and any(c[0] == 'open' for c in reads), f'the log read as the page opened ({reads})')
+    paint(m)
+    expect(not [c for c in m.calls if len(c) > 1 and c[1] == LGLOG], 'a paint reads nothing of the log')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = heard_machine((NOV12,))
+    expect(t(m, 'ab_heard') == 'Heard once · last Nov 12', f'once ({t(m, "ab_heard")!r})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = heard_machine((NOV12_25 - 86400, NOV12_25))
+    expect(t(m, 'ab_heard') == 'Heard 2 times · last Nov 12, 2025', f'last heard in another year: its year ({t(m, "ab_heard")!r})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = heard_machine()
+    expect(t(m, 'ab_heard') == 'Not heard yet' and vis(m, 'ab_heard') == (1, 0), f'never heard ({t(m, "ab_heard")!r}, {vis(m, "ab_heard")})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = heard_machine((NOV12,), album='Kind\tof\nBlue', logged='Kind of Blue')
+    expect(t(m, 'ab_heard') == 'Heard once · last Nov 12', f'a title with a tab and a newline matches its H line (spaces there) ({t(m, "ab_heard")!r})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # Onpu's marks with no count: marked heard is not "Not heard yet" (no line: there is no count or date to show); marked unheard is
+    m = heard_machine(onpu=f'Music/x\t{ALBUM}\t{ARTIST}\t\t\t0\tH\n')
+    expect(vis(m, 'ab_heard') == (0, 0), f'marked heard in Onpu, never heard: the line hidden and insensitive ({t(m, "ab_heard")!r}, {vis(m, "ab_heard")})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = heard_machine(onpu=f'Music/x\t{ALBUM}\t{ARTIST}\t\t\t0\tU\n')
+    expect(t(m, 'ab_heard') == 'Not heard yet' and vis(m, 'ab_heard') == (1, 0), f'marked unheard in Onpu: not heard yet ({t(m, "ab_heard")!r}, {vis(m, "ab_heard")})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # back in front: the card that was missing at the open returns, a play since added an H line; unchanged files are not read again
+    m = heard_machine((NOV12,), card=False)
+    m.card_mounted = True
+    m.fire(O['EVT_WINDOW_TO_FG'])
+    expect(t(m, 'ab_heard') == 'Heard once · last Nov 12' and vis(m, 'ab_heard') == (1, 0), f'opened with no card, the card back: the line on the next foreground ({t(m, "ab_heard")!r}, {vis(m, "ab_heard")})')
+    m.fs[LGLOG] += f'{DEC3 - 10}\tH\tMusic/x\t{ALBUM}\t{ARTIST}\n'.encode(); m.db[LGLOG] = [DEC3 - 10, 0, len(m.fs[LGLOG])]
+    m.fire(O['EVT_WINDOW_TO_FG'])
+    expect(t(m, 'ab_heard') == 'Heard 2 times · last Dec 3', f'an H line since: the line follows it on the next foreground ({t(m, "ab_heard")!r})')
+    m.fire(O['EVT_WINDOW_TO_FG'])
+    expect(not [c for c in m.calls if c[0] == 'open' and c[1] in (LGLOG, LGONPU)] and t(m, 'ab_heard') == 'Heard 2 times · last Dec 3', 'both files unchanged: nothing opened')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = heard_machine((NOV12,), label='Kye Records')
+    expect(t(m, 'ab_label') == 'Kye Records' and geo(m, 'ab_meta')[1] == O['AH_META_Y'] and geo(m, 'ab_heard') == (x, O['AH_HEARD_Y'], w, hh) and vis(m, 'ab_heard') == (1, 0),
+           f'with a label line: the heard line at y 146 under the count ({geo(m, "ab_heard")})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    for why, kw in (('no card', dict(card=False)), ('the kill switch', dict(kill=True))):
+        m = heard_machine((NOV12,), **kw)
+        expect(vis(m, 'ab_heard') == (0, 0) and not [c for c in m.open_calls if c[0] == 'open' and c[1] == LGLOG], f'{why}: hidden and insensitive, the log not opened ({vis(m, "ab_heard")})')
+        m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = fake_machine(n=4)
+    m.call(PSYMS['album_open_src'], a0=m.src, a1=ALBUMS, a2=m.fake_row, count=900000000)
+    expect(vis(m, 'ab_heard') == (0, 0), f'a source\'s page: no heard line ({vis(m, "ab_heard")})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    # held while open: a second page's open after the first closed reads the file again (the last release freed the view)
+    m = heard_machine((NOV12,))
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    r, calls = open_album(m)
+    expect(r == 0 and any(c[0] == 'open' and c[1] == LGLOG for c in calls) and t(m, 'ab_heard') == 'Heard once · last Nov 12',
+           'the page closed (the view freed) and opened again: read again')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+
+
+FAVF = '/mnt/data/m1plus/favourite-albums'
+
+
+def fav_tests(ctx):
+    """The star beside Play (patch/favalbums.c, docs/modules/favalbums.md): a library album's page shows it at the row's right end, outline or filled; a tap adds or removes the album
+    and saves at once; the row rebalances for Shuffle Buttons on and off; select mode makes it insensitive; Unknown Album and a source's page leave it hidden and insensitive."""
+    expect = ctx.expect
+    Y = O['AH_BTN_Y']
+
+    def moved(m, name): return [c[2:] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets[name]]
+    def icons(m): w = m.widgets['btn_fav']; return m.props.get((w, 'style:normal:icon')), m.props.get((w, 'style:over:icon')), m.props.get((w, 'style:pressed:icon'))
+    def glyph_x(m): return [c[2] for c in m.calls if c[0] == 'widget_move' and c[1] == m.widgets['ab_glyph']][-1]
+    OUT, FILLED = ('ah_fav', 'ah_fav', 'ah_fav_down'), ('ah_faved', 'ah_faved', 'ah_faved_down')
+    half = (O['AH_SHUF_W'] - O['AH_DISC']) // 2
+    expect((O['AH_FAV_SHUF_X'], O['AH_FAV_PLAY_X'], O['AH_FAV_X'], O['AH_FAV_SOLO_PLAY_X'], O['AH_FAV_SOLO_X']) == (16, 70, 260, 44, 234)
+           and O['AH_FAV_SHUF_X'] + half == 320 - (O['AH_FAV_X'] + half + O['AH_DISC'])
+           and O['AH_FAV_PLAY_X'] - (O['AH_FAV_SHUF_X'] + half + O['AH_DISC']) == 12 == O['AH_FAV_X'] + half - (O['AH_FAV_PLAY_X'] + O['AH_PLAY_W'])
+           and O['AH_FAV_SOLO_PLAY_X'] == 320 - (O['AH_FAV_SOLO_X'] + half + O['AH_DISC']) and O['AH_FAV_SOLO_X'] + half - (O['AH_FAV_SOLO_PLAY_X'] + O['AH_PLAY_W']) == 12,
+           'the row: Shuffle, Play and the star 12 px apart, centred (18 px margins); Play and the star alone centred the same way')
+    m = album_machine()
+    r, calls = open_album(m)
+    expect(r == 0 and vis(m, 'btn_fav') == (1, 1) and icons(m) == OUT and moved(m, 'btn_fav') == [(260, Y)] and moved(m, 'btn_play') == [(70, Y)] and moved(m, 'btn_shuffle') == [(16, Y)]
+           and vis(m, 'btn_shuffle') == (1, 1) and glyph_x(m) == pill(O['AB_PLAY_TEXT_W']) - (O['AH_PLAY_X'] - 70),
+           f'a library album: the outline star at x 260, Play at 70, Shuffle at 16, the pill\'s glyph with Play ({icons(m)}, {moved(m, "btn_fav")}, {moved(m, "btn_play")})')
+    click(m, 'btn_fav')
+    expect(m.fs.get(FAVF) == f'{ALBUM}\t{ARTIST}\n'.encode() and icons(m) == FILLED, f'a tap: the album saved at once, the star filled ({m.fs.get(FAVF)!r}, {icons(m)})')
+    m.fs[FAVF] = b'Other 0\tArtist 0\n' + m.fs[FAVF]
+    click(m, 'btn_fav')
+    expect(m.fs.get(FAVF) == b'Other 0\tArtist 0\n' and icons(m) == OUT, f'a second tap: removed (the others kept), the outline back ({m.fs.get(FAVF)!r}, {icons(m)})')
+    m.fail.add(('rename', FAVF))
+    click(m, 'btn_fav')
+    expect(m.fs.get(FAVF) == b'Other 0\tArtist 0\n' and icons(m) == OUT, 'a write that fails: nothing changed, the outline stays')
+    m.fail.clear()
+    click(m, 'btn_select')
+    expect(vis(m, 'btn_fav') == (1, 0), 'select mode: the star stays, insensitive')
+    click(m, 'btn_cancel')
+    expect(vis(m, 'btn_fav') == (1, 1), 'and live again after')
+    m.fs[FAVF] = b'kind OF blue\tSomeone\n'
+    m.call(PSYMS['ab_on_fg'], count=40000000)
+    expect(icons(m) == FILLED, 'back in front: the star read again (the title matched ASCII case aside)')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = album_machine(); m.fs[FAVF] = b'KIND OF BLUE\tMiles Davis\n'
+    open_album(m)
+    expect(icons(m) == FILLED, 'a favourite opens with the filled star')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = album_machine(); m.fs[SHUFBTN] = b'0\n'
+    open_album(m)
+    expect(vis(m, 'btn_shuffle') == (0, 0) and vis(m, 'btn_fav') == (1, 1) and moved(m, 'btn_play')[-1] == (44, Y) and moved(m, 'btn_fav') == [(234, Y)]
+           and glyph_x(m) == pill(O['AB_PLAY_TEXT_W']) - (O['AH_PLAY_X'] - 44), f'Shuffle Buttons off: Play at 44 and the star at 234, the pair centred ({moved(m, "btn_play")}, {moved(m, "btn_fav")})')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = album_machine(); m.setword(m.row + O['REC_ID'], 0xffffffff)
+    r, calls = open_album(m)
+    expect(r == 0 and vis(m, 'btn_fav') == (0, 0) and (m.widgets['btn_fav'], O['EVT_CLICK']) not in m.bound and not moved(m, 'btn_play') and not moved(m, 'btn_shuffle'),
+           'Unknown Album (id -1): no star (hidden, insensitive, unbound), the stock row')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+    m = fake_machine(n=5)
+    m.fake_tracks = [m.record(album='Fake Album', artist='Fake Artist', path=f'nd://t{i}', title=f'Remote {i}', name='', rid=-3 - i) for i in range(3)]
+    m.call(PSYMS['album_open_src'], a0=m.src, a1=ALBUMS, a2=m.fake_row, count=900000000)
+    expect(vis(m, 'btn_fav') == (0, 0) and (m.widgets['btn_fav'], O['EVT_CLICK']) not in m.bound and not moved(m, 'btn_play'), 'a source\'s album: no star')
+    m.call(PSYMS['ab_on_destroy'], count=4000000)
+
+
+SECTIONS = [asset_tests, open_tests, header_tests, cover_tests, rows_tests, play_tests, select_tests, source_tests, loading_tests, marks_tests, dsd_tests, nextalbum_tests, more_tests, shufbtn_tests, label_tests, heard_tests, fav_tests,
             artist_tests, album_artist_tests]   # tools/check.py runs each as its own task

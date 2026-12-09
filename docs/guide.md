@@ -15,7 +15,7 @@ After you add or move music on the card, run **Update Library** again so the pla
 ## Find your way around
 
 Home is where you choose what to listen to. It opens with Cover Flow, Albums, Artists, Songs,
-Playlists and Extras. Scroll down for Daily Mix and Recently Played.
+Playlists and Extras. Scroll down for Daily Mix, Recently Played and Favorite Albums.
 
 - **Tap** an item to open it. Drag a list up or down to scroll.
 - Tap **Back** at the top left to return to the previous page.
@@ -52,9 +52,9 @@ example, in Albums you can switch between grid and list or sort by title, artist
 
 ## Control playback
 
-![Now Playing, lyrics and an album](screenshots/playback.jpg)
+![Now Playing and an album](screenshots/playback.jpg)
 
-*From left: Now Playing, lyrics and an album's songs.*
+*Now Playing and an album's songs.*
 
 ### Open Now Playing
 
@@ -62,7 +62,7 @@ Tap the mini player's cover on Home, or tap the Now Playing button in a page's t
 
 - Use the centre button to pause or resume, and the buttons beside it to skip tracks.
 - Swipe across the cover for song details.
-- Tap **…** for more options, including display modes and the Sleep Timer.
+- Tap **…** for more options, including the Sleep Timer.
 
 ### Choose what plays next
 
@@ -74,7 +74,7 @@ song's **…** to move or remove it. Removing a song from the queue doesn't dele
 
 ## Connect to Wi-Fi or Bluetooth
 
-1. Open **Extras → Settings**.
+1. Open **Settings** (on the main menu, or **Extras → Settings**).
 2. Tap **Wi-Fi** or **Bluetooth** and turn it on.
 3. Tap a network to connect, or tap a nearby Bluetooth device to pair it.
 
@@ -83,11 +83,11 @@ see [Settings](settings-guide.md#wi-fi).
 
 ## Make it yours
 
-Open **Extras → Settings** to change the player. A few places to start:
+Open **Settings** on the main menu to change the player. A few places to start:
 
 - **Home Screen:** choose which items appear on Home and in Extras.
 - **Playback → EQ:** adjust the sound or choose a preset.
-- **Now Playing:** change the idle display, cassette theme or lyrics size.
+- **Now Playing:** turn the idle display on or off.
 - **Appearance:** choose an accent colour and customize Control Center.
 
 To return to Shanling Home, open **Settings → Developer → Startup → Open Shanling Home**. Tap the

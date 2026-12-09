@@ -58,12 +58,17 @@
 #include "libsrc.h"
 #include "fnv.h"
 #include "entries.h"
+#include "npchips.h"
+#include "listens.h"
 
 #define MB_HASH_PRIME FNV_PRIME
 
 static struct {
     void *win, *bar, *card, *title, *artist, *play, *pause, *next, *sv,
         *pad; /* the list's scroll view and its trailing spacer row */
+    void *love, *love_t,
+        *love_i; /* the Love pill (docs/modules/love.md): the button over the artist line, its pill and its heart */
+    int lv; /* the pill's state shown: LOVE_NONE (hidden, the artist shows), LOVE_OFFER, LOVE_DONE */
     unsigned timer; /* the one-shot or the repeating timer, 0 none */
     unsigned interval; /* repeating timer interval last accepted by timer_modify */
     int fg; /* the window is in front */
@@ -143,6 +148,20 @@ unsigned mb_track_key(void *t) {
     unsigned h = cc_fnv(cc_fnv(cc_fnv(FNV_SEED, cc_str(t, REC_PATH)), cc_str(t, REC_TITLE)), cc_str(t, REC_NAME));
     h = (h ^ *(unsigned *)((char *)t + REC_CUE_START)) * MB_HASH_PRIME;
     return h | !h;
+}
+
+/* The Love pill for the track with key key (0: none, a station): while love_state offers its album it takes the artist line's place; the artist is only hidden
+ * (it stays insensitive, so the card keeps its taps elsewhere). Only a change is applied. */
+static void mb_love(unsigned key) {
+    int s = key ? love_shown(key) : LOVE_NONE;
+    if (s == mb.lv) return;
+    if (!s != !mb.lv) {
+        m1_show(mb.love, s != 0);
+        widget_set_visible(mb.artist, !s, 0);
+    }
+    mb.lv = s;
+    if (s) love_look(mb.love_t, mb.love_i, s == LOVE_DONE);
+    widget_invalidate_force(mb.card, (void *)0); /* the whole pill (see the blur) */
 }
 
 static void mb_labels(void *t) {
@@ -536,6 +555,7 @@ static void mb_work_radio(void) {
         mb.key = key;
         mb_radio_labels(l, at);
     }
+    mb_love(0); /* never for a station */
     mb_fav(l, at, fav, sizeof fav);
     if (mb.rlogo && fav[0]) {
         pending = rd_logo_file(rd_logo_hash(fav), path, sizeof path);
@@ -589,6 +609,7 @@ static void mb_work(void) {
     } else if (mb.art.settle > 0) {
         mb_settle(t);
     }
+    mb_love(key);
     if (!mb.shown) {
         mb.playing = -1;
         mb_show();
@@ -719,18 +740,28 @@ static int mb_on_next(void *ctx, void *e) {
     return RET_OK;
 }
 
+/* The Love pill: love_tap once on an offer, then the state it left; never Now Playing (the pill is a sibling over the card). */
+static int mb_on_love(void *ctx, void *e) {
+    (void)ctx;
+    (void)e;
+    if (!mb.win || mb.radio || mb.lv != LOVE_OFFER) return RET_OK;
+    love_tap();
+    mb_love(mb.key);
+    return RET_OK;
+}
+
 /* The backdrop blur is optional and last: the plane, the paint handler and the press handlers. Anything missing (an SD file turns it off, no memory,
  * a refused registration) and the page has the glass over the sharp rows. */
 static void mb_blur_setup(void) {
-    static void *const *btn[4] = {
-        &mb.play, &mb.pause, &mb.next,
+    static void *const *btn[5] = {
+        &mb.play, &mb.pause, &mb.next, &mb.love,
         &mb.sv}; /* the buttons, and the list (a row's press highlight repaints only the row) */
     static const int ev[3] = {EVT_POINTER_DOWN, EVT_POINTER_UP, EVT_POINTER_ABORT};
     int ok, i, j;
     if (!mb_blur_alloc(&mb.bl)) return;
     ok = widget_on(mb.card, EVT_BEFORE_PAINT, mb_on_before_paint, (void *)0);
     ok = ok && widget_on(mb.sv, EVT_SCROLL, mb_on_scroll, (void *)0);
-    for (i = 0; ok && i < 4; ++i)
+    for (i = 0; ok && i < 5; ++i)
         for (j = 0; ok && j < 3; ++j) ok = widget_on(*btn[i], ev[j], mb_on_touch, (void *)0) != 0;
     if (ok)
         mb_blur_enable(&mb.bl);
@@ -758,18 +789,24 @@ void minibar_start(void *win) {
     mb.play = widget_lookup(win, "pod_mb_play", 1);
     mb.pause = widget_lookup(win, "pod_mb_pause", 1);
     mb.next = widget_lookup(win, "pod_mb_next", 1);
+    mb.love = widget_lookup(win, "pod_mb_love", 1);
+    mb.love_t = widget_lookup(win, "pod_mb_love_t", 1);
+    mb.love_i = widget_lookup(win, "pod_mb_love_i", 1);
+    mb.lv = LOVE_NONE;
     mb.sv = widget_lookup(win, "pod_scrollview", 1);
     mb.pad = widget_lookup(win, "pod_pad", 1);
     mb.playing = -1;
     mb.fg = 1;
-    if (!mb.bar || !mb.card || !mb.title || !mb.artist || !mb.play || !mb.pause || !mb.next || !mb.sv || !mb.pad ||
-        !widget_on(win, EVT_DESTROY, mb_on_destroy, win) || !widget_on(win, EVT_WINDOW_TO_BG, mb_on_background, win) ||
+    if (!mb.bar || !mb.card || !mb.title || !mb.artist || !mb.play || !mb.pause || !mb.next || !mb.love || !mb.love_t ||
+        !mb.love_i || !mb.sv || !mb.pad || !widget_on(win, EVT_DESTROY, mb_on_destroy, win) ||
+        !widget_on(win, EVT_WINDOW_TO_BG, mb_on_background, win) ||
         !widget_on(win, EVT_WINDOW_TO_FG, mb_on_foreground, win) ||
         !widget_on(mb.card, EVT_AFTER_PAINT, mb_on_paint, (void *)0) ||
         !widget_on(mb.card, EVT_CLICK, mb_on_card, (void *)0) ||
         !widget_on(mb.play, EVT_CLICK, mb_on_play, (void *)0) ||
         !widget_on(mb.pause, EVT_CLICK, mb_on_play, (void *)0) ||
-        !widget_on(mb.next, EVT_CLICK, mb_on_next, (void *)0)) {
+        !widget_on(mb.next, EVT_CLICK, mb_on_next, (void *)0) ||
+        !widget_on(mb.love, EVT_CLICK, mb_on_love, (void *)0)) {
         mb_stop(); /* a handler that was registered finds no window of ours any more */
         return;
     }

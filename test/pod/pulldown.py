@@ -175,7 +175,7 @@ def run(ctx):
 
     # -- 1. a relayout ----------------------------------------------------------------------------------------------------
     for name, saved in (('Cover Flow first', b'1023456j\n'), ('a shuffled order', b'2403156j\n'), ('the default', b'0123456j\n'), ('no saved list', None)):
-        want = {None: [1, 2, 3, 4, 5, EX], b'0123456j\n': [0, 1, 2, 3, 4, 5, 6, 18, EX], b'1023456j\n': [1, 0, 2, 3, 4, 5, 6, 18, EX], b'2403156j\n': [2, 4, 0, 3, 1, 5, 6, 18, EX]}[saved]
+        want = {None: [1, 2, 3, 4, 5, 18, EX], b'0123456j\n': [0, 1, 2, 3, 4, 5, 6, 18, EX], b'1023456j\n': [1, 0, 2, 3, 4, 5, 6, 18, EX], b'2403156j\n': [2, 4, 0, 3, 1, 5, 6, 18, EX]}[saved]
         for fixed in (False, True):
             tag = 'fixed' if fixed else 'V2.1mY'
             m = world(saved, fixed)
@@ -199,10 +199,10 @@ def run(ctx):
     for fixed in (False, True):
         tag = 'fixed' if fixed else 'V2.1mY'
         m = world(b'1023456j\n', fixed, rows=ITEMS); m.arrange(extras=1); o = m.order()
-        want = [i for i in pod_pages.EXTRAS_ORDER if 7 <= i < 18 or i == 19 or i >= ITEMS - 6]   # the Pod, Podcasts, Radio, Search, Navidrome, Audiobooks and Labels are on Extras
+        want = [i for i in pod_pages.EXTRAS_ORDER if 7 <= i < 18 or i == 19 or i >= ITEMS - 8]   # the Pod, Podcasts, Radio, Search, Navidrome, Audiobooks, Labels, Shelves and Unheard are on Extras
         expect(o == want, f'{tag}: the Extras page shows the items the menu does not show in the fixed order ({o})')
         m.relayout()
-        expect(m.order() == (want if fixed else list(range(7, 18)) + [19, ITEMS - 6, ITEMS - 5, ITEMS - 4, ITEMS - 3, ITEMS - 2, ITEMS - 1]),
+        expect(m.order() == (want if fixed else list(range(7, 18)) + [19, ITEMS - 8, ITEMS - 7, ITEMS - 6, ITEMS - 5, ITEMS - 4, ITEMS - 3, ITEMS - 2, ITEMS - 1]),
                f'{tag}: the Extras page after a relayout ' + ('is the same' if fixed else f'is back in id order ({m.order()})'))
         if fixed: expect(m.stack()[:len(want)] == want and m.vh() == len(want) * ROW_H, f'fixed: the Extras children are stacked in that order ({m.stack()})')
     # the Extras page with its section headers: the stock list_view layouter keeps a child's own height (a header is HDR_H high, not 52), so after any relayout the headers
@@ -222,7 +222,7 @@ def run(ctx):
     # a list the payload does not know is left alone
     for what, mut in (('another vtable', lambda m: m.setword(m.sv + 0x70, LV_VT)), ('another paint hook', lambda m: m.setword(m.sv + 0xf4, 0x123456))):
         m = world(None, True); mut(m); hook = m.word(m.sv + 0xf4); m.arrange()
-        expect(m.word(m.sv + 0xf4) == hook and m.order() == [1, 2, 3, 4, 5, EX], f'{what}: the paint hook word is not touched')
+        expect(m.word(m.sv + 0xf4) == hook and m.order() == [1, 2, 3, 4, 5, 18, EX], f'{what}: the paint hook word is not touched')
 
     # -- 2. the lock screen: the first frame after the menu is back ------------------------------------------------------
     for fixed in (False, True):
@@ -317,7 +317,7 @@ def run(ctx):
         m = world(b'3210456j\n', fixed, main=True)
         m.call(PSYMS['menu_custom_opened'], a0=m.root, count=4000000)
         if not fixed: m.setword(m.sv + 0xf4, PAINT_HOOK)
-        cm_order = [3, 2, 1, 0, 4, 5, 6, 18] + list(range(7, 18)) + [19, 20, 21, 22, 23, 24, 25]   # Settings, id 18, is shown last in the saved list
+        cm_order = [3, 2, 1, 0, 4, 5, 6, 18] + list(range(7, 18)) + [19, 20, 21, 22, 23, 24, 25, 26, 27]   # Settings, id 18, is shown last in the saved list
         ys = lambda: [i for _, i in sorted((m.s32(r + 4), i) for i, r in enumerate(m.rows))]
         expect(ys() == cm_order, f'{tag} Main Menu: opened in the saved order ({ys()})')
         m.relayout()
@@ -335,7 +335,7 @@ def run(ctx):
     # last child O['MB_PAD'] high is the bottom padding; menu_arrange moves it after the shown rows, keeps it the last child and adds its height
     pad_h = O['MB_PAD']
     show = lambda m, on: m.call(pod.FUNCTIONS['widget_set_visible'][2], a0=m.pad, a1=on, a2=0, count=400000)
-    for saved, want in ((None, [1, 2, 3, 4, 5, EX]), (b'0123456j\n', [0, 1, 2, 3, 4, 5, 6, 18, EX]), (b'j\n', [18, EX]), (b'6502j\n', [6, 5, 0, 2, 18, EX])):
+    for saved, want in ((None, [1, 2, 3, 4, 5, 18, EX]), (b'0123456j\n', [0, 1, 2, 3, 4, 5, 6, 18, EX]), (b'j\n', [18, EX]), (b'6502j\n', [6, 5, 0, 2, 18, EX])):
         m = world(saved, True, pad=True); settle(m)
         n = len(want); tag = f'pad, saved {saved!r}'
         expect(m.order() == want and m.vh() == n * ROW_H and not m.shown(m.pad) and m.stack()[-1] == 'pad', f'{tag}: hidden, the spacer adds nothing (virtual_h {m.vh()}) and is the last child')
@@ -352,4 +352,4 @@ def run(ctx):
         expect(m.vh() == n * ROW_H and m.order() == want, f'{tag}: hidden again, virtual_h is the rows')
     # a menu asset without the spacer (or the Extras page) is unchanged
     m = world(None, True); settle(m)
-    expect(m.vh() == 6 * ROW_H and m.order() == [1, 2, 3, 4, 5, EX], 'no spacer in the tree: the arrangement is as before')
+    expect(m.vh() == 7 * ROW_H and m.order() == [1, 2, 3, 4, 5, 18, EX], 'no spacer in the tree: the arrangement is as before')

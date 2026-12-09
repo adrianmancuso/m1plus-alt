@@ -26,12 +26,12 @@ slider_play, img_repeata/b (moved by code to x = 12 + pos*296/len, y = 364; five
 return, image_wait, slide_view, slide_indicator, view_lrc, scroll_lrc, label_lyricmsg, view_local/view_dlna,
 app_gesture. Every one keeps its name; the new widgets are img_np_tint, np_remaining and np_elapsed. The slide_view holds the
 cover page and the info page only: view_lyrics (with view_lrc, scroll_lrc, label_lyricmsg, img_mqa) is a hidden, insensitive
-child of slide_view_view (stock never looks it up by name).
+child of view_local (stock never looks it up by name).
 
 Files (every image is new and referenced only from these two files):
   ui/playing_page.bin      geometry and inline styles
   styles/playing_page.bin  the page's own theme (searched before default.bin, see docs/ui.md): mode/fav icons -> np_*,
-                           page-local btn_imgplay_style / btn_imgpause_style and lyric line styles
+                           page-local btn_imgplay_style / btn_imgpause_style
   images/xx/np_*.png       the glyphs (tools/mod_icons.py draws them; this step copies the committed PNGs) and the
                            gradient (drawn here)
   rootfs/release/bin/demo  five pinned immediates of the A-B marker position (getx_by_playtime)
@@ -56,29 +56,20 @@ W, H = 320, 450                  # normal window under the 30 px status bar
 STATES = ('normal', 'disable', 'focused')
 BTN_STATES = ('normal', 'disable', 'focused', 'over', 'pressed')
 BG = '#202020'                   # the neutral tone: the window until a cover tints it (patch/offsets.inc NP_NEUTRAL)
-FG = '#EEEEEC'                   # q2-pod MINIMAL_FILL: glyphs, selected lyric
+FG = '#EEEEEC'                   # q2-pod MINIMAL_FILL: glyphs
 DOWN = '#8C8C8C'                 # q2-pod SUDO_MUTED: pressed glyphs
-LYR_DIM = '#C4C4C4'              # the other lines of the stock lyric list (shown only without the payload): lighter than DOWN, 2.5:1 or better under the lyrics scrim on every tone (test/pod/nowplaying.py)
 TITLE_RGB, GREY = '#FFFFFF', '#AAAAAA'      # secondary text is one grey (V2.1lA)
 TITLE_PX, META_PX, TIMES_PX = 20, 18, 14
 TRACK, FILL = '#FFFFFF4D', '#FFFFFEEB'      # progress bar: white 30 % track (was 20 %: lost on dark tints), 92 % fill (over the tint; #FFFFFE not #FFFFFF: palette.ROLE_PROGRESS, the accent maps it, the page dots keep #FFFFFFEB)
 DOT_OFF, DOT_ON = '#FFFFFF46', '#FFFFFFEB'
 TINT_ALPHA = (38, 235)           # np_tint.png: black, alpha at the top .. at the bottom (0.15 .. 0.92)
-# The lyrics and info pages put text over whatever the cover's tone is; a translucent black scrim (np_scrim.png, an asset-only
-# image, the first child of view_lyrics and view_info, insensitive) darkens the band behind it, soft at its top and bottom
+# The info page puts text over whatever the cover's tone is; a translucent black scrim (np_scrim.png, an asset-only
+# image, the first child of view_info, insensitive) darkens the band behind it, soft at its top and bottom
 # edges. The art page keeps the full tint.
 SCRIM = (0, 8, W, 324)            # x, y, w, h in the page: y 8 .. 332; the text lies in 44 .. 288, inside the full-strength middle
 SCRIM_ALPHA, SCRIM_EDGE = 128, 36 # 50 % black; the edges ramp from 0 over SCRIM_EDGE rows (test/pod/nowplaying.py)
-# The lyrics page has its own, lighter scrim (np_scrim_lyrics.png): Apple Music shows the cover's colour with no heavy black band. The bold white
-# lines need less behind them than the info page's small grey text; 68 (27 %) is the lowest alpha that keeps the current line at 4.5:1 and the next at
-# 2.3:1 on the worst tone (test/pod/lyrics.py). The edges ease in over LSCRIM_EDGE rows (smoothstep), so there is no visible band edge; the text area (44..288) is the full-strength middle.
-LSCRIM = (0, 0, W, 332)
-LSCRIM_ALPHA, LSCRIM_EDGE = 68, 44
-IH = 480                         # the idle lyrics page is fullscreen (320 x 480, no status bar; patch/offsets.inc IL_H)
-ISCRIM = (0, 0, W, IH)           # np_scrim_idle.png: the same scrim over the whole window of the idle lyrics page (patch/idlelyrics.c; its ramps at the window's top and bottom, as preview_idlelyrics); np_tint_idle.png is the tint over the same 480 rows
-DOT = 10                         # the interlude dots' diameter (patch/offsets.inc LY_DOT): np_dot.png, white, anti-aliased; the payload makes three image widgets
 
-# ---- the info page (page 3): header, then eight rows; text and hairlines only, all in one scroll_view (patch/offsets.inc NPI_*, patch/nowplaying.c np_header / np_quality / np_row / np_flow)
+# ---- the info page (page 2): header, then eight rows; text and hairlines only, all in one scroll_view (patch/offsets.inc NPI_*, patch/nowplaying.c np_header / np_quality / np_row / np_flow)
 I_X, I_R, I_W = 16, 304, 288                       # the page's text column
 I_TOP, I_BOTTOM = 36, 288                          # the scroll_view: the text area of the page (window y 36 .. 288); a child's y is its page y minus I_TOP minus the content offset
 I_ART, I_ART_Y, I_ART_R = 64, 36, 8                # the cover thumbnail (patch/minibar.c mb_art_*)
@@ -170,7 +161,7 @@ def fade_color(tone_rgb, view_y):
     """The colour the fade's row view_y is painted in: the tone under np_scrim (its alpha at that window row), then under the black gradient, as 0x00BBGGRR (np_fade_row)."""
     row = I_TOP + view_y; sy = row - SCRIM[1]
     keep = 255 - scrim_alpha(sy) if 0 < sy < SCRIM[3] else 255
-    t = [c * keep // 255 for c in tone_rgb]; k2 = 255 - tint_alpha(row, 450)
+    t = [c * keep // 255 for c in tone_rgb]; k2 = 255 - tint_alpha(row)
     return (t[0] * k2 // 255) | (t[1] * k2 // 255) << 8 | (t[2] * k2 // 255) << 16
 
 def loc_wrap(s, room, measure):
@@ -204,6 +195,23 @@ ART_X, ART_Y = M, 28
 # blur: 24 > 3 sigma, and the 312 px image (4 .. 316) stays inside the 320 px page.
 SHADOW_PAD, SHADOW_SIGMA, SHADOW_DY, SHADOW_ALPHA = 24, 7.0, 4, 140
 SHADOW_SIZE = ART + 2 * SHADOW_PAD
+# The playlist chips (patch/npchips.c, docs/modules/nowplaying.md "Playlist chips"): a row on page 1 between the cover and the dots, hidden and insensitive in the asset. The payload shows
+# it for a local song when there are playlists, and then makes the cover CHIP_ART px, centred at the same top, with the shadow np_shadow_s. Up to CHIP_N name chips (the recent playlists,
+# then the list's order) flow from CHIP_X0, each its text plus CHIP_PAD a side (at least CHIP_ADD_W, at most CHIP_MAX, cut with "..."); one is laid out while CHIP_MIN px are left before the
+# "+" chip (CHIP_ADD_W), which follows the last. A chip is a CHIP_H px button (the target) holding a CHIP_PILL_H px pill label (the look, insensitive).
+CHIP_ART = 216
+CHIP_ART_X = (W - CHIP_ART) // 2
+CHIP_Y, CHIP_H, CHIP_PILL_H, CHIP_R, CHIP_PX, CHIP_PLUS_PX = 248, 44, 30, 15, 14, 20
+CHIP_N, CHIP_X0, CHIP_X1, CHIP_PAD, CHIP_GAP, CHIP_MIN, CHIP_MAX, CHIP_ADD_W = 3, M, W - M, 12, 8, 60, 140, 44
+CHIP_FILL, CHIP_INK = '#FFFFFF2E', '#FFFFFF'      # off: a light glass pill, white text; on (the song is in it): CHIP_ON_FILL, CHIP_ON_INK (the payload's NC_ON_BG / NC_ON_INK)
+CHIP_ON_FILL, CHIP_ON_INK = '#FFFFFF', '#111111'
+# The Love pill (patch/npchips.c, docs/modules/love.md): np_love, a CHIP_LOVE_W x CHIP_H button at CHIP_X0 in the row, hidden and insensitive until love_state offers the
+# album; its pill np_love_t ("Love", CHIP_PX, the chip colours) and the LOVE_HEART px heart np_love_i (np_heart, filled np_heart_on) centred together, LOVE_HEART_GAP apart.
+# LOVE_TEXT_W: "Love"'s width at CHIP_PX in the built font (test/pod/npchips.py measures it).
+CHIP_LOVE_W, LOVE_HEART, LOVE_HEART_GAP, LOVE_TEXT_W = 96, 16, 4, 28
+LOVE_NAMES = ('np_love', 'np_love_t', 'np_love_i')
+CHIP_NAMES = {'np_chips'} | {n + t for n in [f'np_chip{i}' for i in range(CHIP_N)] + ['np_chip_add'] for t in ('', '_t')} | set(LOVE_NAMES)
+SHADOW_S_SIZE = CHIP_ART + 2 * SHADOW_PAD
 SLIDE_H = 352                    # slide pages 0..352 hold art, dots, title and artist; lyrics and info end at 288
 DOT_N = 2                        # the slide_view's pages (cover, info): the indicator's max
 DOTS = ((W - (DOT_N * 4 + (DOT_N - 1) * 10)) // 2, 296, DOT_N * 4 + (DOT_N - 1) * 10, 4)   # DOT_N dots of size 4, 10 apart, centred in the window
@@ -222,25 +230,6 @@ ROW_H = H - ROW_Y
 SVV_H = TIMES_Y + TIMES_H        # slide_view_view ends under the times, which it parents (the row overlaps its last 5 px, on top)
 # transport slots: x, w (sum 320 incl. 4 px edges); the image_wait spinner centres on play
 SLOTS = {'btn_playmode': (4, 56), 'btn_prev': (64, 60), 'btn_play': (124, 72), 'btn_next': (196, 60), 'btn_queue': (260, 56)}
-LYR_FONT, LYR_LEFT = 30, 2   # patch/offsets.inc LY_FONT; text_align_h in this build: 0 none, 1 centre, 2 left, 3 right (the stock 'msg*_style' names)
-LYR_SPACER = 4               # AWTK's row pitch inside a wrapped label is font_size + the style's `spacer` (label paint, 0x62e9f8; default 2): LY_LINE_H = 30 + 4 = 34
-LYR_WHITE = '#FFFFFF'        # every lyric line is white; the current one is only the most opaque (patch/lyrics.c ly_opacity)
-LYR_FACE = 'lyrics'          # font_name of the bold face: assets/default/raw/fonts/lyrics.ttf (tools/mod_font.py lyric_face)
-# patch/lyrics.c: a line of Latin, Greek and Cyrillic only is drawn in the bold file, any other line in the default font (AWTK has no per-glyph fallback)
-LYRIC_LABEL_STYLES = {'np_lyric_style': LYR_FACE, 'np_lyric_cjk_style': None}
-# Settings > Now Playing > Lyrics Text Size (patch/lyrics.c ly_sizes): one style pair per size, name suffix -> (font px, spacer): Large is the pair above, Medium is _m, Small is _s.
-# The row pitch is the font + the spacer: 34, 29, 25 (patch/lyrics.c LYH).
-LYR_SIZES = {'': (LYR_FONT, LYR_SPACER), '_m': (26, 3), '_s': (22, 3)}
-# A wrapped label loses its last row unless the rows fit between the top and bottom margins: stock's label paint (0x62eb4c) draws a row only while y + the font size is at most the content
-# area's bottom, the first row is at the top margin and the content area (widget_get_content_area, 0x672978) is the label less margin_top / margin_bottom (each defaults to `margin`, default 2).
-# A label of n rows is n x (font + spacer) high, so the last row needs margin_top + margin_bottom <= spacer: 2 + 2 fits Large's 4 (the style sets none), Medium and Small (3) take 1 + 1.
-# A one-row label is painted by another path (centred in the content area), which equal margins do not move; the left and right margins stay 2 (the 260 px content width, LY_FIT_W).
-LYR_DEFAULT_MARGIN = 2
-def lyr_vmargin(spacer): return min(LYR_DEFAULT_MARGIN, spacer // 2)
-LYR_GAPS = {'': 12, '_m': 10, '_s': 9}   # the gap between lines (patch/lyrics.c ly_sizes: about 0.4 of the font; Large is LY_GAP)
-LYR_BOLD_SIZES = ('', '_m')      # the sizes whose Latin lines use the bold face; Small (22 px) draws them in the default font like every other line
-LYRIC_SIZE_STYLES = {n + suf: (face if suf in LYR_BOLD_SIZES else None, *LYR_SIZES[suf]) for suf in LYR_SIZES for n, face in (('np_lyric_style', LYR_FACE), ('np_lyric_cjk_style', None))}
-LYR_Y, LYR_H = 44, 244           # the lyrics list; the info lines end at 288 too (the dots sit at 296)
 
 # The A-B repeat markers: demo moves img_repeata/b to x = 12 + (pos - cue) * 296 / len, y = 364 (getx_by_playtime
 # 0x53b824 and its caller 0x53b8f0, only from this page's timer): `addiu v0, zero, 0x128`, `addiu v0, v0, 0xc` and three
@@ -280,18 +269,18 @@ def corner_table():
     if not _CORNER: _CORNER.append(corner_alpha())
     return _CORNER[0]
 
-def tint_alpha(y, rows=H):
-    """The gradient's alpha (0..255) on window row y of a window of `rows` rows (np_tint_idle.png: IH)."""
-    return TINT_ALPHA[0] + ((TINT_ALPHA[1] - TINT_ALPHA[0]) * y + (rows - 1) // 2) // (rows - 1)
+def tint_alpha(y):
+    """The gradient's alpha (0..255) on window row y."""
+    return TINT_ALPHA[0] + ((TINT_ALPHA[1] - TINT_ALPHA[0]) * y + (H - 1) // 2) // (H - 1)
 
 # ---------------------------------------------------------------------------------------------- images
 
 # PIL is imported where it is used, so build.py (plain python3) can import added_rels() without pillow
-def tint_gradient(rows=H):
+def tint_gradient():
     """Black, alpha rising down the window: the cover's colour fades to black."""
     from PIL import Image
-    im = Image.new('RGBA', (W, rows), (0, 0, 0, 0))
-    for y in range(rows): im.paste((0, 0, 0, tint_alpha(y, rows)), (0, y, W, y + 1))
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    for y in range(H): im.paste((0, 0, 0, tint_alpha(y)), (0, y, W, y + 1))
     return im
 
 def scrim_alpha(y):
@@ -299,51 +288,46 @@ def scrim_alpha(y):
     d = min(y, SCRIM[3] - 1 - y)
     return SCRIM_ALPHA if d >= SCRIM_EDGE else SCRIM_ALPHA * d // SCRIM_EDGE
 
-def lscrim_alpha(y, rows=LSCRIM[3]):
-    """np_scrim_lyrics.png's alpha on row y of its LSCRIM[3] rows (np_scrim_idle.png: ISCRIM[3]): LSCRIM_ALPHA in the middle, easing (smoothstep 3t^2 - 2t^3) to 0 over LSCRIM_EDGE rows at both ends."""
-    d = min(y, rows - 1 - y)
-    return LSCRIM_ALPHA if d >= LSCRIM_EDGE else LSCRIM_ALPHA * (3 * d * d * LSCRIM_EDGE - 2 * d ** 3) // LSCRIM_EDGE ** 3
-
-def scrim_image(lyrics=False, idle=False):
+def scrim_image():
     from PIL import Image
-    box, alpha = (ISCRIM, lambda y: lscrim_alpha(y, ISCRIM[3])) if idle else (LSCRIM, lscrim_alpha) if lyrics else (SCRIM, scrim_alpha)
-    im = Image.new('RGBA', box[2:], (0, 0, 0, 0))
-    for y in range(box[3]): im.paste((0, 0, 0, alpha(y)), (0, y, box[2], y + 1))
+    im = Image.new('RGBA', SCRIM[2:], (0, 0, 0, 0))
+    for y in range(SCRIM[3]): im.paste((0, 0, 0, scrim_alpha(y)), (0, y, SCRIM[2], y + 1))
     return im
 
-def dot_alpha(x, y):
-    """np_dot.png's alpha on pixel (x, y) of its DOT square: a white disc of diameter DOT, 8 x 8 samples a pixel (coverage 0..255)."""
-    n, c = 8, DOT / 2
-    hit = sum((x + (i + .5) / n - c) ** 2 + (y + (j + .5) / n - c) ** 2 <= c * c for i in range(n) for j in range(n))
-    return round(255 * hit / (n * n))
+def chip_layout(names, measure, lead=0):
+    """npchips.c nc_layout: [(x, w, text)] of the name chips that fit (text cut with end_fit), and the + chip's x. measure: a text's width at CHIP_PX, whole px.
+    lead: the room the Love pill takes first (CHIP_LOVE_W + CHIP_GAP while it shows)."""
+    out, x, end = [], CHIP_X0 + lead, CHIP_X1 - CHIP_ADD_W - CHIP_GAP
+    for s in names[:CHIP_N]:
+        room = end - x
+        if room < CHIP_MIN: break
+        w = min(max(measure(s) + 2 * CHIP_PAD, CHIP_ADD_W), CHIP_MAX, room)
+        out.append((x, w, end_fit(s, w - 2 * CHIP_PAD, measure)))
+        x += w + CHIP_GAP
+    return out, x
 
-def dot_image():
-    from PIL import Image
-    im = Image.new('RGBA', (DOT, DOT)); px = im.load()
-    for y in range(DOT):
-        for x in range(DOT): px[x, y] = (255, 255, 255, dot_alpha(x, y))
-    return im
-
-def shadow_alpha(x, y):
+def shadow_alpha(x, y, art=ART):
     """np_shadow.png's alpha on pixel (x, y) of its SHADOW_SIZE square (0..255): the Gaussian-blurred rectangle of the art (shifted
     down SHADOW_DY, maximum SHADOW_ALPHA), seen only where the art is not: the area outside the art's rounded rectangle. The
     image lies over the cover, so it also darkens the four corner squares the payload paints in the window colour, anti-aliased
     with the same coverage (corner_alpha); the art itself is untouched."""
     ax, ay = x - SHADOW_PAD, y - SHADOW_PAD
-    def prof(p, a):      # the interval [a, a + ART) blurred by the Gaussian, at the pixel centre p
+    def prof(p, a):      # the interval [a, a + art) blurred by the Gaussian, at the pixel centre p
         k = SHADOW_SIGMA * sqrt(2)
-        return 0.5 * (erf((p + 0.5 - a) / k) - erf((p + 0.5 - a - ART) / k))
+        return 0.5 * (erf((p + 0.5 - a) / k) - erf((p + 0.5 - a - art) / k))
     out = 255
-    if 0 <= ax < ART and 0 <= ay < ART:
-        cx, cy = ax if ax < ART_R else ART - 1 - ax, ay if ay < ART_R else ART - 1 - ay
+    if 0 <= ax < art and 0 <= ay < art:
+        cx, cy = ax if ax < ART_R else art - 1 - ax, ay if ay < ART_R else art - 1 - ay
         out = corner_table()[cy * ART_R + cx] if cx < ART_R and cy < ART_R else 0
     return round(SHADOW_ALPHA * prof(ax, 0) * prof(ay, SHADOW_DY) * out / 255)
 
-def shadow_image():
+def shadow_image(art=ART):
+    """np_shadow.png (art ART), or np_shadow_s.png (CHIP_ART: the smaller cover beside the playlist chips)."""
     from PIL import Image
-    im = Image.new('RGBA', (SHADOW_SIZE, SHADOW_SIZE), (0, 0, 0, 0)); px = im.load()
-    for y in range(SHADOW_SIZE):
-        for x in range(SHADOW_SIZE): px[x, y] = (0, 0, 0, shadow_alpha(x, y))
+    size = art + 2 * SHADOW_PAD
+    im = Image.new('RGBA', (size, size), (0, 0, 0, 0)); px = im.load()
+    for y in range(size):
+        for x in range(size): px[x, y] = (0, 0, 0, shadow_alpha(x, y, art))
     return im
 
 LIVE_W, LIVE_GAP = 44, 8                                      # the LIVE label's width and the gap either side of it
@@ -386,19 +370,16 @@ def write_images(rootfs_xx):
         p = os.path.join(rootfs_xx, name + '.png')
         assert not os.path.exists(p), p
         if name == 'np_tint': tint_gradient().save(p, optimize=True)     # PIL PNG output has no timestamp
-        elif name == 'np_tint_idle': tint_gradient(IH).save(p, optimize=True)
         elif name == 'np_scrim': scrim_image().save(p, optimize=True)
-        elif name == 'np_scrim_lyrics': scrim_image(True).save(p, optimize=True)
-        elif name == 'np_scrim_idle': scrim_image(idle=True).save(p, optimize=True)
-        elif name == 'np_dot': dot_image().save(p, optimize=True)
         elif name.startswith('np_i_badge_'): badge_image(*(('HI-RES', I_BADGE_W['HI-RES']) if name.endswith('hires') else ('DSD', I_BADGE_W['DSD']))).save(p, optimize=True)
         elif name == 'np_shadow': shadow_image().save(p, optimize=True)
+        elif name == 'np_shadow_s': shadow_image(CHIP_ART).save(p, optimize=True)
         elif name in ('rn_live_l', 'rn_live_r'): live_bar_image(LIVE_BAR_W, name.endswith('r')).save(p, optimize=True)
         else: shutil.copyfile(os.path.join(mod_icons.PNG, name + '.png'), p)
         os.chmod(p, IMG_MODE); os.utime(p, (IMG_MTIME, IMG_MTIME))
     return list(NP_IMAGES)
 
-NP_IMAGES = sorted(mod_icons.np_names() + ['np_tint', 'np_tint_idle', 'np_scrim', 'np_scrim_lyrics', 'np_scrim_idle', 'np_dot', 'np_shadow', 'rn_live_l', 'rn_live_r', 'np_i_badge_hires', 'np_i_badge_dsd'])
+NP_IMAGES = sorted(mod_icons.np_names() + ['np_tint', 'np_scrim', 'np_shadow', 'np_shadow_s', 'rn_live_l', 'rn_live_r', 'np_i_badge_hires', 'np_i_badge_dsd'])
 
 def added_rels(stock_rootfs=None):
     """Rootfs-relative paths of the added images (for fwtool --allow-added; all new in any tree)."""
@@ -431,12 +412,49 @@ def parent_of(root, child):
     for w in root.walk():
         if child in w.children: return w
 
+def love_pill(name, w, h, pill_h, px, r, y=None):
+    """The Love pill (Now Playing's np_love, the mini bar's pod_mb_love): a w x h button, hidden and insensitive, holding the pill label <name>_t ("Love", px, the chip
+    colours, pill_h high at y, default centred) and the heart <name>_i (np_heart), the heart and the text centred together; both insensitive."""
+    import pod_i18n
+    y = (h - pill_h) // 2 if y is None else y
+    b = awtk_ui.Widget('button', 0, 0, w, h, [('name', name), ('text', ''), ('visible', 'false'), ('sensitive', 'false')])
+    each(b, BTN_STATES, 'bg_color', '#00000000'); each(b, BTN_STATES, 'border_width', '0'); each(b, BTN_STATES, 'border_color', '#00000000')
+    lead = LOVE_HEART + LOVE_HEART_GAP
+    t = awtk_ui.Widget('label', 0, y, w, pill_h, [('name', name + '_t'), pod_i18n.text_prop('Love'), ('sensitive', 'false')])
+    text_style(t, px, CHIP_INK, 'center')
+    each(t, STATES, 'bg_color', CHIP_FILL); each(t, STATES, 'round_radius', str(r)); each(t, STATES, 'border_width', '0')
+    each(t, STATES, 'margin_left', str(lead)); each(t, STATES, 'margin_right', '0')
+    i = awtk_ui.Widget('image', (w - lead - LOVE_TEXT_W) // 2, y + (pill_h - LOVE_HEART) // 2, LOVE_HEART, LOVE_HEART,
+                       [('name', name + '_i'), ('image', 'np_heart'), ('draw_type', 'icon'), ('clickable', 'false'), ('sensitive', 'false')])
+    b.children += [t, i]
+    return b
+
+def chip_row():
+    """np_chips: hidden and insensitive (the payload shows it, patch/npchips.c); the buttons np_chip0..2 and np_chip_add, each holding its pill label (insensitive), laid out here as three
+    short chips (the payload lays them out for their names)."""
+    row = awtk_ui.Widget('view', 0, CHIP_Y, W, CHIP_H, [('name', 'np_chips'), ('visible', 'false'), ('sensitive', 'false')])
+    each(row, STATES, 'bg_color', '#00000000'); each(row, STATES, 'border_width', '0')
+    x = CHIP_X0
+    for name, text, w in [(f'np_chip{i}', '', 64) for i in range(CHIP_N)] + [('np_chip_add', '+', CHIP_ADD_W)]:
+        b = awtk_ui.Widget('button', x, 0, w, CHIP_H, [('name', name), ('text', '')])
+        each(b, BTN_STATES, 'bg_color', '#00000000'); each(b, BTN_STATES, 'border_width', '0'); each(b, BTN_STATES, 'border_color', '#00000000')
+        t = awtk_ui.Widget('label', 0, (CHIP_H - CHIP_PILL_H) // 2, w, CHIP_PILL_H, [('name', name + '_t'), ('text', text), ('sensitive', 'false')])
+        text_style(t, CHIP_PLUS_PX if text else CHIP_PX, CHIP_INK, 'center')
+        each(t, STATES, 'bg_color', CHIP_FILL); each(t, STATES, 'round_radius', str(CHIP_R)); each(t, STATES, 'border_width', '0')
+        b.children.append(t); row.children.append(b); x += w + CHIP_GAP
+    love = love_pill('np_love', CHIP_LOVE_W, CHIP_H, CHIP_PILL_H, CHIP_PX, CHIP_R); love.x = CHIP_X0
+    row.children.append(love)   # (shown, the chips are laid out after it: they never overlap)
+    return row
+
 def apply_ui(root):
     names = [w.name for w in root.walk() if w.name]
     gesture, local = find(root, 'app_gesture'), find(root, 'view_local')
     svv, sv = find(root, 'slide_view_view'), find(root, 'slide_view')
     page1, lyr, info = (find(root, n) for n in ('view', 'view_lyrics', 'view_info'))
     assert sv.children == [page1, lyr, info] and parent_of(root, sv) is svv and parent_of(root, svv) is local, 'unexpected playing_page layout'
+    # stock's lyrics page leaves the slide_view (two pages: art, info); it stays in the tree under view_local, hidden and insensitive, with its children
+    # (view_lrc, scroll_lrc, label_lyricmsg: demo still fills them by name; nothing looks up view_lyrics)
+    sv.children.remove(lyr); hide(lyr); local.children.append(lyr)
 
     root.set('style:normal:bg_color', BG)
     # the gesture/content area fills the 450 px window (stock: 438, centred)
@@ -447,10 +465,9 @@ def apply_ui(root):
                           ('clickable', 'false'), ('sensitive', 'false')])
     local.children.insert(0, tint)
 
-    # the scrim behind the text of the lyrics and info pages (the first child: painted under the lines, never takes a touch)
-    for page, box, img in ((lyr, LSCRIM, 'np_scrim_lyrics'), (info, SCRIM, 'np_scrim')):
-        page.children.insert(0, awtk_ui.Widget('image', *box, [('name', 'img_np_scrim_' + page.name.removeprefix('view_')), ('image', img), ('draw_type', 'default'),
-                                                       ('clickable', 'false'), ('sensitive', 'false')]))
+    # the scrim behind the text of the info page (the first child: painted under the lines, never takes a touch)
+    info.children.insert(0, awtk_ui.Widget('image', *SCRIM, [('name', 'img_np_scrim_info'), ('image', 'np_scrim'), ('draw_type', 'default'),
+                                                        ('clickable', 'false'), ('sensitive', 'false')]))
 
     # slide_view_view spans the window down to the times row so the controls it parents (more, fav, times, dots) stay
     # inside it; later siblings (btn_return, slider, buttons) sit on top for touch
@@ -475,19 +492,10 @@ def apply_ui(root):
                             ('draw_type', 'default'), ('clickable', 'false'), ('sensitive', 'false')])
     assert cover in page1.children, 'the cover is not on page 1'
     page1.children.insert(page1.children.index(cover) + 1, shadow)
+    page1.children.insert(page1.children.index(shadow) + 1, chip_row())
 
-    # ---- the lyrics view (stock's page 2; moved out of the slide_view below); page 2: info (album, genre, year, size, location)
-    lrc = find(root, 'view_lrc'); move(lrc, M, LYR_Y, W - 2 * M, LYR_H)
-    # our own lyrics (patch/lyrics.c, docs/modules/lyrics.md): a scroll_view (it clips its children) on the stock list's rectangle, empty in the asset, sensitive (it takes the touches: patch/lyrics.c listeners; neither axis slidable, so it never scrolls itself); the
-    # payload fills it with a pool of labels and hides view_lrc. Without the payload the stock list shows and this box is empty.
-    assert lrc in lyr.children and root.find('np_lyrics') is None
-    lyr.children.insert(lyr.children.index(lrc) + 1, awtk_ui.Widget('scroll_view', M, LYR_Y, W - 2 * M, LYR_H, [('name', 'np_lyrics'), ('floating', 'false')]))
-    msg = find(root, 'label_lyricmsg'); move(msg, 0, LYR_Y + (LYR_H - 28) // 2, W, 28); text_style(msg, META_PX, GREY, 'center')
+    # ---- page 2: info (album, genre, year, size, location)
     mqa = find(root, 'img_mqa'); move(mqa, mqa.x, 22, mqa.w, mqa.h)
-    # no lyrics page: view_lyrics leaves the slide_view (a swipe goes cover <-> info) for slide_view_view, under the slide_view, hidden and insensitive. Its widgets keep their names: stock
-    # still finds view_lrc, scroll_lrc and label_lyricmsg by name and fills them, and the idle lyrics page (patch/idlelyrics.c) reads scroll_lrc through the engine.
-    sv.children.remove(lyr); svv.children.insert(svv.children.index(sv), lyr)
-    lyr.set('visible', 'false'); lyr.set('sensitive', 'false')
     # ---- the info page (patch/nowplaying.c np_header / np_quality / np_row): stock's six labels stay as the data source, at the place their line has, 16 / 17 px, left aligned, so the page
     # without the payload still reads; the payload hides them (hidden and insensitive) and shows its own labels, moved by measured text. Text and hairlines only, no card.
     cy = lambda y: y - I_TOP                       # page y -> the scroll_view's
@@ -554,7 +562,7 @@ def apply_ui(root):
     for n in ('img_repeata', 'img_repeatb'): w = find(root, n); move(w, SLIDER[0], SLIDER[1] + SLIDER[3] // 2 + 7, w.w, w.h)
 
     after = [w.name for w in root.walk() if w.name]
-    assert sorted(set(names)) == sorted(set(after) - {'img_np_tint', 'np_remaining', 'np_elapsed', 'img_np_scrim_lyrics', 'img_np_scrim_info', 'img_np_shadow', 'np_lyrics', 'np_i_scroll'} - {w.name for w in own}), 'a widget name was lost'
+    assert sorted(set(names)) == sorted(set(after) - {'img_np_tint', 'np_remaining', 'np_elapsed', 'img_np_scrim_info', 'img_np_shadow', 'np_i_scroll'} - {w.name for w in own} - CHIP_NAMES), 'a widget name was lost'
     assert album in find(root, 'np_i_scroll').children
     return root
 
@@ -621,8 +629,28 @@ def check_touch(root):
     for x, y in ((W // 2, ART_Y + ART // 2), (ART_X + 8, ART_Y + ART - 8), (M + 20, TITLE_Y + TITLE_H // 2), (M + 20, ARTIST_Y + ARTIST_H // 2)):
         t = hit(root, (0, 0, W, H), x, y)
         assert inside(t, sv), f'touch at ({x},{y}) on the cover page lands on {t.name or t.type}, not the slide_view'
+    # the playlist chips: hidden and insensitive in the asset (the cover and title above stay the slide_view's); shown, each chip's centre reaches it, 44 px targets, the pills never take a touch
+    row = find(root, 'np_chips')
+    assert row.get('visible') == 'false' and row.get('sensitive') == 'false', 'np_chips is hidden and insensitive until the payload shows it'
+    assert sorted(w.name for w in row.walk() if w.name) == sorted(CHIP_NAMES), 'np_chips holds the chips and their pills'
+    love = find(root, 'np_love')
+    assert love.get('visible') == 'false' and love.get('sensitive') == 'false' and parent_of(root, love) is row, 'np_love is in the row, hidden and insensitive until the payload shows it'
+    row.set('sensitive', 'true')
+    try:
+        for b in row.children:
+            if b is love: continue
+            x, y, w, h = rects[b.name]; t = hit(root, (0, 0, W, H), x + w // 2, y + h // 2)
+            assert t is b and w >= 44 and h >= 44, f'touch at the centre of {b.name} lands on {t.name or t.type} ({w}x{h})'
+            assert all(c.get('sensitive') == 'false' for c in b.children), f'{b.name}\'s pill must be insensitive'
+        for x, y in ((W // 2, ART_Y + CHIP_ART // 2), (M + 20, TITLE_Y + TITLE_H // 2)):
+            assert inside(hit(root, (0, 0, W, H), x, y), sv), f'touch at ({x},{y}) with the chips shown lands outside the slide_view'
+        love.set('sensitive', 'true')   # shown, the chips follow it: its centre reaches it
+        x, y, w, h = rects['np_love']; t = hit(root, (0, 0, W, H), x + w // 2, y + h // 2)
+        assert t is love and w >= 44 and h >= 44 and all(c.get('sensitive') == 'false' for c in love.children), f'touch at the centre of np_love lands on {t.name or t.type}'
+    finally:
+        row.set('sensitive', 'false'); love.set('sensitive', 'false')
     # the decoration never takes a touch
-    for n in ('img_np_tint', 'img_np_scrim_lyrics', 'img_np_scrim_info', 'img_np_shadow', 'np_remaining', 'np_elapsed', 'label_info', 'label_playtime', 'label_playlen', 'img_repeata', 'img_repeatb', 'image_wait'):
+    for n in ('img_np_tint', 'img_np_scrim_info', 'img_np_shadow', 'np_remaining', 'np_elapsed', 'label_info', 'label_playtime', 'label_playlen', 'img_repeata', 'img_repeatb', 'image_wait'):
         assert find(root, n).get('sensitive') == 'false', f'{n} must be insensitive'
     for w in find(root, 'view_info').walk():
         if w.name and w.name.startswith(('np_i_', 'img_np_hair')) and w.name != 'np_i_scroll': assert w.get('sensitive') == 'false', f'{w.name} must be insensitive'
@@ -631,9 +659,6 @@ def check_touch(root):
     assert [c.name for c in sv.children] == ['view', 'view_info'] and I_PAGE == 1 == DOT_N - 1, 'the slide_view holds the cover page and the info page only'
     lyr = find(root, 'view_lyrics')
     assert lyr.get('visible') == 'false' and lyr.get('sensitive') == 'false' and parent_of(root, lyr) is not sv, 'view_lyrics is out of the slide_view, hidden and insensitive'
-    for x, y in ((W // 2, LYR_Y + LYR_H // 2), (M + 4, LYR_Y + 4), (W // 2, 22 + 8)):
-        t = hit(root, (0, 0, W, H), x, y)
-        assert not inside(t, lyr), f'touch at ({x},{y}) lands on {t.name or t.type} inside the hidden lyrics view'
     for x, y in ((W // 2, I_TOP + 10), (W // 2, I_BOTTOM - 10), (I_X + 4, I_TOP + 120)):
         t = hit(find(root, 'view_info'), (0, 0, W, H), x, y)      # (the page alone: hit() reaches the slide_view's first page only from the root)
         assert inside(t, sc), f'touch at ({x},{y}) on the info page lands on {t.name or t.type}, not np_i_scroll'
@@ -665,26 +690,6 @@ def apply_style(th):
         for t in template:
             s = awtk_style.Item('button', name, t.state, list(t.props))
             s.set('icon', down if t.state == 'pressed' else icon); th.items.append(s)
-    # lyrics: other lines quiet grey, the current one off-white (stock: white / orange #FE7E40)
-    for name, rgb in (('listitem_lyric_style', LYR_DIM), ('listitem_sellyric_style', FG)):
-        assert not th.find(style=name)
-        for st in BTN_STATES:
-            s = awtk_style.Item('list_item', name, st)
-            s.set('text_align_h', 1, awtk_style.T_INT32)       # as default.bin (centre)
-            s.set_color('bg_color', '#00000000'); s.set_color('border_color', '#00000000')
-            s.set('font_size', 18); s.set_color('text_color', rgb); th.items.append(s)
-    # our lyrics page's labels (patch/lyrics.c np_lyric_style, bold face / np_lyric_cjk_style, default font): white, as label styles (a style is found by widget type and name)
-    for name, (face, px, spacer) in LYRIC_SIZE_STYLES.items():
-        assert not th.find(style=name)
-        for st in BTN_STATES:
-            s = awtk_style.Item('label', name, st)
-            s.set('text_align_h', LYR_LEFT, awtk_style.T_INT32)       # left, the Apple Music lyrics look (the hidden stock list_item styles stay centred)
-            s.set_color('bg_color', '#00000000'); s.set_color('border_color', '#00000000')
-            s.set('font_size', px); s.set('spacer', spacer, awtk_style.T_INT32); s.set_color('text_color', LYR_WHITE)
-            if face: s.set('font_name', face)
-            if lyr_vmargin(spacer) != LYR_DEFAULT_MARGIN:
-                s.set('margin_top', lyr_vmargin(spacer), awtk_style.T_INT32); s.set('margin_bottom', lyr_vmargin(spacer), awtk_style.T_INT32)
-            th.items.append(s)
     return th
 
 def edit_style(path):

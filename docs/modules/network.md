@@ -69,7 +69,7 @@ card is held and when bytes are durable.
 
 ## Whose job it is
 
-The job slot of `pcnet.c` (`pn.busy`, `pn.kind`) runs one job at a time for six pages: Find Cover & Lyrics, Software
+The job slot of `pcnet.c` (`pn.busy`, `pn.kind`) runs one job at a time for six pages: Find Cover, Software
 Update, AutoEq, the Podcasts searches, refresh and archive, and the Audiobooks catalog. A page
 stops only the kinds it starts: `pn_cancel(kinds)` sets the flag when the running job is one of
 `kinds` and does nothing otherwise.
@@ -78,7 +78,7 @@ stops only the kinds it starts: `pn_cancel(kinds)` sets the flag when the runnin
 |---|---|---|
 | `PN_K_REFRESH` | refresh, import | the Podcasts refresh dialog (Cancel, the page closing under it) |
 | `PN_K_PODCASTS` | search, preview, chart, archive | the Podcasts page (leaving a level, a new query, the page closing) |
-| `PN_K_ART` | lookup, save | Find Cover & Lyrics |
+| `PN_K_ART` | lookup, save | Find Cover |
 | `PN_K_UPDATE` | check, download | Software Update |
 | `PN_K_EQ` | AutoEq list and preset | the AutoEq page |
 | `PN_K_BOOKS` | LibriVox catalog (Popular, a search, the pictures) and a book's parts (the preview) | the Audiobooks page (leaving the LibriVox level, a new search, the page closing) |

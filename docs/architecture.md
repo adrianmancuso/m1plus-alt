@@ -44,12 +44,14 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 | [Cover cache](modules/covercache.md) | Shared cover builder, resampling, .bad retry |
 | [Home cover build](modules/homecover.md) | Background cover build and progress pill |
 | [Record labels](modules/labels.md) | Label tag reader and on-card label table |
+| [Shelves](modules/shelves.md) | Onpu shelf files read as album lists; Shelves and shelf pages |
 | [Albums](modules/albums.md) | Grid/list page, sorts, view card |
 | [Album page](modules/album-page.md) | Own album page and playback actions |
 | [Artists](modules/artists.md) | Artists, Album Artists, Genres, Composers, split |
 | [Songs](modules/songs.md) | A-Z sections, rail, sort, selection |
 | [Recently Added](modules/recent-albums.md) | Newest songs and albums |
 | [Recently Played](modules/recent.md) | History file, covers, shelf |
+| [Favourite Albums](modules/favalbums.md) | Album page star, list file, Albums filter, Home shelf |
 | [Daily Mix](modules/dailymix.md) | Selection job, stored mix, page |
 | [Playlists](modules/playlists.md) | Mosaics, list mode, cleanup |
 | [Add to Playlist](modules/picker.md) | Own picker replacing stock |
@@ -67,21 +69,20 @@ binary. See [workflow](workflow.md) for commands, [UI](ui.md) for layout and ass
 |---|---|
 | [Now Playing](modules/nowplaying.md) | Cover tint, remaining time, rounded art |
 | [Timed cover page](modules/bigcover.md) | Enlarged cover with own 320 px art, Idle Display |
-| [Lyrics engine](modules/lyrics.md) | Synced lyrics lines and text sizes for Idle Display Lyrics |
-| [Idle lyrics](modules/idlelyrics.md) | Lyrics idle display page |
-| [More sheet](modules/playmore.md) | Playback options, Display Mode, Find entries |
-| [Find Cover & Lyrics](modules/onlineart.md) | Online covers and lyrics lookup |
+| [More sheet](modules/playmore.md) | Playback options, Find entries |
+| [Find Cover](modules/onlineart.md) | Online cover lookup |
 | [Queue page](modules/queue.md) | Playing track, Up Next, edit |
 | [Shuffle](modules/shuffle.md) | Song, album and folder queues |
-| [Continue Playing](modules/nextalbum.md) | Next Albums after the queue ends |
+| [Continue Playing](modules/nextalbum.md) | Next Albums or Unheard after the queue ends |
 | [Mini player](modules/minibar.md) | Home overlay, controls, blur |
 | [Lock screen](modules/lockscreen.md) | Own lock page, wallpaper, date |
-| [Cassette Mode](modules/tape.md) | Landscape rendering, themes, timer |
-| [Vinyl Mode](modules/vinyl.md) | Portrait turntable page |
 | [Parametric EQ](modules/peq.md) | Engine, presets, Equalizer page |
 | [Mono and Crossfeed](modules/stereo.md) | Stereo stage and hciplayer flag |
 | [Playback settings](modules/playset.md) | Grouped Playback Settings page |
 | [Scrobbling](modules/scrobble.md) | Card log, ListenBrainz and Last.fm upload |
+| [Listening](modules/listens.md) | Albums heard: card log, Onpu's snapshot, the album page's heard line |
+| [Unheard](modules/unheard.md) | Albums not heard since they came: seen record, page, Continue Playing |
+| [Love](modules/love.md) | The offer to favourite a first-heard album: Now Playing and mini player pills |
 | [Virtual iPod](modules/ipod.md) | Touch wheel, navigation, playback |
 | [iPod Cover Flow](modules/ipod-coverflow.md) | Embedded carousel |
 

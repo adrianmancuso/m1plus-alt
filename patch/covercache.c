@@ -1656,7 +1656,7 @@ static void build_art(const job_t *j) {
     cc_path(tmp, sizeof tmp, j->key, ".tmp");
     cc_path(pick, sizeof pick, j->key, ".pick");
     if (!access(pick, F_OK) && !access(dst, F_OK))
-        return; /* a cover picked in Find Cover & Lyrics (docs/modules/onlineart.md): Rebuild Covers keeps it */
+        return; /* a cover picked in Find Cover (docs/modules/onlineart.md): Rebuild Covers keeps it */
     pthread_mutex_lock(cb_mutex);
     if (cb.cancelled) { /* build_watch claimed the previous job (or the set was stopped): no new job starts */
         pthread_mutex_unlock(cb_mutex);

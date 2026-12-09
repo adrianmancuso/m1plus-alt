@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Approximate PIL mock-up of Now Playing's More menu over the Now Playing page: the bottom sheet's three pages, the page above
+"""Approximate PIL mock-up of Now Playing's More menu over the Now Playing page: the bottom sheet's pages, the page above
 dimmed (patch/playmore.c, docs/modules/playmore.md); not pixel-exact AWTK.
 
   preview_playmore.py WORKDIR OUT.png [--lang CODE]
@@ -17,14 +17,13 @@ import awtk_ui, awtk_strings
 import preview_nowplaying as NP
 
 ROW_H, SCREEN_H, SHEET_W, SV_W = 50, 480, 320, 310
-PAGE1 = ['listitem4', 'listitem5', 'listitem2', 'pod_mode', 'pod_more']   # Look up album, Look up artist, Add to playlist, Display Mode, More
-PAGE_MODE = ['pod_back', 'pod_tape', 'pod_vinyl', 'pod_vu', 'pod_lyr']               # the Display Mode page: the back header (reading "Display Mode"), Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode
-PAGE2 = ['pod_back', 'listitem1', 'pod_sleep', 'listitem0', 'pod_art', 'listitem6']   # the back header, Playback speed, Sleep Timer, A-B repeat, Find Cover & Lyrics, Delete
-ART_DIM = 100                                                                     # the Find Cover & Lyrics row's opacity (of 255) with the Wi-Fi off, and the Lyrics Mode row's for a track without lyrics (patch/playmore.c PM_ART_DIM)
+PAGE1 = ['listitem4', 'listitem5', 'listitem2', 'pod_more']   # Look up album, Look up artist, Add to playlist, More
+PAGE2 = ['pod_back', 'listitem1', 'pod_sleep', 'listitem0', 'pod_art', 'listitem6']   # the back header, Playback speed, Sleep Timer, A-B repeat, Find Cover, Delete
+ART_DIM = 100                                                                     # the Find Cover row's opacity (of 255) with the Wi-Fi off (patch/playmore.c PM_ART_DIM)
 DIM_ALPHA = 130                                                                   # the asset's highlight="default(alpha=130)"
 KEYS = {'scrlabel0': 'player_abrepeat', 'scrlabel1': 'Speed', 'scrlabel2': 'batch_addplaylist', 'scrlabel3': 'player_onlinesearch',
         'scrlabel4': 'player_albuminfo', 'scrlabel5': 'player_songerinfo', 'scrlabel6': 'player_delete', 'label1_msg': 'Files below 48 kHz only',
-        'pod_more_label': 'More', 'pod_back_label': 'More', 'pod_tape_label': 'Cassette Mode', 'pod_vinyl_label': 'Vinyl Mode', 'pod_vu_label': 'VU Meter Mode', 'pod_art_label': 'Cover & Lyrics', 'pod_sleep_label': 'powerm_sleep', 'pod_mode_label': 'Display Mode', 'pod_lyr_label': 'Lyrics Mode'}
+        'pod_more_label': 'More', 'pod_back_label': 'More', 'pod_art_label': 'Find Cover', 'pod_sleep_label': 'powerm_sleep'}
 SPEED_SEL = {'img_1x': 'p_1_sel'}                                                  # 1.0X is the selected speed in the mock-up
 
 
@@ -49,7 +48,7 @@ def sheet(p, im, tree, order, pressed=None, offline=False):
                 if c.name.startswith('img_'):
                     c.y, c.h = 8, 20
                     if c.name in SPEED_SEL: c.set('image', SPEED_SEL[c.name])
-        if name in ('pod_more', 'pod_back', 'pod_tape', 'pod_vinyl', 'pod_art', 'pod_sleep', 'pod_mode', 'pod_lyr', 'pod_vu'):
+        if name in ('pod_more', 'pod_back', 'pod_art', 'pod_sleep'):
             row.remove('visible'); row.remove('sensitive')       # the asset starts it hidden; the payload shows it
         if name == pressed:
             im.alpha_composite(Image.new('RGBA', (SV_W, ROW_H), tint(tree.find(name).get('style:pressed:bg_color'))), (0, sy + pos * ROW_H))
@@ -58,7 +57,7 @@ def sheet(p, im, tree, order, pressed=None, offline=False):
         box = (0, sy + pos * ROW_H, SV_W, sy + (pos + 1) * ROW_H)
         before = im.crop(box)
         p.walk(im, row, 0, sy, (0, sy, SV_W, sy + h), 0, tree)
-        if name in ('pod_art', 'pod_lyr') and offline:
+        if name == 'pod_art' and offline:
             im.paste(Image.blend(before, im.crop(box), ART_DIM / 255), box)   # the row's opacity (the painter has none): the row over what was under it
 
 
@@ -70,7 +69,6 @@ def panel(work, lang, order, pressed=None, offline=False):
     im = p.render(page, 0)
     tree = awtk_ui.parse(open(os.path.join(raw, 'ui/dialog/playmore_dialog.bin'), 'rb').read())
     p.sample = {name: strings.get(key, key) for name, key in KEYS.items()}
-    if order is PAGE_MODE: p.sample['pod_back_label'] = strings.get('Display Mode', 'Display Mode')   # the one back header names the page it heads
     sheet(p, im, tree, order, pressed, offline)
     return im
 
@@ -79,8 +77,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('work'); ap.add_argument('out'); ap.add_argument('--lang', default='en_US')
     a = ap.parse_args()
-    shots = [('page 1 (when it opens)', panel(a.work, a.lang, PAGE1)), ('Display Mode tapped', panel(a.work, a.lang, PAGE_MODE)),
-             ('Display Mode, no lyrics (row dimmed)', panel(a.work, a.lang, PAGE_MODE, None, True)), ('page 2 (More tapped)', panel(a.work, a.lang, PAGE2)),
+    shots = [('page 1 (when it opens)', panel(a.work, a.lang, PAGE1)),
+             ('page 2 (More tapped)', panel(a.work, a.lang, PAGE2)),
              ('page 2, Wi-Fi off (row dimmed)', panel(a.work, a.lang, PAGE2, None, True)), ('page 2, Delete pressed', panel(a.work, a.lang, PAGE2, 'listitem6'))]
     pad, top = 10, 18
     out = Image.new('RGB', (len(shots) * (NP.W + pad) + pad, NP.BAR + NP.H + top + 18), (40, 40, 40)); d = ImageDraw.Draw(out)

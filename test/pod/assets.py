@@ -39,6 +39,18 @@ def run(ctx):
                       if k.rsplit(':', 1)[-1] in ('image', 'icon', 'bg_image', 'fg_image') and v and v not in have})
     expect(not missing, f'every image the m1plus_*.bin widgets name is in the built tree ({missing[:6]})')
 
+    # 25c. The album page's heard line (patch/albumpage.c, docs/modules/listens.md): ab_heard is in the built page, hidden and insensitive until the payload shows it.
+    heard = awtk_ui.parse(open(os.path.join(ui_dir, 'm1plus_album.bin'), 'rb').read()).find('ab_heard')
+    expect(heard is not None and heard.get('visible') == 'false' and heard.get('sensitive') == 'false', 'm1plus_album.bin has ab_heard, hidden and insensitive')
+
+    # 25d. The Love pill (patch/npchips.c, patch/minibar.c, docs/modules/love.md): six widgets, the two buttons hidden and insensitive at rest, their pill and heart insensitive.
+    for page, (btn, *kids) in (('playing_page.bin', ('np_love', 'np_love_t', 'np_love_i')), ('m1plus_menu.bin', ('pod_mb_love', 'pod_mb_love_t', 'pod_mb_love_i'))):
+        tree = awtk_ui.parse(open(os.path.join(ui_dir, page), 'rb').read())
+        b = tree.find(btn)
+        expect(b is not None and b.get('visible') == 'false' and b.get('sensitive') == 'false' and [c.name for c in b.children] == kids
+               and all(c.get('sensitive') == 'false' for c in b.children) and sum(w.name in (btn, *kids) for w in tree.walk()) == 3,
+               f'{page} has {btn} once, hidden and insensitive, holding {kids} (insensitive)')
+
     # 39. The default lock screen wallpaper: screensaver_default.png (the resource name demo keeps as
     #     SCREENSAVERPATH when no custom picture is set) is the drawn bokeh field, a 320x480 PNG
     #     under 16 KB; the other files are left alone and no theme shadows it.
@@ -116,7 +128,9 @@ def run(ctx):
                    and all(hair[0].get(f'style:{st}:bg_color') == '#222222' for st in mod_icons.ROW_STATES)
                    and all(row.get(f'style:{st}:border_width') == '0' for st in mod_icons.ROW_STATES) and row.get('style') == 'list_item_style',
                    f'{key}:{row.name}: bare 24 px glyph at x 16, title at x 56, the #222222 hairline inset to x 56 (the theme\'s full-width one off), pressed band is the stock style\'s')
-    expect(used | {'pod_ic_tape', 'pod_ic_vinyl', 'pod_ic_vu', 'pod_ic_art', 'pod_ic_sleep', 'pod_ic_mode'} == set(mod_icons.pod_row_names()), 'every added row icon is used by a row (pod_ic_tape, pod_ic_vinyl, pod_ic_vu, pod_ic_art, pod_ic_sleep, pod_ic_mode: the Tape, Vinyl, Find Cover & Lyrics, Sleep Timer and Display Mode rows of Now Playing\'s More dialog, tests/pod/playmore.py)')
+    expect('pod_ic_unheard' in used and 'pod_ic_unheard' in added and os.path.exists(os.path.join(mod_icons.PNG, 'pod_ic_unheard.png')),
+           'the Unheard row\'s icon (lucide hourglass) is added and used by its rows')
+    expect(used | {'pod_ic_art', 'pod_ic_sleep'} == set(mod_icons.pod_row_names()),'every added row icon is used by a row (pod_ic_art, pod_ic_sleep: the Find Cover and Sleep Timer rows of Now Playing\'s More dialog, tests/pod/playmore.py)')
     # the Home grid icon (patch/home.c builds the widget): its two 66x66 images and the style that names them
     import awtk_style
     for n in mod_icons.POD_HOME:

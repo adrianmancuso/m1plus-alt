@@ -159,7 +159,7 @@ int ls_same_list(void *old, unsigned oldn, void *fresh, unsigned n);
 /* The key of the status line of a page with no rows: LOADING "Loading…" (a page without a spinner), OFFLINE "Connect to Wi-Fi first", FAILED "Can't connect to the server", else `empty` (the page's "No albums"). */
 const char *ls_empty_key(int st, const char *empty);
 
-/* A server track's cover for the playback-side pages (Now Playing, the mini bar, Vinyl Mode's label, the Pod cover pane, the queue, the timed cover page): "file://<path>" is written to url when the file is
+/* A server track's cover for the playback-side pages (Now Playing, the mini bar, the Pod cover pane, the queue, the timed cover page): "file://<path>" is written to url when the file is
  * there. *server is 1 when the record is a server track at all (its REC_ID is in the queue map, sba_rec_track), so its cover is never looked for under the library's album key; for a local track the result is -1
  * and nothing is written. Else sba_rec_cover's: 1 the cached file, 0 asked for or on its way (look again), -1 the track has none. */
 int ls_rec_cover(void *rec, char *url, unsigned cap, int *server);

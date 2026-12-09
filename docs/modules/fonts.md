@@ -7,7 +7,7 @@
 The UI uses one file, `release/assets/default/raw/fonts/default.ttf`, rewritten by code point. Its
 unitsPerEm (256), hhea ascender/descender/lineGap and OS/2 metrics stay stock, so every layout sized
 from them still adds up. The font step runs first, so every later step measures the new font. A
-second file, `lyrics.ttf`, serves the lyric lines only. Text width rules: [ui-rules](ui-rules.md)
+second file, `lyrics.ttf`, is the bold face of big titles. Text width rules: [ui-rules](ui-rules.md)
 "Text width".
 
 ## Latin (Inter)
@@ -71,20 +71,19 @@ default map with that region's glyph wherever it differs from SC (`mod_font.REGI
 - The language picks the forms, not the text: a Japanese title in a Chinese UI uses SC forms. A
   per-text choice would need code at paint.
 
-## Lyrics face
+## Bold face
 
-`release/assets/default/raw/fonts/lyrics.ttf` (AWTK font name `lyrics`) is the Inter 4.1 **Bold**
-subset (`assets/fonts/Inter-Bold-m1plus.ttf`, `font_inter.py --weight Bold`) with the same code
-points and tabular digits. It is **tracked 16 units** (`LYRIC_TRACKING`): the UI face's 8 is looser
-than Apple's bold lyric text, and at 30 px 16 keeps `Be what you want to be` in one 264 px row.
+`release/assets/default/raw/fonts/lyrics.ttf` (AWTK font name `lyrics`, kept from its first use)
+is the Inter 4.1 **Bold** subset (`assets/fonts/Inter-Bold-m1plus.ttf`, `font_inter.py --weight
+Bold`) with the same code points and tabular digits, **tracked 16 units** (`LYRIC_TRACKING`). Big
+titles and figures use it (`patch/titleface.c`).
 
 - **Why a separate file:** AWTK has no per-glyph fallback. `font_get_glyph` is one call through the
-  one font's vtable, so every glyph of a draw comes from the canvas font. The lyrics payload picks
-  the style per line: a line whose code points are all in `lyrics.ttf` takes the bold style, any
-  other line (CJK, kana, Hangul, symbols) the default font's. [lyrics](lyrics.md).
+  one font's vtable, so every glyph of a draw comes from the canvas font. `title_face` picks the
+  face per label: a text whose code points are all in `lyrics.ttf` (`tf_latin`) takes it, any other
+  text (CJK, kana, Hangul, symbols) the default font.
 - `mod_font.lyric_face` builds it with `default.ttf`'s unitsPerEm and vertical metrics, so a font
-  size is the same number of pixels and the baseline matches. Only the two lyric label styles of
-  Now Playing name it.
+  size is the same number of pixels and the baseline matches.
 - A font that cannot be loaded falls back to the default font, so a missing file shows the default,
   not nothing.
 
@@ -102,7 +101,7 @@ candidate in `preview_aa.py`). The 256-byte table `TEXT_GAMMA_LUT` is written in
   no glyph is mapped twice. Installing empties the glyph cache and repaints.
 - Mono fonts, fonts that are not stb fonts, a foreign get_glyph slot and the kill switch leave
   stock. No hook and no per-paint work.
-- `lyrics.ttf` is covered too: `ly_start` applies it on each Now Playing open, and `ly_title_face` (the Vinyl and VU titles) on each Latin title. The first open loads
+- `lyrics.ttf` is covered too: `tf_font` applies it when `title_face` sets a Latin label. The first open loads
   the file earlier than stock would and repaints once. A language or theme change recreates the font
   with the stock slot until the next open.
 

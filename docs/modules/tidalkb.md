@@ -8,7 +8,7 @@ Stock's Tidal > Search page has one edit, `search_edit`, and used to pop stock's
 our pad **inside the stock page** with `keyboard_attach` ([keyboard](keyboard.md)): Tidal's toolbar
 and search bar stay, the pad sits at the bottom over the history and results, and the typed text
 shows in the bar. The owner found a separate keyboard page too abrupt (a different navbar style), so
-no page of ours opens. One call-site hook ([payload](payload.md) hook 27); no ACT id, page id or
+no page of ours opens. One call-site hook ([payload](payload.md) hook 26); no ACT id, page id or
 settings file; nothing at boot.
 
 ## Stock behaviour we rely on

@@ -34,7 +34,6 @@
 #include "home.h"
 #include "i18n.h"
 #include "common.h"
-#include "lyrics.h"
 #include "sbsrc.h" /* sba_now_cover, sba_rec_track, sba_rec_size, sba_url, sba_gen; lib_nd and ls_favorite for the star */
 #include "entries.h"
 #define NP_ONCE_MS 30 /* the one-shot decode after a track change seen by the cover's paint */
@@ -52,6 +51,7 @@ static int np_on_queue(void *ctx, void *e) {
 #include "books.h" /* bk_art_cover */
 #include "minibar.h" /* mb_art_t: the header cover of the info page */
 #include "fnv.h"
+#include "npchips.h" /* the playlist chips under the cover */
 
 /* Our widgets of the page: the scroll_view that holds them all, the cover view, title, artist, album, the two badge pictures, then per row (label, value; the Location's second line is the value NPI_ROWS) and the
  * row hairlines. Names in the asset (tools/mod_nowplaying.py). */
@@ -127,6 +127,8 @@ static struct {
     int sbwait; /* ticks the playing server track has had no cover file while sbmp (the previous track's) is kept on show */
     int pfrec; /* the REC_ID of the queue record whose cover was last asked for ahead */
     unsigned once; /* the one-shot np_art_once timer, 0 none */
+    void *shadow; /* img_np_shadow, 0 if the page lacks it */
+    int small; /* 1: the cover is NC_ART px (np_art_small: the playlist chips are under it), else NP_ART */
 } np __attribute__((section(".scratch")));
 
 /* A dark, a little desaturated tone of the cover's average colour (r, g, b bytes), as a color_t word
@@ -159,6 +161,25 @@ __attribute__((noinline)) void np_corner_init(void) { m1_corner_fill(np.corner, 
 
 static int np_art_once(const void *timer);
 
+/* The cover's side in px now. */
+static int np_side(void) { return np.small ? NC_ART : NP_ART; }
+
+/* The cover NC_ART px (on: the playlist chips are under it, patch/npchips.c) or the asset's NP_ART, centred at the same top, its shadow with it (np_shadow_s is the
+ * smaller cover's). Only a change is applied. */
+void np_art_small(int on) {
+    int side = on ? NC_ART : NP_ART, x = (SCREEN_W - side) / 2;
+    on = !!on;
+    if (!np.art || on == np.small) return;
+    np.small = on;
+    widget_move(np.art, x, NP_ART_Y);
+    widget_resize(np.art, side, side);
+    if (np.shadow) {
+        widget_move(np.shadow, x - NC_SHADOW_PAD, NP_ART_Y - NC_SHADOW_PAD);
+        widget_resize(np.shadow, side + 2 * NC_SHADOW_PAD, side + 2 * NC_SHADOW_PAD);
+        image_base_set_image(np.shadow, on ? "np_shadow_s" : "np_shadow");
+    }
+}
+
 /* The cover widget's EVT_AFTER_PAINT: the four corners, in widget coordinates (the stock paint only translates). */
 static int np_on_art_paint(void *ctx, void *e) {
     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
@@ -169,12 +190,13 @@ static int np_on_art_paint(void *ctx, void *e) {
         void *t = cc_playing();
         int rec = t ? *(int *)((char *)t + REC_ID) : 0;
         if (rec <= -2 || np.sbbook) { /* (or a book part's cover: np_server_art drops it with the tick) */
-            int r[4] = {0, 0, NP_ART, NP_ART};
-            if (np.sbshow && np.sbmp) canvas_draw_image(canvas, np.sbmp, r, r);
+            int r[4] = {0, 0, NP_ART, NP_ART}, d[4] = {0, 0, np_side(), np_side()};
+            if (np.sbshow && np.sbmp) canvas_draw_image(canvas, np.sbmp, r, d);
             if (rec != np.sbseen && !np.once) np.once = timer_add(np_art_once, (void *)0, NP_ONCE_MS);
         }
     }
-    m1_corners(canvas, np.corner, NP_ART_R, NP_ART, np.color, NP_ART_Y, NP_ALPHA_TOP, NP_ALPHA_BOTTOM, NP_WIN_H);
+    m1_corners(canvas, np.corner, NP_ART_R, (unsigned)np_side(), np.color, NP_ART_Y, NP_ALPHA_TOP, NP_ALPHA_BOTTOM,
+               NP_WIN_H);
     return RET_OK;
 }
 
@@ -419,16 +441,6 @@ static void np_cover(void) {
     }
 }
 
-/* The idle lyrics page's (patch/idlelyrics.c) view of this page: its window, 0 when it has none (the page then does not open), and the colour the window has (a color_t word) once the cover's tone has been looked
- * at again: this page's own tick does not run while another window covers it, so the idle page asks. np_cover compares the cheap signature and does no work for a track it has seen. */
-void *np_window(void) { return np.win; }
-
-unsigned np_idle_color(void) {
-    if (!np.win) return NP_NEUTRAL | 0xff000000u;
-    np_cover();
-    return np.color | 0xff000000u;
-}
-
 /* np_elapsed and np_remaining are the visible labels while the player gives a length, label_playtime and label_playlen
  * (stock's) otherwise. Stock rewrites its two on its own tick ("01:27"), so ours are separate labels and not rewrites of
  * stock's text, which a paint between the two timers would show. */
@@ -473,7 +485,7 @@ static void np_time(void) {
  * source and stay (hidden and insensitive once ours show); the page itself is ours (docs/modules/nowplaying.md "Information page"):
  *   - the header (np_header): cover, title, artist, album of the playing record;
  *   - eight rows (np_quality for the first four, np_row for the others; np_set_row, np_flow): Format, Sample Rate, Bit Depth, Bitrate (label_info's fields), Genre, Year, File Size, Location; a label and a right aligned
- *     value, the HI-RES / DSD badge (tape_badge, the cassette theme's rule) left of the Format value; the Location's path is under its label in up to two lines (np_loc_fit). A row stock has no value for is left out
+ *     value, the HI-RES / DSD badge (np_badge) left of the Format value; the Location's path is under its label in up to two lines (np_loc_fit). A row stock has no value for is left out
  *     and the ones below move up;
  *   - all of it is a child of the scroll_view np_i_scroll, placed by np_cy (page y, minus the scroll_view's top, minus np.ioff): np_info_scroll moves the whole content.
  * A label of ours is placed with widget_move / widget_resize from the measured text, never painted. The Genre, Year, File Size and
@@ -627,16 +639,58 @@ static void np_head_place(void) {
 }
 
 static void np_title_fit(const char *v);
-static void np_fit(void *w, const char *v, int room);
 
-/* The header: the playing record's title, artist and album, its cover; the badge of a Hi-Res or DSD track (the cassette theme's rule: tape_badge) is np_flow's, on the Format row.
+/* The file's extension, upper case, at most 4 characters; a stream's address (Subsonic's stream.view) has none. */
+static void np_ext(char *out, const char *path) {
+    unsigned n = 0, dot = 0, i, k = 0;
+    out[0] = 0;
+    if (path[0] == 'h' && path[1] == 't' && path[2] == 't' && path[3] == 'p') return;
+    while (path[n]) {
+        if (path[n] == '.') dot = n + 1;
+        if (path[n] == '/') dot = 0;
+        ++n;
+    }
+    for (i = dot; dot && path[i] && k < 4; ++i)
+        out[k++] = path[i] >= 'a' && path[i] <= 'z' ? (char)(path[i] - 32) : path[i];
+    out[k] = 0;
+}
+
+static int np_lossless(const char *s) {
+    static const char names[] = "FLAC\0ALAC\0WAV\0APE\0AIFF\0AIF\0DSD\0DSF\0DFF\0ISO\0WV\0";
+    const char *n = names;
+    while (*n) {
+        if (!strcmp(n, s)) return 1;
+        while (*n++) {
+        }
+    }
+    return 0;
+}
+
+/* The playing record's badge: 0 none, 1 HI-RES, 2 DSD. The player's information (mclGetInfo: a mutex and a copy) when it has a stream
+ * (a rate and a codec name), else the extension. Lossless by the codec's name as stock's get_hrflag spells it, or by the extension;
+ * hi-res is get_hrflag's rule (over 48 kHz, or 24 bit from 44.1 kHz); DSD is 1 bit. */
+static int np_badge(void *t) {
+    int in[PLAYINFO_SIZE / 4], rate, bits, ok, dsd, lossless;
+    char ext[8], *codec = (char *)in + PLAYINFO_FMT;
+    memset(in, 0, sizeof in);
+    mclGetInfo(in);
+    codec[PLAYINFO_BITS - PLAYINFO_FMT - 1] = 0;
+    rate = in[PLAYINFO_RATE / 4], bits = in[PLAYINFO_BITS / 4];
+    ok = rate > 0 && codec[0];
+    np_ext(ext, cc_str(t, REC_PATH));
+    dsd = ok ? bits == 1 : !strcmp(ext, "DSF") || !strcmp(ext, "DFF");
+    lossless = dsd || np_lossless(ext) || (ok && np_lossless(codec));
+    return dsd ? 2 : ok && lossless && (rate > 48000 || (bits >= 24 && rate >= 44100));
+}
+
+/* The header: the playing record's title, artist and album, its cover; the badge of a Hi-Res or DSD track (np_badge) is np_flow's, on the Format row.
  * New text and cover only when the track changed (mb_track_key) or the layout is redone. */
 static unsigned np_header(int force) {
     void *t = cc_playing();
     const char *title;
     char b[200];
     unsigned key = t ? mb_track_key(t) : 0;
-    int badge = t ? tape_badge(t) : 0;
+    int badge = t ? np_badge(t) : 0;
     if (!np.ihead) return key;
     if (key == np.ikey && badge == np.ibadge && !force) {
         if (t && np.ia.settle > 0 && mb_art_settle(&np.ia, np.win, t))
@@ -716,6 +770,8 @@ static int np_mw(void *w, int dots, const char *s, unsigned n) {
     return m1_text_w(w, wide);
 }
 
+int np_text_w(void *w, const char *s) { return np_mw(w, 0, s, strlen(s)); }
+
 static int np_cont(const char *v, unsigned i) { return ((unsigned char)v[i] & 0xc0) == 0x80; }
 
 /* A character boundary of v strictly between lo and hi (both boundaries), near the middle; hi when there is none. */
@@ -732,7 +788,7 @@ static unsigned np_mid(const char *v, unsigned lo, unsigned hi) {
 /* v in the label w, room px wide: whole when it fits, else the longest start (of its first NP_ROW_TAIL bytes: no more is measured) that fits with "..." after it (the spaces before the dots dropped). The labels of the page are plain ones, which have no ellipsis of their
  * own: stock's hscroll_label clips to its resting place on the screen (widget_to_screen), not to where the canvas paints it, so its text was cut while the slide view moved the page. tools/mod_nowplaying.py end_fit
  * is the model. */
-static void np_fit(void *w, const char *v, int room) {
+void np_fit(void *w, const char *v, int room) {
     char l[NP_ROW_TAIL + 8];
     unsigned len = 0, lo = 0, hi, m;
     while (v[len]) ++len;
@@ -959,7 +1015,7 @@ __attribute__((noinline)) void np_info_scroll(int off) {
     np_flow();
 }
 
-/* DOWN, MOVE, UP and ABORT of np_i_scroll (listeners, as the lyrics page's: they never answer RET_STOP, so the slide view sees every event). A vertical drag of NPI_TAP_PX or more scrolls the content with the finger;
+/* DOWN, MOVE, UP and ABORT of np_i_scroll (listeners: they never answer RET_STOP, so the slide view sees every event). A vertical drag of NPI_TAP_PX or more scrolls the content with the finger;
  * a sideways one is the slide view's page swipe, and a tap does nothing. */
 static int np_on_info_touch(void *ctx, void *e) {
     int type, x, y;
@@ -1206,9 +1262,9 @@ static void np_work(void) {
     np_cover();
     np_time();
     np_info();
-    /* no ly_tick: the page has no lyrics pane (view_lyrics is hidden, out of the slide view); the engine runs only for the idle lyrics page, which ticks it */
     np_fav_sync();
     np_mode_sync();
+    nc_tick(); /* the playlist chips (patch/npchips.c) */
 }
 
 static int np_tick(const void *timer) {
@@ -1227,7 +1283,7 @@ static int np_tick(const void *timer) {
 /* The page is over (or replaced): the timer goes, the status bar is black again, the state is cleared. */
 static void np_stop(void) {
     np_bar_black();
-    ly_stop();
+    nc_stop();
     m1_timer_stop(&np.timer);
     if (np.sbmp) bitmap_destroy(np.sbmp);
     mb_art_free(&np.ia);
@@ -1255,7 +1311,7 @@ static int np_on_foreground(void *ctx, void *e) {
     if (!np.win || ctx != np.win) return RET_OK;
     np.relay = NP_RELAY; /* the info page is laid out again (a language or font change meanwhile) */
     np_info_scroll(0); /* and starts at the top */
-    ly_refresh(); /* a lyrics text size changed in Settings is laid out now */
+    nc_refresh(); /* the playlists are read again (one may have been made, renamed or deleted meanwhile) */
     np_work(); /* the page is current when it reappears (fg still 0: a new colour tints the bar once, below) */
     /* the mode button's picture follows the play mode: stock sets it only in its own click handler, so a mode set on the Queue page (or elsewhere) is shown now */
     stock_np_mode_button(ctx);
@@ -1303,8 +1359,6 @@ static void np_start(void *win) {
         widget_on(art, EVT_AFTER_PAINT, np_on_art_paint, (void *)0);
     }
     m1_bind(win, "btn_queue", np_on_queue, (void *)0);
-    /* binds the engine to stock's rows (scroll_lrc) and the hidden np_lyrics pool: the idle lyrics page retargets it */
-    ly_start(win);
     if (np.irow && np.ihead) { /* the content's touch and fades */
         void *sc = np.iw[NI_SCROLL];
         widget_on(sc, EVT_POINTER_DOWN, np_on_info_touch, sc);
@@ -1327,6 +1381,8 @@ static void np_start(void *win) {
     np.barok = widget_on(win, EVT_WINDOW_TO_BG, np_on_background, win) &&
                widget_on(win, EVT_WINDOW_TO_FG, np_on_foreground, win);
     np_bar_apply(); /* the asset's tone until the cover's is known */
+    np.shadow = widget_lookup(win, "img_np_shadow", 1);
+    nc_start(win);
     np_work();
 }
 

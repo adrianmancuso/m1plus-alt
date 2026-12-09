@@ -81,18 +81,16 @@ static struct {
     pj_result_t sres[PJ_MAX];
     volatile unsigned char sthumb[PJ_MAX], sext[PJ_MAX];
     pf_parser_t *volatile prev;
-    /* Find Cover & Lyrics (docs/modules/onlineart.md; new fields go below). astate: PN_A_*; acode: the cover lookup's result; an: covers (written before astate leaves PN_A_COVERS); agen: moves with every step; athumb / aext as sthumb /
-     * sext; ares: iTunes' results first, then Deezer's (art: the picture the thumbnail is made from); asrc: PN_SRC_* of each; lstate: 0 not yet, 1 answered; lcode, ln (candidates, written before lstate is 1), lcand / lslot (the display order: slot of display index i; the text of slot s is PN_ART_DIR/l<s>.txt);
+    /* Find Cover (docs/modules/onlineart.md; new fields go below). astate: PN_A_*; acode: the cover lookup's result; an: covers (written before astate leaves PN_A_COVERS); agen: moves with every step; athumb / aext as sthumb /
+     * sext; ares: iTunes' results first, then Deezer's (art: the picture the thumbnail is made from); asrc: PN_SRC_* of each;
      * pkstate: 0 none, 1 running, 2 done, pkcode; pkmode: 0 fetch the larger picture only, 1 save it; fidx / fext: the cover whose larger picture is held as full.jpg|png (fidx + 1, 0 none; fext 1 jpg, 2 png);
      * the query and the pick's targets are copied here by the UI thread before the worker starts. */
-    volatile int astate, acode, an, lstate, lcode, ln, pkstate, pkcode, pkidx, pkmode, fidx, fext;
+    volatile int astate, acode, an, pkstate, pkcode, pkidx, pkmode, fidx, fext;
     volatile unsigned agen;
-    volatile unsigned char athumb[PN_ART_MAX], aext[PN_ART_MAX], asrc[PN_ART_MAX], lslot[PN_LYR_MAX];
+    volatile unsigned char athumb[PN_ART_MAX], aext[PN_ART_MAX], asrc[PN_ART_MAX];
     pj_result_t ares[PN_ART_MAX];
-    pn_lyr_t lcand[PN_LYR_MAX];
     char aq[3][PN_ART_Q], pkdir[PN_PATH];
-    unsigned adur, pkkey[2];
-    int amask; /* the parts the worker looks up: PN_PART_COVERS | PN_PART_LYRICS */
+    unsigned pkkey[2];
     /* Software Update (docs/modules/update.md; new fields go below). ustate: PN_U_*; ucode: the PN_* of a failure; ustage: what the last failure or the running job was (1 the check, 2 the download); ures: the check's verdict
      * (PN_U_CURRENT, PN_U_AVAILABLE, 0 none); umode: 0 the worker checks, 1 it downloads; utag: the release the check offered (held for the download). The state is written after the code and the tag. */
     volatile int ustate, ucode, ustage, ures, umode;
@@ -1315,7 +1313,7 @@ static unsigned pn_jwrite(char *d, unsigned size, unsigned nmemb, void *user) {
     return len;
 }
 
-/* The answer at url into buf (PN_JSON_CAP + 1 bytes), *got bytes of it. PN_OK also for one cut at the cap. A 404 or 410 is PN_GONE here (LRCLIB's "no such record"). */
+/* The answer at url into buf (PN_JSON_CAP + 1 bytes), *got bytes of it. PN_OK also for one cut at the cap. A 404 or 410 is PN_GONE here. */
 static int pn_fetch_json_once(const char *url, char *buf, unsigned *got, long *http_out, int timeout) {
     struct jx f;
     net_req_t r;
@@ -1338,7 +1336,7 @@ static int pn_fetch_json_raw(const char *url, char *buf, unsigned *got) {
     return pn_fetch_json_once(url, buf, got, (long *)0, 0);
 }
 
-/* The answer at url of a lookup service, one request, never repeated (a failure shows at once and the page's Try Again asks again). A busy answer (HTTP 503 or 429: LRCLIB under load answers uncached queries so) is
+/* The answer at url of a lookup service, one request, never repeated (a failure shows at once and the page's Try Again asks again). A busy answer (HTTP 503 or 429) is
  * PN_OVERLOAD. The other codes as pn_fetch_json_raw (a 404 is PN_GONE). */
 static int pn_fetch_json_api(const char *url, char *buf, unsigned *got) {
     long http = 0;
@@ -1627,7 +1625,7 @@ int pn_chart(int kind) {
     return g;
 }
 
-/* ---- Find Cover & Lyrics (patch/onlineart.c is the page; docs/modules/onlineart.md) */
+/* ---- Find Cover (patch/onlineart.c is the page; docs/modules/onlineart.md) */
 #define PN_ART_URL 1280 /* a request's address: three fields of 95 bytes, each at most three times as long encoded */
 
 static void pn_art_dir(void) {
@@ -1652,13 +1650,6 @@ static void pn_art_field(char *d, const char *s) {
     d[n] = 0;
 }
 
-static int pn_lyr_path(int slot, char *out, unsigned size) {
-    char name[24];
-    pc_fmt(name, sizeof name, "/l%d.txt", (unsigned)slot);
-    out[0] = 0;
-    return pn_cat(out, size, PN_ART_DIR) && pn_cat(out, size, name);
-}
-
 void pn_art_full_drop(void) {
     unlink(PN_ART_DIR "/full.jpg");
     unlink(PN_ART_DIR "/full.png");
@@ -1666,38 +1657,24 @@ void pn_art_full_drop(void) {
     pn.fidx = pn.fext = 0;
 }
 
-/* The files and results of the parts in mask (PN_PART_*). */
-static void pn_art_clean_parts(int mask) {
+/* The thumbnails, the larger picture and the results. */
+void pn_art_clean(void) {
     char path[PN_PATH];
     int i;
-    if (mask & PN_PART_COVERS) {
-        for (i = 0; i < PN_ART_MAX; ++i) {
-            if (pn_art_path(i, "jpg", path, sizeof path)) unlink(path);
-            if (pn_art_path(i, "png", path, sizeof path)) unlink(path);
-            if (pn_art_path(i, "src", path, sizeof path)) unlink(path);
-            pn.athumb[i] = pn.aext[i] = 0;
-        }
-        pn_art_full_drop();
-        pn.an = 0;
+    for (i = 0; i < PN_ART_MAX; ++i) {
+        if (pn_art_path(i, "jpg", path, sizeof path)) unlink(path);
+        if (pn_art_path(i, "png", path, sizeof path)) unlink(path);
+        if (pn_art_path(i, "src", path, sizeof path)) unlink(path);
+        pn.athumb[i] = pn.aext[i] = 0;
     }
-    if (mask & PN_PART_LYRICS) {
-        for (i = 0; i < PN_LYR_MAX; ++i)
-            if (pn_lyr_path(i, path, sizeof path)) unlink(path);
-        unlink(PN_ART_DIR "/lyrics.tmp");
-        pn.ln = 0;
-        pn.lstate = 0;
-    }
+    pn_art_full_drop();
+    pn.an = 0;
 }
-
-void pn_art_clean(void) { pn_art_clean_parts(PN_PART_COVERS | PN_PART_LYRICS); }
 
 int pn_art_state(void) { return pn.astate; }
 int pn_art_code(void) { return pn.acode; }
 int pn_art_count(void) { return pn.an; }
 unsigned pn_art_gen(void) { return pn.agen; }
-int pn_lyr_state(void) { return pn.lstate; }
-int pn_lyr_code(void) { return pn.lcode; }
-int pn_lyr_count(void) { return pn.ln; }
 const char *pn_art_name(int i) { return i >= 0 && i < pn.an ? pn.ares[i].name : ""; }
 const char *pn_art_artist(int i) { return i >= 0 && i < pn.an ? pn.ares[i].author : ""; }
 int pn_art_source(int i) { return i >= 0 && i < PN_ART_MAX ? pn.asrc[i] : 0; }
@@ -1709,14 +1686,6 @@ int pn_art_thumb_state(int i) { return i >= 0 && i < PN_ART_MAX ? pn.athumb[i] :
 int pn_art_thumb(int i, char *path, unsigned size) {
     if (i < 0 || i >= PN_ART_MAX || pn.athumb[i] != 1) return 0;
     return pn_art_path(i, pn.aext[i] == 2 ? "png" : "jpg", path, size);
-}
-
-const pn_lyr_t *pn_lyr_get(int i) { return i >= 0 && i < pn.ln ? &pn.lcand[pn.lslot[i]] : (const pn_lyr_t *)0; }
-
-char *pn_lyr_text(int i, unsigned *n) {
-    char path[PN_PATH];
-    if (i < 0 || i >= pn.ln || !pn_lyr_path(pn.lslot[i], path, sizeof path)) return (char *)0;
-    return m1_read_file(path, PN_LRC_CAP, n);
 }
 
 int pn_art_full_path(int i, char *path, unsigned size) {
@@ -1818,137 +1787,20 @@ static void pn_art_thumb_get(int i) {
     ++pn.agen;
 }
 
-/* Lyrics candidates: every LRCLIB record that has lyrics, its text in PN_ART_DIR/l<slot>.txt (slots in arrival order, written atomically) and its fields in pn.lcand[slot]. A record equal to one held (the same
- * fields and kind: api/search repeats what api/get gave) is skipped. *ctx counts the texts that could not be written. */
-_Static_assert(sizeof(((pn_lyr_t *)0)->title) == PJ_NAME && sizeof(((pn_lyr_t *)0)->artist) == PJ_AUTHOR &&
-                   sizeof(((pn_lyr_t *)0)->album) == PJ_NAME,
-               "pn_lyr_t holds a pj_lrc_t's strings");
-
-static int pn_lyr_add(void *ctx, const pj_lrc_t *r, const char *text) {
-    char path[PN_PATH];
-    unsigned n = strlen(text);
-    int i, slot = pn.ln;
-    if (slot >= PN_LYR_MAX) return 0;
-    for (i = 0; i < slot; ++i) {
-        const pn_lyr_t *c = &pn.lcand[i];
-        if (c->secs == r->secs && c->synced == r->synced && !strcmp(c->title, r->title) &&
-            !strcmp(c->artist, r->artist) && !strcmp(c->album, r->album))
-            return 1;
-    }
-    pn_art_dir();
-    if (!pn_lyr_path(slot, path, sizeof path) || !m1_save(path, PN_ART_DIR "/lyrics.tmp", 0644, text, n)) {
-        ++*(int *)ctx;
-        return 1;
-    }
-    memcpy(pn.lcand[slot].title, r->title, sizeof r->title);
-    memcpy(pn.lcand[slot].artist, r->artist, sizeof r->artist);
-    memcpy(pn.lcand[slot].album, r->album, sizeof r->album);
-    pn.lcand[slot].secs = r->secs, pn.lcand[slot].synced = r->synced;
-    ++pn.ln;
-    return 1;
-}
-
-/* How far a candidate's length is from the track's (unknown lengths last once the track's is known; all equal when it is not). */
-static unsigned pn_lyr_dist(const pn_lyr_t *c) {
-    if (!pn.adur) return 0;
-    if (!c->secs) return 0x7fffffffu;
-    return c->secs > pn.adur ? c->secs - pn.adur : pn.adur - c->secs;
-}
-
-/* The display order: the first nex candidates (api/get's exact match) stay first, the rest by the closeness of their length to the track's, a synced one before a plain one among equals, otherwise in arrival order. */
-static void pn_lyr_order(int nex) {
-    int i, j, n = pn.ln;
-    unsigned char ord[PN_LYR_MAX];
-    for (i = 0; i < n; ++i) ord[i] = (unsigned char)i;
-    for (i = nex + 1; i < n; ++i) {
-        unsigned char s = ord[i];
-        unsigned ds = pn_lyr_dist(&pn.lcand[s]);
-        for (j = i; j > nex; --j) {
-            unsigned dp = pn_lyr_dist(&pn.lcand[ord[j - 1]]);
-            if (!(ds < dp || (ds == dp && pn.lcand[s].synced && !pn.lcand[ord[j - 1]].synced))) break;
-            ord[j] = ord[j - 1];
-        }
-        ord[j] = s;
-    }
-    for (i = 0; i < n; ++i) pn.lslot[i] = ord[i];
-}
-
-/* LRCLIB's records for the track: api/get (the artist, title, album and length: the exact match) and api/search (the title and artist) as candidates. Sets lcode and the candidates. buf: the answer's buffer. */
-static void pn_lyrics(char *buf) {
-    char *url = calloc(PN_ART_URL, 1), *a = calloc(2 * (PN_LRC_CAP + 1), 1);
-    unsigned got = 0;
-    int code = PN_MEM, code2 = PN_OK, nex = 0, fail = 0;
-    pn.ln = 0;
-    if (!url || !a) goto out;
-    url[0] = 0;
-    if (pn_cat(url, PN_ART_URL, PN_ART_LRCLIB "get?track_name=") && pn_urlenc(url, PN_ART_URL, pn.aq[2]) &&
-        pn_cat(url, PN_ART_URL, "&artist_name=") && pn_urlenc(url, PN_ART_URL, pn.aq[0]) &&
-        (!pn.aq[1][0] || (pn_cat(url, PN_ART_URL, "&album_name=") && pn_urlenc(url, PN_ART_URL, pn.aq[1])))) {
-        if (pn.adur) {
-            char num[24];
-            pc_fmt(num, sizeof num, "&duration=%d", pn.adur);
-            pn_cat(url, PN_ART_URL, num);
-        }
-        code = pn_fetch_json_api(url, buf, &got);
-        if (code == PN_OK) pj_lrc_each(buf, got, PN_LRC_CAP, a, a + PN_LRC_CAP + 1, pn_lyr_add, &fail);
-    }
-    nex = pn.ln;
-    if (!pn.cancel &&
-        (code == PN_OK || code == PN_GONE || code == PN_HTTP)) { /* (a busy get is PN_OVERLOAD at once: no search) */
-        url[0] = 0;
-        if (pn_cat(url, PN_ART_URL, PN_ART_LRCLIB "search?track_name=") && pn_urlenc(url, PN_ART_URL, pn.aq[2]) &&
-            pn_cat(url, PN_ART_URL, "&artist_name=") && pn_urlenc(url, PN_ART_URL, pn.aq[0])) {
-            code2 = pn_fetch_json_api(url, buf, &got);
-            if (code2 == PN_OK) pj_lrc_each(buf, got, PN_LRC_CAP, a, a + PN_LRC_CAP + 1, pn_lyr_add, &fail);
-        } else
-            code2 = PN_MEM;
-        if (!pn.ln) code = code2;
-    }
-    if (pn.cancel)
-        code = PN_CANCELLED;
-    else if (pn.ln)
-        code = PN_OK;
-    else if (fail)
-        code = PN_STORAGE;
-    else if (code == PN_OK || code == PN_GONE)
-        code = PN_NOLYRICS; /* answered, and no record has any */
-    if (code == PN_OK) pn_lyr_order(nex);
-out:
-    free(url);
-    free(a);
-    if (code != PN_OK) pn.ln = 0;
-    pn.lcode = code;
-    __sync_synchronize();
-    pn.lstate = 1;
-    ++pn.agen;
-}
-
 static void *pn_amain(void *arg) {
     char *buf = calloc(PN_JSON_CAP + 1, 1);
     int code = PN_MEM, i;
     (void)arg;
-    if (pn.amask & PN_PART_COVERS) {
-        if (buf) code = pn_art_covers(buf);
-        pn.acode = code;
-        __sync_synchronize();
-        pn.astate = code == PN_OK && pn.an > 0 ? PN_A_THUMBS : PN_A_DONE;
-        ++pn.agen;
-        pn_bump();
-        for (i = 0; code == PN_OK && i < pn.an && !pn.cancel; ++i) pn_art_thumb_get(i);
-        __sync_synchronize();
-        pn.astate = PN_A_DONE;
-        ++pn.agen;
-    }
-    if (pn.amask & PN_PART_LYRICS) {
-        if (buf && !pn.cancel)
-            pn_lyrics(buf);
-        else {
-            pn.ln = 0, pn.lcode = pn.cancel ? PN_CANCELLED : PN_MEM;
-            __sync_synchronize();
-            pn.lstate = 1;
-            ++pn.agen;
-        }
-    }
+    if (buf) code = pn_art_covers(buf);
+    pn.acode = code;
+    __sync_synchronize();
+    pn.astate = code == PN_OK && pn.an > 0 ? PN_A_THUMBS : PN_A_DONE;
+    ++pn.agen;
+    pn_bump();
+    for (i = 0; code == PN_OK && i < pn.an && !pn.cancel; ++i) pn_art_thumb_get(i);
+    __sync_synchronize();
+    pn.astate = PN_A_DONE;
+    ++pn.agen;
     free(buf);
     pn.stopped = pn.cancel;
     pn.kind = 0;
@@ -1957,35 +1809,26 @@ static void *pn_amain(void *arg) {
     return (void *)0;
 }
 
-/* The worker for the parts in mask, with the query already in pn.aq / pn.adur. */
-static int pn_art_run(int mask) {
+/* The worker, with the query already in pn.aq. */
+static int pn_art_run(void) {
     int g = pn_guard();
     if (g) return g;
     pn_art_dir();
-    pn_art_clean_parts(mask);
-    pn.amask = mask;
-    if (mask & PN_PART_COVERS) pn.acode = PN_OK, pn.astate = PN_A_COVERS;
-    if (mask & PN_PART_LYRICS) pn.lcode = PN_OK;
+    pn_art_clean();
+    pn.acode = PN_OK, pn.astate = PN_A_COVERS;
     pn.pkstate = 0;
     ++pn.agen;
     g = pn_spawn(pn_amain, PN_KIND_ART);
-    if (g && (mask & PN_PART_COVERS)) pn.astate = PN_A_IDLE;
+    if (g) pn.astate = PN_A_IDLE;
     return g;
 }
 
-int pn_art(const char *artist, const char *album, const char *title, unsigned seconds) {
+int pn_art(const char *artist, const char *album, const char *title) {
     if (pn.busy) return PN_BUSY;
     pn_art_field(pn.aq[0], artist ? artist : "");
     pn_art_field(pn.aq[1], album ? album : "");
     pn_art_field(pn.aq[2], title ? title : "");
-    pn.adur = seconds;
-    return pn_art_run(PN_PART_COVERS | PN_PART_LYRICS);
-}
-
-int pn_art_again(int part) {
-    if (pn.busy) return PN_BUSY;
-    if (part != PN_PART_COVERS && part != PN_PART_LYRICS) return PN_MEM;
-    return pn_art_run(part);
+    return pn_art_run();
 }
 
 /* The name the folder's picture gets: the first of folder.jpg, folder.jpeg, cover.jpg and cover.jpeg that is there (stock's Now Playing takes the first image it finds in that order, so the new one replaces it), else cover.jpg. */
@@ -2093,18 +1936,6 @@ int pn_art_fetch(int i) { return pn_pick_spawn(i, 0, (const char *)0, 0, 0); }
 int pn_art_pick(int i, const char *dir, unsigned key0, unsigned key1) {
     if (!key0 && !key1) return PN_NOFEED;
     return pn_pick_spawn(i, 1, dir, key0, key1);
-}
-
-int pn_lyr_save(int i, const char *path) {
-    unsigned n = 0;
-    char tmp[PN_PATH];
-    char *data = pn_lyr_text(i, &n);
-    int ok;
-    tmp[0] = 0;
-    ok = data && pn_cat(tmp, sizeof tmp, path) && pn_cat(tmp, sizeof tmp, ".tmp") && m1_card_mounted() &&
-         m1_save(path, tmp, 0644, data, n);
-    free(data);
-    return ok;
 }
 
 /* ---- Preview */

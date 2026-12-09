@@ -258,41 +258,53 @@
  * (@0x5edfc4) writes it from taglib_tag_year. There is no duration column (time / time_end are CUE offsets, 0 for ordinary files,
  * @0x5edb88): the page's total comes from the durations table (patch/durations.c). CLASSINFO_ALL_SONGS: the byte loadAlbumdetailList sets in the browsing record for the stock
  * All songs row (0xff01, @0x4eebec).
- * Geometry in the window (320 wide, the lines centred on x 160): the cover AH_ART square at (AH_ART_X, AH_ART_Y) with its four AH_CORNER px
- * corners cut; the title, artist and "year . N tracks" lines centred in AH_TEXT_W; the round Shuffle (AH_SHUF_W) and the Play
- * pill (AH_PLAY_W) centred as a pair; the track rows follow at AH_HDR_H. The list starts at the window's top (the glass controls
- * sit over it), so the header's first rows are padding.
+ * Geometry in the window (320 wide), the compact header: the cover AH_ART square at (AH_ART_X, AH_ART_Y) with its four AH_CORNER px
+ * corners cut; at its right, from AH_TEXT_X (12 px after it) and AH_TEXT_W wide (to the scroll bar), the title, the artist, the record
+ * label (AH_LABEL_Y, in the accent) and "year . N tracks . M min" left-aligned (with no label the count line takes the label's place);
+ * under the cover the round Shuffle (AH_SHUF_W) and the Play pill (AH_PLAY_W) centred as a pair; the track rows follow at AH_HDR_H. The
+ * list starts at the window's top (the glass controls sit over it), so the header's first rows are padding.
  */
 #define REC_YEAR 0x30
 #define CLASSINFO_ALL_SONGS 8
-#define AH_ART 160
-#define AH_ART_X 80
-#define AH_ART_Y 50
+#define AH_ART 96
+#define AH_ART_X 16
+#define AH_ART_Y 56             /* 6 px under the glass controls' 50 */
 #define AH_CORNER 10
-#define AH_TEXT_X 17
-#define AH_TEXT_W 286
-/* vertical rhythm (tools/ah_ink.py, measured ink): cover bottom -> title capitals 16, title baseline -> artist capitals 9,
- * artist baseline -> year digits 9, year baseline -> pill top 16; the label rects are their font size high */
-#define AH_TITLE_Y 224
+#define AH_TEXT_X 124           /* AH_ART_X + AH_ART + 12 */
+#define AH_TEXT_W 182           /* to x 306, before the scroll bar strip (the scroll_view is 310 wide) */
+/* the four lines, their font size high, stacked in the cover's band (62 .. 143 of 56 .. 152) */
+#define AH_TITLE_Y 62
 #define AH_TITLE_H 22
-#define AH_ARTIST_Y 247
+#define AH_ARTIST_Y 86
 #define AH_ARTIST_H 18
-#define AH_META_Y 267
+#define AH_LABEL_Y 108
+#define AH_LABEL_H 15
+#define AH_META_Y 128
 #define AH_META_H 15
-#define AH_BTN_Y 292
+#define AH_HEARD_Y 146          /* the heard line under the count (with a label line; without, at AH_META_Y) */
+#define AH_HEARD_H 14
+#define AH_BTN_Y 164            /* AH_ART_Y + AH_ART + 12 */
 #define AH_BTN_H 44
 #define AH_SHUF_X 42
 #define AH_SHUF_W 44
 #define AH_DISC 40              /* the Shuffle disc as drawn (ah_shuffle*.png), centred in its AH_SHUF_W x AH_BTN_H touch rectangle */
 #define AH_PLAY_X 96            /* AH_SHUF_X + (AH_SHUF_W + AH_DISC) / 2 + 12 (the drawn gap): the pill's touch rectangle starts where it is drawn (a playlist's page uses AH_SHUF_X / AH_PLAY_X too) */
 #define AH_PLAY_W 180
+#define AH_PLAY_SOLO_X 70       /* (320 - AH_PLAY_W) / 2: the Play pill alone, centred, while the Shuffle buttons are hidden (Settings > Playback Settings > Shuffle Buttons) */
 #define AH_PILL_H 40            /* the pill as drawn (ah_pill*.png), centred in its AH_BTN_H touch rectangle */
+/* The Favourite Albums star (btn_fav, an AH_SHUF_W disc button; patch/favalbums.c) at the row's right on a library album's page: Shuffle, Play and the star
+ * 12 px apart with 18 px margins; with Shuffle hidden, Play and the star centred as a pair. The asset keeps the row above (the star hidden); the payload moves them. */
+#define AH_FAV_SHUF_X 16
+#define AH_FAV_PLAY_X 70
+#define AH_FAV_X 260
+#define AH_FAV_SOLO_PLAY_X 44
+#define AH_FAV_SOLO_X 234
 /* The pill's glyph and text: the AH_PILL_GLYPH px glyph, AH_PILL_GAP px, then the measured text, centred as a pair in the pill. */
 #define AH_PILL_GLYPH 16
 #define AH_PILL_GAP 8
-/* The header ends 12 px under the Play pill (drawn y 294..334, the touch rectangle AH_BTN_Y 292 + 44 is 2 px taller): the first track row
+/* The header ends 12 px under the Play pill (drawn y 166..206, the touch rectangle AH_BTN_Y 164 + 44 is 2 px taller): the first track row
  * starts there. A playlist's and the Daily Mix page keep the same 12 px gap under their pills. */
-#define AH_HDR_H 346
+#define AH_HDR_H 218
 /* Now Playing opens like a track tap (pod_open_player, patch/songops.c): the widget name field the stock pop loop compares
  * (@0x525920 lw a0, 0x10(top)), and at most POP_MAX pages popped. */
 #define WIDGET_NAME 0x10
@@ -300,13 +312,13 @@
 #define POP_MAX 16
 /* The cover tint (the album page, the Podcasts Show level; tools/mod_icons.py ah_tint): the window colour is the cover's tone (m1_tone,
  * the constants of Now Playing's) under a black gradient image, ah_tint.png (a window sized child of the page window, first,
- * insensitive), whose alpha runs from AH_TINT_A_TOP on window row 0 to AH_TINT_A_BOT on row AH_TINT_ROWS - 1 (the end of
- * the header: AH_HDR_H) and stays there below (200: the deep tint, 78 % dark), so the transparent track rows and the scroll bar
+ * insensitive), whose alpha runs from AH_TINT_A_TOP on window row 0 to AH_TINT_A_BOT on row AH_TINT_ROWS - 1 (the stock
+ * header's end; the compact album header ends earlier, AH_HDR_H, and its first rows sit on the ramp's end) and stays there below (200: the deep tint, 78 % dark), so the transparent track rows and the scroll bar
  * strip show a deep version of the cover colour. AH_WIN_H: the window's height. */
 #define AH_WIN_H 450
 #define AH_TINT_A_TOP 64
 #define AH_TINT_A_BOT 200
-#define AH_TINT_ROWS 346        /* AH_HDR_H: the ramp ends with the header */
+#define AH_TINT_ROWS 346        /* the stock album header's height (the Podcasts Show level's ramp too) */
 /* The tone cache (patch/common.c): entries of {key, tone, stamp}, 12 bytes each. The album page names its album as the stock
  * header does: classinfo + 0xd the title, the artist at +0x10d (+0x20d when g_class_type is 0xff14, @0x524b00). */
 #define TONE_CACHE_N 64
@@ -315,7 +327,7 @@
 #define CLASSINFO_ARTIST_14 0x20d
 #define CLASS_14 0xff14
 /* Our album page (patch/albumpage.c, docs/modules/album-page.md; ui/m1plus_album.bin, tools/pod_ui.py build_album_page, which reads this file and must equal it): the
- * header numbers (AH_*: the cover at (AH_ART_X, AH_ART_Y) with AH_CORNER px corners, the lines at AH_TITLE_Y / AH_ARTIST_Y / AH_META_Y, the Shuffle disc and the Play pill at
+ * header numbers (AH_*: the cover at (AH_ART_X, AH_ART_Y) with AH_CORNER px corners, the lines at AH_TITLE_Y / AH_ARTIST_Y / AH_LABEL_Y / AH_META_Y, the Shuffle disc and the Play pill at
  * AH_BTN_Y, the rows from AH_HDR_H) in a list that is the whole window (AH_WIN_H, the glass controls float over it). A row is LIST_ROW_H high: the track's number (right aligned in
  * ROW_NUM_W, ROW_NUM_W3 from 100) from x AB_NUM_X, the title AB_NUM_GAP after it to AB_TEXT_END, both in a AB_TEXT_H high line AB_TEXT_Y down the row; the press fill and the 1 px
  * hairline are translucent white over the tint (AB_PRESS, AB_HAIR) across AB_ROW_W (the list less its scroll bar). The select mode's glass buttons (the all / none toggle at
@@ -424,6 +436,7 @@
 #define GRID_R 8                /* the covers' corner radius (the Albums grid and the Recently Played shelf), blended into the black behind them (patch/grid.c) */
 #define GRID_TITLE_GAP 4
 #define GRID_TITLE_H 22         /* the album, the grid title style (18 px white) */
+#define GRID_TITLE_LINE 20      /* the Albums and Playlists grids wrap the album to a second line this far under the first (patch/grid.c) */
 #define GRID_SUB_H 20           /* the artist, directly under it (15 px #AAAAAA) */
 #define GRID_VIEW_H 400
 #define GRID_TILES 12           /* the ring: the cells in view, the next rows in the scroll direction, a little history behind */
@@ -537,6 +550,31 @@
 #define NP_SCRIM_H 324
 #define NP_SCRIM_ALPHA 128
 #define NP_SCRIM_EDGE 36
+/* Now Playing's playlist chips (patch/npchips.c; tools/mod_nowplaying.py CHIP_* and chip_layout are the model, equal to these): while the row applies the cover is NC_ART px at
+ * x NC_ART_X (its shadow NC_SHADOW_PAD px larger on each side). Up to NC_N chips flow from x NC_X0, each NC_PAD px of padding a side, NC_GAP apart, NC_MIN..NC_MAX px wide (and
+ * at least NC_ADD_W), then the "+" chip, NC_ADD_W px, ending by NC_X1; the chips are NC_H px high, their pills NC_PILL_H. The pill's colours (color_t, 0xAABBGGRR): checked
+ * NC_ON_BG with NC_ON_INK text, else NC_OFF_BG with NC_INK. NC_NAME: the bytes of a name looked at. */
+#define NC_ART 216
+#define NC_ART_X 52
+#define NC_SHADOW_PAD 24
+#define NC_N 3
+#define NC_X0 28
+#define NC_X1 292
+#define NC_PAD 12
+#define NC_GAP 8
+#define NC_MIN 60
+#define NC_MAX 140
+#define NC_ADD_W 44
+#define NC_H 44
+#define NC_PILL_H 30
+#define NC_ON_BG 0xffffffffu
+#define NC_ON_INK 0xff111111u
+#define NC_OFF_BG 0x2effffffu
+#define NC_INK 0xffffffffu
+#define NC_NAME 64
+/* The Love pill (patch/npchips.c, docs/modules/love.md): while love_state offers the playing track's album it leads the row at NC_X0, NC_LOVE_W px wide, and the chips
+ * follow it NC_GAP on; a 16 px heart then "Love" centred in the pill, NC_OFF_BG with NC_INK (done: NC_ON_BG, NC_ON_INK and the filled heart). */
+#define NC_LOVE_W 96
 /* The status bar follows the page (EXPERIMENTAL, np_bar_*): the window events of the page (widget_on on the window:
  * window_manager_default_open_window dispatches 0x12c to the window a new non-keyboard, non-overlay window covers and 0x12d
  * to the one it uncovers, @0x69182c / @0x691b3c), the stock black, and the largest weighted square sum (2126 r^2 + 7152 g^2
@@ -550,85 +588,11 @@
 #define EVT_WINDOW_CLOSE 0x12e /* the window manager's close event, before the window is destroyed (the pull-down binds stock's 0x4750ec to it at 0x475f94) */
 #define NP_BAR_STOCK 0xff000000u
 #define NP_BAR_LUM_MAX 119000000u
-/* The lyrics page (patch/lyrics.c, docs/modules/lyrics.md). The view np_lyrics is LY_W x LY_VIEW_H (tools/mod_nowplaying.py LYR_*: the stock list's rectangle);
- * the current line's top is LY_ANCHOR (0.35 of the view) down it. The text is LY_FONT px, left aligned, in a label LY_W wide (the page's 28 px margin each side). A text row is LY_LINE_H px (the font plus the style's `spacer`, tools/mod_nowplaying.py LYR_SPACER: AWTK's own row pitch inside a wrapped label), a line has 1..LY_LINES_MAX of them (a wrapped line) and LY_GAP below. A line of only Latin, Greek and Cyrillic takes the bold face (font file lyrics.ttf), any other line the default font (AWTK has no per-glyph fallback).
- * The labels are a pool of LY_POOL (slot = line % LY_POOL; a view touches at most 6 lines of the smallest pitch, 9 with the one above and below). Lines are read from the stock rows
- * (at most LY_MAX; each row's int property "lrc_time" and its text, LY_BUF bytes). A move of the anchored line is a damped spring of LY_SPRING_MS per line (a table of 65 entries, overshoot cut at LY_OVERSHOOT_MAX px), each line starting LY_DELAY_MS
- * (shrinking 20/21 a line) after the one before, in LY_FRAME_MS steps; a move over LY_SNAP_LINES lines jumps. The window of lines laid out round the anchor is LY_POOL, those
- * further than LY_OFF_MAX px are not measured (4 x LY_VIEW_H, the most an offset can be, ly_move: a move of LY_SNAP_LINES lines of LY_LINES_MAX rows is 929 px, and a line that was on the screen has to stay laid out until its spring has taken it out). Touch: a vertical drag over LY_TAP_PX scrolls, LY_IDLE_MS after the last touch the lines come back, a tap under LY_TAP_PX (not within
- * LY_COAST_MS of a started move) seeks (seek_time) and the tick leaves the lines alone for LY_HOLD_MS. Opacity table 1.0 / 0.45 / 0.32 / 0.24 / 0.18, times an edge factor over the last LY_FADE px at the top and bottom of the view. LY_FIT_W (LY_W less the style's 2 px margins each side) is what a one-row line may measure, LY_ROW_W (one less: stock's wrap check adds 1 px) what a row of a broken line may (ly_break). A line past LY_LINES_MAX rows is cut and ends in LY_MARK (U+2026). An anchored line of more than three rows sits higher (ly_anchor): the next line's first row ends LY_ANCHOR_ROOM px above the view's bottom, the line's top not above LY_ANCHOR_MIN. get_playtime is the stock call the lyric timers compare "lrc_time" with (0x5385e0). */
-#define LY_W 264
-#define LY_VIEW_H 244
-#define LY_ANCHOR 85
-#define LY_FONT 30
-#define LY_LINE_H 34
-#define LY_GAP 12
-#define LY_FADE 56
-#define LY_BROWSE_OP 153
-#define LY_LINES_MAX 6
-#define LY_ANCHOR_MIN 20
-#define LY_ANCHOR_ROOM 8
-#define LY_MARK "\xe2\x80\xa6"
-#define LY_POOL 20
-#define LY_MAX 400
-#define LY_BUF 256
-#define LY_FRAME_MS 40
-#define LY_SPRING_MS 640
-#define LY_OVERSHOOT_MAX 6
-#define LY_DELAY_MS 50
-#define LY_SNAP_LINES 4
-#define LY_OFF_MAX 976
-/* The idle lyrics page (patch/idlelyrics.c, docs/modules/idlelyrics.md; tools/pod_ui.py build_idlelyrics_page reads these): a fullscreen 320 x 480 window (no status bar). Header IL_HEAD_H high: the cover IL_ART px at
- * (IL_ART_X, IL_ART_Y) with IL_ART_R px corners (the mini bar's mb_art_* machinery at another size), the title (IL_TITLE_PX) and the artist (IL_ARTIST_PX) IL_TEXT_W wide from IL_TEXT_X, centred on the cover
- * with a 23 px line pitch (a size up from the mini bar's 17 / 16 px at 21). The lyrics view np-lyrics-like: IL_BOX_X, IL_BOX_Y, LY_W x IL_BOX_H (the engine's anchor is 0.35 of it, ly_retarget); the hint IL_HINT_PX px
- * when there are no lyrics. IL_TICK_MS: the page timer; IL_FIRST_MS: its first tick. */
-#define IL_W 320
-#define IL_H 480
-#define IL_HEAD_H 88
-#define IL_ART 56
-#define IL_ART_R 8
-#define IL_ART_X 28
-#define IL_ART_Y 20
-#define IL_TEXT_X 96
-#define IL_TEXT_W 196
-#define IL_TITLE_Y 25
-#define IL_TITLE_H 24
-#define IL_TITLE_PX 19
-#define IL_ARTIST_Y 49
-#define IL_ARTIST_H 22
-#define IL_ARTIST_PX 17
-#define IL_BOX_X 28
-#define IL_BOX_Y 96
-#define IL_BOX_H 372
-#define IL_HINT_PX 20
-#define IL_TICK_MS 500
-#define IL_FIRST_MS 50
-#define LY_IDLE_MS 3000
-#define NP_IDLE_TICKS 20 /* stock's idle countdown start (NP_IDLE_COUNT): 20 ticks of 500 ms */
-#define LY_TAP_PX 10
-#define LY_COAST_MS 200
-#define LY_HOLD_MS 1000
-#define LY_FIT_W 260
-#define LY_ROW_W 259
-#define LY_MISS_MAX 20
 /* The window "stage" from which a widget's style can be resolved: window_base_on_event's EVT_WINDOW_WILL_OPEN (0x12a) stores 2 (@0x676bb8, @0x676bc8), loads the
- * window's own theme (styles/playing_page.bin, where np_lyric_style lives) and resolves every widget's style (widget_update_style_recursive @0x676bd4). Stock
- * dispatches that event from an idle, so after playing_page_init (our np_start) has returned. widget_use_style resolves the new style only in an opened window
+ * window's own theme and resolves every widget's style (widget_update_style_recursive @0x676bd4). Stock
+ * dispatches that event from an idle, so after a page's init has returned. widget_use_style resolves the new style only in an opened window
  * (stage 3 or 5, @0x66aac0); before that and during the open animation it only marks the widget, and widget_measure_text measures in the old style. */
 #define WINDOW_STAGE_CREATED 2
-/* The interlude dots (docs/modules/lyrics.md, stage 4): LY_DOT px white circles (the image np_dot), LY_DOT_PITCH apart from x LY_DOT_X, centred on the anchor row (LY_DOT_PAD = LY_LINE_H + LY_GAP: the lines sit
- * that far below while they show) for a gap before the first line of at least LY_DOT_MIN_S seconds. Dot k fills from LY_DOT_DIM (0.25) to 255 as the k-th third of the gap (less its last fade) passes, the group breathes
- * between 255 and LY_DOT_BREATH_MIN every LY_DOT_BREATH_MS, and fades out over the last LY_DOT_FADE_MS. One LY_DOT_MS timer exists while they show and the player plays. */
-#define LY_DOT 10
-#define LY_DOT_PITCH 18
-#define LY_DOT_X 2
-#define LY_DOT_PAD 46
-#define LY_DOT_MIN_S 4
-#define LY_DOT_MS 80
-#define LY_DOT_DIM 64
-#define LY_DOT_FADE_MS 500
-#define LY_DOT_BREATH_MS 2400
-#define LY_DOT_BREATH_MIN 160
 
 /* ---------------------------------------------------------------------------
  * The mini player bar on the Home instance of the menu (patch/minibar.c, docs/modules/minibar.md; the widgets are in
@@ -663,6 +627,7 @@
 #define MB_PLAY_X 194
 #define MB_NEXT_X 245
 #define MB_BTN_W 48
+#define MB_LOVE_W 80 /* the Love pill (docs/modules/love.md): pod_mb_love at (MB_TEXT_X, MB_ARTIST_Y), MB_LOVE_W x (MB_H - MB_ARTIST_Y), in the artist line's place */
 /* The lock screen's mini player layout (patch/lockscreen.c, tools/mod_lockscreen.py MINI, docs/modules/lockscreen.md): the stock card re-laid as the Home bar's numbers
  * above (MB_W x MB_H card with the mb_glass image, the MB_ART cover at MB_ART_X / MB_ART_Y, title and artist at MB_TEXT_X, play and next at MB_PLAY_X / MB_NEXT_X), at
  * LK_MINI_X / LK_MINI_Y in the 320 x 480 window (10 px over the swipe hint); title and artist LK_TITLE_PX / LK_ARTIST_PX px, the artist colour LK_ARTIST_RGB. */
@@ -746,6 +711,11 @@
 #define RC_TICK_MS 30
 #define RC_TAP_PX 10
 #define RC_RESOLVE_MS 5000   /* the menu's to-foreground resolves an album's cover key (loads the stock album list) only this long after the menu opened */
+/* Favourite Albums (patch/favalbums.c, docs/modules/favalbums.md): FA_MAX albums the file keeps (the newest first), FA_STR bytes per name (NUL
+ * included), FA_FILE_MAX the most bytes read (every line at its longest) */
+#define FA_MAX 500
+#define FA_STR 128
+#define FA_FILE_MAX (FA_MAX * 2 * FA_STR)
 
 /* Scrobbling (patch/scrobble.c, docs/modules/scrobble.md): a listen is LISTEN_MAX_S heard, or half the length, of a track longer than LISTEN_MIN_S (q2-pod's play counts, Last.fm's rule) */
 #define SC_MIN_S 30
@@ -796,6 +766,8 @@
 #define SC_DOWN_Y 0x9c
 #define SC_PRESSED 0xa0         /* bytes: pressed (set by DOWN, @0x61083c) and dragged (set by the first MOVE past the threshold, @0x610c34) */
 #define SC_DRAGGED 0xa1
+#define SC_SAVE_X 0xac          /* scroll_view_t xoffset_save, yoffset_save: DOWN stores the offsets (@0x610878, @0x610890); a dragged MOVE scrolls to save - (e - down) (@0x610b48, @0x610b80) */
+#define SC_SAVE_Y 0xb0
 #define SC_WA 0xe8              /* the running scroll animator (scroll_view_scroll_to @0x610548); cleared by the end handler 0x6101b8 (@0x610208) */
 #define SC_AN_STATE 0x28        /* widget_animator_t: state, 1 = running (widget_animator_start @0x673114) */
 #define SC_AN_WIDGET 0x04       /* the widget it animates (widget_animator_stop reads it @0x673258) */
@@ -819,14 +791,13 @@
 /* Now Playing's More dialog (patch/playmore.c, docs/modules/playmore.md): ui/dialog/playmore_dialog.bin is a 320 px wide
  * sheet pinned at y 130 (the stock init, @0x479d10, and its to-background handler @0x4789f0) holding list_view playmore_listview >
  * scroll_view playmore_scrollview (310 px, the scroll bar scroll_bar_m beside it, 10 px) > list_item rows, PM_ROW_H (50, the
- * list_view's item_height) high each; the asset adds the hidden rows pod_more, pod_back, pod_tape, pod_vinyl, pod_goep, pod_art, pod_sleep, pod_mode, pod_lyr and pod_vu. The payload shows PM_PAGE_N rows (page 1),
- * PM_PAGE2_N (page 2) or PM_PAGE_MODE_N (the Display Mode page) at a time and puts the sheet, as high as they are, on the bottom of the 480 px screen (the stock 130 + 350 ends there too). */
+ * list_view's item_height) high each; the asset adds the hidden rows pod_more, pod_back, pod_goep, pod_art and pod_sleep. The payload shows PM_PAGE_N rows (page 1),
+ * or PM_PAGE2_N (page 2) at a time and puts the sheet, as high as they are, on the bottom of the 480 px screen (the stock 130 + 350 ends there too). */
 #define PM_ROW_H 50
-#define PM_PAGE_N 5               /* page 1's rows (Look up album, Look up artist, Add to playlist, Display Mode, More; the asset's pod_goep, Go to Podcasts, is the episode's first row): the sheet is that high (PM_ROW_H x) */
+#define PM_PAGE_N 4               /* page 1's rows (Look up album, Look up artist, Add to playlist, More; the asset's pod_goep, Go to Podcasts, is the episode's first row): the sheet is that high (PM_ROW_H x) */
 #define PM_PAGE_EP_N 2            /* page 1 of a podcast episode (Go to Podcasts, More) */
-#define PM_PAGE_BOOK_N 2          /* page 1 of an audiobook part (Display Mode, More) */
-#define PM_PAGE2_N 6              /* page 2's rows (the back header, Speed, Sleep Timer, A-B repeat, Find Cover & Lyrics, Delete) */
-#define PM_PAGE_MODE_N 5          /* the Display Mode page's rows (the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode) */
+#define PM_PAGE_BOOK_N 1          /* page 1 of an audiobook part (More) */
+#define PM_PAGE2_N 6              /* page 2's rows (the back header, Speed, Sleep Timer, A-B repeat, Find Cover, Delete) */
 #define PM_PAGE_MAX 6             /* the tallest page's rows */
 #define PM_SCREEN_H 480
 #define PM_DIALOG_W 320
@@ -921,6 +892,7 @@
 #define SG_PILL_W 129
 #define SG_PILL_X0 10
 #define SG_PILL_X1 149
+#define SG_PILL_SOLO_W 268      /* SG_PILL_X1 + SG_PILL_W - SG_PILL_X0: the Play pill alone across both places while the Shuffle buttons are hidden */
 #define AL_PLAY_X 10             /* an artist's albums page (patch/albums.c): Play x 10 .. 155 and Shuffle x 165 .. 310, both 145 wide with a 10 px gap (the Songs page's select-bar pills' width; the Songs page's own pills keep SG_PILL_W / SG_PILL_X0 / SG_PILL_X1) */
 #define AL_PLAY_W 145
 #define AL_SHUFFLE_X 165
@@ -937,6 +909,11 @@
 #define AL_LB_PITCH 22           /* the about text under it: lines in label_row_sub's style, SG_TITLE_W wide, at most AL_LB_LINES (the last cut with an ellipsis) */
 #define AL_LB_LINES 8
 #define AL_LB_GAP 12             /* the air under the logo and under the text */
+#define AL_LB_META_Y 52          /* a label's page (docs/modules/labels.md "Label page"): the count line ("4 albums · 2 artists", label_row_sub's style, SG_TITLE_W wide at SG_TITLE_X) right under the title block */
+#define AL_LB_META_H 22
+#define AL_LB_PILL_Y 82          /* its pills, 8 px under the count line: Play and Shuffle at AL_PLAY_X / AL_SHUFFLE_X, or Play alone AL_PLAY_SOLO_W wide while the Shuffle buttons are hidden */
+#define AL_LB_PILLS_END 122      /* where they end (AL_LB_PILL_Y + SG_PILL_H): the label's folder AL_LB_GAP under it, else the rows as under AL_PILLS_END */
+#define AL_PLAY_SOLO_W 300       /* x 10 .. 310: both pills' room */
 #define SG_BAR_PILL_W 145       /* the select bar's pills (Add to Playlist needs the room; the bar is below the rail, whose touch column ends at the bar's top) */
 #define SG_BAR_PILL_X1 165
 #define PL_BAR_PILL_W 300        /* the Playlists page's select bar has the one pill, Delete, across the bar (x SG_PILL_X0, a 10 px margin each side) */
@@ -1451,52 +1428,7 @@
 #define PQ_DIM 0x99000000u
 #define PQ_SUB_MIN 150
 
-/* The Tape page (patch/tape.c, docs/modules/tape.md; tools/tape_art.py draws the images from the same numbers, test/pod/tape.py checks them). The page is LANDSCAPE, 480 x 320: the
- * framebuffer is the portrait 320 x 480 and holds the picture turned 90 degrees clockwise, so landscape (x, y) is the framebuffer's row x, column 319 - y. Everything below is in
- * landscape pixels. Colours are r | g << 8 | b << 16 words (alpha ff added by the code). */
-#define TP_W 480                  /* landscape width = framebuffer rows */
-#define TP_H 320                  /* landscape height = framebuffer columns */
-#define TP_TOP_X 100              /* tape_top's rectangle (landscape): the holes with their rings, the clear window; turned it is 74 columns x 280 rows */
-#define TP_TOP_Y 110
-#define TP_TOP_W 280
-#define TP_TOP_H 74
-#define TP_REEL_X0 132            /* the reels' centres (landscape, on a pixel boundary): supply, take-up, and their y */
-#define TP_REEL_X1 348
-#define TP_REEL_Y 147
-#define TP_HOLE_R 28
-#define TP_HUB_R 14
-#define TP_HUB_PX 30              /* a hub sprite's cell in tape_hubs: 24 stacked, 5 degrees apart (the ring has 6 teeth, the drive 3 spokes: the picture repeats every 120 degrees) */
-#define TP_SPRITES 24
-#define TP_PACK_MIN 16            /* the tape pack's radius on an empty and on a full reel; r_supply^2 + r_takeup^2 is constant (the tape's area) */
-#define TP_PACK_MAX 66
-#define TP_CLEAR_X0 180           /* the clear window (x0, y0 inclusive, x1, y1 exclusive) and its corner radius */
-#define TP_CLEAR_Y0 112
-#define TP_CLEAR_X1 300
-#define TP_CLEAR_Y1 182
-#define TP_CLEAR_R 4
-#define TP_MARK_PX 26             /* a printed mark's cell in tape_marks (play, pause, repeat stacked) and where it is on the band: the cells' top left */
-#define TP_PLAY_X 410
-#define TP_PLAY_Y 115
-#define TP_REPEAT_X 410
-#define TP_REPEAT_Y 153
-#define TP_SPIN 76800             /* the reels' speed: angular speed x pack radius, in 1/16 degree x px a second (300 degrees a second at the empty pack's 16 px) */
-#define TP_PLAY_MS 70             /* the page timer's interval while playing (the reels turn) and paused */
-#define TP_IDLE_MS 500
-#define TP_FIRST_MS 50
-#define TP_TAP_PX 14              /* a touch that travels less than this (landscape pixels) is a tap */
-#define TP_CLOSE_X0 0             /* the close button, the top left screw as the user sees it (landscape): a 50 x 50 touch area around it, x1 / y1 exclusive */
-#define TP_CLOSE_Y0 0
-#define TP_CLOSE_X1 50
-#define TP_CLOSE_Y1 50
-#define TP_SCREW_X 11             /* its pressed sprite tape_screw (MARK_PX square): its top left on the screen */
-#define TP_SCREW_Y 12
-#define TP_LUT_N 18500            /* the distance table: sqrt(d2h) for d2h = (2 dx + 1)^2 + (2 dy + 1)^2 up to this, in 1/16 px */
-#define TP_THEME_AUTO 3           /* the saved theme "by the track's quality": lossy Normal, lossless Chrome, hi-res and DSD Metal (the page's own theme is always 0 .. 2) */
-#define TP_INFO_MS 600            /* the longest the page holds the last track after a change of track, waiting for the player's record to be the new track's (then it is taken as it is) */
-#define TP_BADGE_X 33             /* the sticker tape_badge (TP_BADGE_W x TP_BADGE_H) on the shell, its top left; HI-RES or DSD is written on it */
-#define TP_BADGE_Y 237
-#define TP_BADGE_W 52
-#define TP_BADGE_H 24
+/* The player's information (Now Playing's HI-RES / DSD badge, patch/nowplaying.c np_badge; patch/tracklamp.c). */
 #define PLAYINFO_BITRATE 0        /* mclGetInfo's record (0x34 bytes): bit/s, Hz, the codec's name (0x20 bytes), bits a sample (1: DSD) */
 #define PLAYINFO_RATE 4
 #define PLAYINFO_POS 8            /* the position and the length: mclSyncPlayerStatus (0x5d144c) rewrites the whole record from the player's reply every 200 ms in one lock section; mclStartPlayer, */
@@ -1528,91 +1460,6 @@
 #define EVT_LOCALE_CHANGED 0x122  /* locale_info_change dispatches it when the language changes (@0x658a7c) */
 #define EVT_THEME_CHANGED 0x14a   /* widget_set_theme dispatches it on the window manager after the font reload (@0x66d4bc) */
 
-/* The Vinyl page (patch/vinyl.c, docs/modules/vinyl.md; tools/vinyl_art.py draws the pictures from the same numbers, test/pod/vinyl.py checks them). PORTRAIT, fullscreen 320 x 480:
- * frame (x, y) is the screen's. Angles are in 1/16 degree, positive clockwise on the screen; sines and cosines are 1/16384. */
-#define VN_W 320
-#define VN_H 480
-#define VN_REC_X 96               /* the record's centre (a pixel corner) and radius */
-#define VN_REC_Y 196
-#define VN_REC_R 162
-#define VN_LAB_R 76               /* the label (the cover, VN_LAB_PX square, its centre VN_LAB_R, VN_LAB_R) and the radius it is drawn in (the white rim covers its edge) */
-#define VN_LAB_PX 152
-#define VN_LAB_IN 77
-#define VN_PIV_X 276              /* the tonearm's pivot (a pixel corner) */
-#define VN_PIV_Y 70
-#define VN_ARM_W 353              /* vinyl_arm and vinyl_armsh: the arm pointing +x, the pivot at (VN_ARM_PX, VN_ARM_PY) of the picture (a pixel corner) */
-#define VN_ARM_H 59
-#define VN_ARM_PX 73
-#define VN_ARM_PY 22
-#define VN_SH_DX 5                /* the arm's shadow lies this far right and down */
-#define VN_SH_DY 7
-#define VN_PARK 1391              /* the arm's turn parked straight down beside the record (paused, stopped); on the record it is vn_groove (VN_GROOVE_N + 1 points) */
-#define VN_GROOVE_N 32
-#define VN_LID_X 16               /* vinyl_lid (VN_LID_PX square): the step, gloss, white rim and spindle over the turning label */
-#define VN_LID_Y 116
-#define VN_LID_PX 160
-#define VN_RB_X0 0                /* vinyl_rec (RGB the bare plinth, A the record map) at (X0, Y0), W x H: the record's box */
-#define VN_RB_Y0 34
-#define VN_RB_W 258
-#define VN_RB_H 324
-#define VN_RECS 2                 /* the record colours: Black, Cover (tinted from the playing track's cover) */
-#define VN_REC_COVER 1
-#define VN_THEMES 2               /* the plinth themes: Graphite, Snow (tools/vinyl_art.py THEME_NAMES) */
-#define VN_REC_K 15               /* the black record's grey at its rim (tools/vinyl_art.py REC_EDGE_K) */
-#define VN_GRAIN 6                /* Graphite's film grain amplitude (tools/vinyl_art.py GRAIN; Snow has none), added to the base where vinyl_grain says */
-#define VN_CAP_X 262              /* vinyl_cap (VN_CAP_PX square): the gimbal cap over the pivot */
-#define VN_CAP_Y 56
-#define VN_CAP_PX 32
-#define VN_BAND_Y0 420            /* the key band (rows y0 .. y1 exclusive) and each key's columns: previous, play / pause, next; the band below VN_BAND_Y0 is never composed */
-#define VN_BAND_Y1 478
-#define VN_PREV_X0 170
-#define VN_PLAY_X0 223
-#define VN_NEXT_X0 269
-#define VN_NEXT_X1 318
-#define VN_KEYS_W 286             /* vinyl_keys: the play key's four looks at x 0, 46, 92, 138 (play, pause, + pressed), previous pressed at VN_CELL_PREV, next pressed at VN_CELL_NEXT */
-#define VN_CELL_PREV 184
-#define VN_CELL_NEXT 237
-#define VN_CLOSE_X1 52            /* the close chevron's touch area (0, 0) .. (x1, y1) exclusive */
-#define VN_CLOSE_Y1 44
-#define VN_TAP_PX 14              /* a touch that travels less than this is a tap (the record) */
-#define VN_SPEED 3200             /* 33 1/3 rpm: 200 degrees a second */
-#define VN_SPINUP_MS 700          /* the label reaches its speed in this, and stops in VN_SPINDOWN_MS */
-#define VN_SPINDOWN_MS 2000
-#define VN_DT_MAX 100             /* a late tick moves things as this would: stock's pause blocks the loop 150 ms (play_pause_music usleep 0x4e4460), so motion resumes, not leaps */
-#define VN_ARM_STEP 4             /* the arm is redrawn when its turn changes by this (1/4 degree); a change over VN_ARM_SNAP swings there, eased over VN_SWING_MS + 1 ms a 1/16 degree */
-#define VN_ARM_SNAP 16
-#define VN_SWING_MS 300
-#define VN_PLAY_MS 50             /* the page timer while the label turns or the arm swings, and at rest */
-#define VN_IDLE_MS 500
-#define VN_FIRST_MS 50
-#define VN_COVER_MS 500           /* after a track change the /tmp cover is looked at again every VN_COVER_MS, VN_SETTLE times */
-#define VN_SETTLE 8
-/* The VU Meter page (patch/vupage.c, docs/modules/vu.md; tools/vu_art.py draws the pictures from the same numbers, test/consts.py and test/pod/vu.py check them). PORTRAIT, fullscreen 320 x 480, the same
- * key band, close chevron, tap distance, timer intervals and VN_DT_MAX as the Vinyl page (VN_*). Meter 0 (LEFT) first; meter 1 lies VU_METER_DY lower. */
-#define VU_WIN_X0 17              /* a dial's window (VU_WIN_X1 - VU_WIN_X0 wide, VU_WIN_H high): what a needle is clipped to */
-#define VU_WIN_X1 303
-#define VU_WIN_Y0 31
-#define VU_WIN_H 144
-#define VU_METER_DY 162
-#define VU_PIV_X 160              /* the needle's pivot (a pixel corner), below the window: the hood hides the root */
-#define VU_PIV_Y 211
-#define VU_R0 20                  /* the radius range the needle is drawn over */
-#define VU_R1 151
-#define VU_RECT_PAD 6             /* what the shadow's blur and the edge's antialiasing reach beyond the needle's corners */
-#define VU_SH_DX 4                /* the needle's shadow lies this far right and down */
-#define VU_SH_DY 5
-#define VU_HOOD_X 118             /* vu_hood (VU_HOOD_W x VU_HOOD_H) on meter 0 */
-#define VU_HOOD_Y 157
-#define VU_HOOD_W 84
-#define VU_HOOD_H 18
-#define VU_LAMP_X 270             /* vu_lamp (VU_LAMP_W x VU_LAMP_H), the lit PEAK lamp, on meter 0 */
-#define VU_LAMP_Y 144
-#define VU_LAMP_W 33
-#define VU_LAMP_H 31
-#define VU_HOLD_MS 400           /* a PEAK lamp stays lit this long after the last peak */
-#define VU_GLOW_MS 180            /* a PEAK lamp fades out over this long after its hold */
-#define VU_TICK_MS 33             /* the page timer while a needle or a lamp moves (30 fps; at rest it is VN_IDLE_MS) */
-#define VU_STALL_MS 500           /* a record that has not been written for this long (no new block) is no signal */
 /* ---------------------------------------------------------------------------
  * Light Mode (patch/palette.c, docs/modules/accent.md; the numbers are q2-pod's, tools/palette.py reads them from here). A neutral colour (its channels within LIGHT_SPREAD of each other)
  * flips per channel, black to LIGHT_PAPER and white to LIGHT_INK, alpha kept; any other hue stays. A theme image with no pixel more than LIGHT_CHROMA saturated flips too when it is

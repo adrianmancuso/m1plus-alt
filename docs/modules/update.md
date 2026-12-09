@@ -107,8 +107,7 @@ the release `body` in memory (`pn_up_notes`; nothing on the card).
 - The `Accept: application/vnd.github+json` header is not sent: it needs `curl_slist_append`, which
   the payload does not import, and the API answers JSON without it.
 
-The notes page (`m1plus_relnotes`) is black with the stock navbar. It copies the Find Cover & Lyrics
-lyrics detail's scroll mechanism: a stock list holding one content view that the payload paints
+The notes page (`m1plus_relnotes`) is black with the stock navbar. Its scroll mechanism is a stock list holding one content view that the payload paints
 with the scroll offset taken off the canvas, so the stock scroll view does the drag and fling. Text
 is wrapped once by the Podcasts episode wrapper (`pd_lines`, `patch/pcwrap.c`) to 288 px at x 16:
 heading "Version 1.0.1" (22 px), then notes at 18 px on a 24 px pitch. Limits: 600 characters per
